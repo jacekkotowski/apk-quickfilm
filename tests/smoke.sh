@@ -17,9 +17,13 @@ find_text() {
     | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p' \
     | awk -v h="$H" '{ cy=($2+$4)/2; if (cy>0 && cy<h) printf "%d %d", ($1+$3)/2, cy }'
 }
+# Looks for the button up to 10 times (the page may still be loading), then taps it.
 tap_text() {
-  P=$(find_text "$1")
-  if [ -n "$P" ]; then adb shell input tap $P; return 0; fi
+  for i in $(seq 1 10); do
+    P=$(find_text "$1")
+    if [ -n "$P" ]; then adb shell input tap $P; return 0; fi
+    sleep 3
+  done
   echo "Could not find the button: $1"; return 1
 }
 # Waits until logcat holds this text (at most $2 seconds).
