@@ -1,4 +1,9 @@
+out/
+out_test/
+*.apk
 *.keystore
 signing.env
-out/
-*.apk
+ci.keystore
+smoke*.png
+logcat.txt
+results.txt

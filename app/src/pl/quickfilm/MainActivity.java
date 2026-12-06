@@ -1,0 +1,341 @@
+package pl.quickfilm;
+
+import android.app.Activity;
+import android.app.ActivityManager;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageInfo;
+import android.content.res.AssetManager;
+import android.media.MediaCodecInfo;
+import android.media.MediaCodecList;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.util.Base64;
+import android.util.Log;
+import android.util.Range;
+import android.view.View;
+import android.view.WindowInsets;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
+import java.io.ByteArrayInputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+/** One WebView on https://appassets.local/ (served from assets and filesDir) plus the bridge named Android. */
+public class MainActivity extends Activity {
+    static final String TAG = "QuickFilm";
+    static final String UA = "QuickFilm/0.0";
+    static final String AUTHORITY = "pl.quickfilm.files";
+    private WebView web;
+    private FrameLayout root;
+    private final ExecutorService downloads = Executors.newFixedThreadPool(2);
+
+    static File resultsDir(Context c) {
+        File d = c.getExternalFilesDir("results");
+        if (d == null) d = new File(c.getFilesDir(), "results");
+        d.mkdirs();
+        return d;
+    }
+
+    @Override protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        WebView.setWebContentsDebuggingEnabled(true);
+        web = new WebView(this);
+        WebSettings s = web.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setBlockNetworkLoads(true);          // the page never reaches the internet; Java does that
+        s.setAllowFileAccess(false);
+        s.setAllowContentAccess(false);
+        s.setMediaPlaybackRequiresUserGesture(false);
+        web.setWebViewClient(new Client());
+        web.addJavascriptInterface(new Bridge(), "Android");
+        root = new FrameLayout(this);
+        root.addView(web, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        root.setOnApplyWindowInsetsListener((View v, WindowInsets i) -> {
+            android.graphics.Insets p = i.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.ime() | WindowInsets.Type.displayCutout());
+            v.setPadding(p.left, p.top, p.right, p.bottom);
+            return WindowInsets.CONSUMED;
+        });
+        setContentView(root);
+        web.loadUrl("https://" + Serve.HOST + "/index.html");
+    }
+
+    @Override public void onBackPressed() {
+        if (web.canGoBack()) web.goBack(); else super.onBackPressed();
+    }
+
+    @Override protected void onDestroy() {
+        downloads.shutdownNow();
+        super.onDestroy();
+    }
+
+    private void js(String code) { runOnUiThread(() -> web.evaluateJavascript(code, null)); }
+
+    // ---- serving https://appassets.local/ ----
+
+    private static WebResourceResponse text(int code, String reason, String body) {
+        Map<String, String> h = new HashMap<>();
+        h.put("Cache-Control", "no-store");
+        return new WebResourceResponse("text/plain", "utf-8", code, reason, h, new ByteArrayInputStream(body.getBytes(StandardCharsets.UTF_8)));
+    }
+
+    private final class Client extends WebViewClient {
+        @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
+            Uri u = r.getUrl();
+            String scheme = u.getScheme();
+            if (scheme == null || !(scheme.equals("http") || scheme.equals("https"))) return null;
+            if (!scheme.equals("https") || !Serve.HOST.equalsIgnoreCase(u.getHost())) return text(403, "Forbidden", "This page may only use https://" + Serve.HOST + "/");
+            String p = Serve.cleanPath(u.getPath());
+            if (p == null) return text(400, "Bad Request", "bad path");
+            try {
+                if (p.startsWith("files/")) return fromFiles(p.substring(6), r.getRequestHeaders());
+                return fromAssets(p);
+            } catch (IOException e) {
+                return text(404, "Not Found", p);
+            }
+        }
+    }
+
+    private static Map<String, String> headers(boolean range) {
+        Map<String, String> h = new HashMap<>();
+        h.put("Cache-Control", "no-cache");
+        h.put("Access-Control-Allow-Origin", "*");
+        if (range) h.put("Accept-Ranges", "bytes");
+        return h;
+    }
+
+    private WebResourceResponse fromAssets(String p) throws IOException {
+        InputStream in = getAssets().open(p, AssetManager.ACCESS_STREAMING);
+        String m = Serve.mime(p);
+        return new WebResourceResponse(m, Serve.isText(m) ? "utf-8" : null, 200, "OK", headers(false), in);
+    }
+
+    private WebResourceResponse fromFiles(String name, Map<String, String> req) throws IOException {
+        String n = Serve.safeName(name);
+        if (n == null) throw new IOException("bad name");
+        File f = new File(getFilesDir(), n);
+        if (!f.isFile()) throw new IOException("missing");
+        String m = Serve.mime(n);
+        String enc = Serve.isText(m) ? "utf-8" : null;
+        long len = f.length();
+        String rh = null;
+        if (req != null) for (Map.Entry<String, String> e : req.entrySet()) if (e.getKey().equalsIgnoreCase("Range")) rh = e.getValue();
+        long[] rg = Serve.range(rh, len);
+        Map<String, String> h = headers(true);
+        FileInputStream in = new FileInputStream(f);
+        if (rg == null) {
+            h.put("Content-Length", String.valueOf(len));
+            return new WebResourceResponse(m, enc, 200, "OK", h, in);
+        }
+        long skipped = 0;
+        while (skipped < rg[0]) { long k = in.skip(rg[0] - skipped); if (k <= 0) break; skipped += k; }
+        h.put("Content-Range", "bytes " + rg[0] + "-" + rg[1] + "/" + len);
+        h.put("Content-Length", String.valueOf(rg[1] - rg[0] + 1));
+        return new WebResourceResponse(m, enc, 206, "Partial Content", h, new LimitedStream(in, rg[1] - rg[0] + 1));
+    }
+
+    /** Reads at most n bytes of another stream. */
+    private static final class LimitedStream extends InputStream {
+        private final InputStream in; private long left;
+        LimitedStream(InputStream in, long n) { this.in = in; this.left = n; }
+        @Override public int read() throws IOException { if (left <= 0) return -1; int b = in.read(); if (b >= 0) left--; return b; }
+        @Override public int read(byte[] b, int o, int l) throws IOException {
+            if (left <= 0) return -1;
+            int k = in.read(b, o, (int) Math.min(l, left));
+            if (k > 0) left -= k;
+            return k;
+        }
+        @Override public void close() throws IOException { in.close(); }
+    }
+
+    // ---- the bridge ----
+
+    private final class Bridge {
+        @JavascriptInterface public String info() {
+            try { return buildInfo().toString(); } catch (Exception e) { return "{\"error\":" + JSONObject.quote(String.valueOf(e)) + "}"; }
+        }
+
+        @JavascriptInterface public String download(String url, String sha256, String name) {
+            final String n = Serve.safeName(name);
+            if (n == null || url == null) return "error:bad name or url";
+            if (!url.startsWith("https://")) return "error:only https";
+            downloads.execute(() -> Download.run(url, sha256, new File(getFilesDir(), n), UA, (state, done, total) ->
+                js("window.onDownload&&window.onDownload(" + JSONObject.quote(n) + "," + JSONObject.quote(state) + "," + done + "," + total + ")")));
+            return "started";
+        }
+
+        @JavascriptInterface public String saveResult(String name, String text) {
+            String n = Serve.safeName(name);
+            if (n == null) return "error:bad name";
+            try (FileOutputStream o = new FileOutputStream(new File(resultsDir(MainActivity.this), n))) {
+                o.write(String.valueOf(text).getBytes(StandardCharsets.UTF_8));
+                return new File(resultsDir(MainActivity.this), n).getPath();
+            } catch (IOException e) { return "error:" + e.getMessage(); }
+        }
+
+        @JavascriptInterface public String savePng(String name, String base64) {
+            String n = Serve.safeName(name);
+            if (n == null) return "error:bad name";
+            try (FileOutputStream o = new FileOutputStream(new File(resultsDir(MainActivity.this), n))) {
+                String b = base64 == null ? "" : base64;
+                int comma = b.indexOf(',');
+                if (b.startsWith("data:") && comma >= 0) b = b.substring(comma + 1);
+                o.write(Base64.decode(b, Base64.DEFAULT));
+                return new File(resultsDir(MainActivity.this), n).getPath();
+            } catch (IOException | IllegalArgumentException e) { return "error:" + e.getMessage(); }
+        }
+
+        @JavascriptInterface public String share() {
+            File[] fs = resultsDir(MainActivity.this).listFiles();
+            if (fs == null || fs.length == 0) return "no files";
+            ArrayList<Uri> uris = new ArrayList<>();
+            for (File f : fs) if (f.isFile()) uris.add(Uri.parse("content://" + AUTHORITY + "/" + Uri.encode(f.getName())));
+            if (uris.isEmpty()) return "no files";
+            Intent i = new Intent(Intent.ACTION_SEND_MULTIPLE).setType("*/*").putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+                .putExtra(Intent.EXTRA_SUBJECT, "QuickFilm step 0 results").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            android.content.ClipData cd = android.content.ClipData.newRawUri("results", uris.get(0));
+            for (int k = 1; k < uris.size(); k++) cd.addItem(new android.content.ClipData.Item(uris.get(k)));
+            i.setClipData(cd);
+            runOnUiThread(() -> startActivity(Intent.createChooser(i, "Share results")));
+            return "shared " + uris.size() + " files";
+        }
+
+        @JavascriptInterface public String log(String text) {
+            Log.i(TAG, String.valueOf(text));
+            return "ok";
+        }
+    }
+
+    // ---- info() ----
+
+    private JSONObject buildInfo() throws JSONException {
+        JSONObject o = new JSONObject();
+        o.put("MANUFACTURER", Build.MANUFACTURER);
+        o.put("MODEL", Build.MODEL);
+        o.put("DEVICE", Build.DEVICE);
+        o.put("HARDWARE", Build.HARDWARE);
+        if (Build.VERSION.SDK_INT >= 31) { o.put("SOC_MANUFACTURER", Build.SOC_MANUFACTURER); o.put("SOC_MODEL", Build.SOC_MODEL); }
+        o.put("SDK_INT", Build.VERSION.SDK_INT);
+        o.put("RELEASE", Build.VERSION.RELEASE);
+        o.put("SUPPORTED_ABIS", new JSONArray(java.util.Arrays.asList(Build.SUPPORTED_ABIS)));
+        ActivityManager.MemoryInfo mi = new ActivityManager.MemoryInfo();
+        ((ActivityManager) getSystemService(ACTIVITY_SERVICE)).getMemoryInfo(mi);
+        o.put("RAM_total_bytes", mi.totalMem);
+        o.put("cpu_cores", Runtime.getRuntime().availableProcessors());
+        PackageInfo wv = WebView.getCurrentWebViewPackage();
+        JSONObject w = new JSONObject();
+        w.put("package", wv == null ? JSONObject.NULL : wv.packageName);
+        w.put("version", wv == null ? JSONObject.NULL : wv.versionName);
+        o.put("webview", w);
+        JSONObject app = new JSONObject();
+        try {
+            PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
+            app.put("package", getPackageName()); app.put("versionName", pi.versionName); app.put("versionCode", pi.getLongVersionCode());
+        } catch (Exception e) { app.put("error", String.valueOf(e)); }
+        o.put("app", app);
+        JSONArray enc = new JSONArray();
+        String[] types = {"video/avc", "video/hevc", "video/av01", "audio/mp4a-latm"};
+        for (MediaCodecInfo ci : new MediaCodecList(MediaCodecList.ALL_CODECS).getCodecInfos()) {
+            if (!ci.isEncoder()) continue;
+            for (String t : ci.getSupportedTypes()) {
+                boolean wanted = false;
+                for (String x : types) if (x.equalsIgnoreCase(t)) wanted = true;
+                if (!wanted) continue;
+                try { enc.put(describe(ci, t)); } catch (Exception e) { enc.put(new JSONObject().put("name", ci.getName()).put("type", t).put("error", String.valueOf(e))); }
+            }
+        }
+        o.put("encoders", enc);
+        return o;
+    }
+
+    private static JSONObject describe(MediaCodecInfo ci, String type) throws JSONException {
+        JSONObject e = new JSONObject();
+        e.put("name", ci.getName());
+        e.put("type", type);
+        e.put("isHardwareAccelerated", ci.isHardwareAccelerated());
+        e.put("isSoftwareOnly", ci.isSoftwareOnly());
+        e.put("isVendor", ci.isVendor());
+        MediaCodecInfo.CodecCapabilities cc = ci.getCapabilitiesForType(type);
+        e.put("maxSupportedInstances", cc.getMaxSupportedInstances());
+        JSONArray pl = new JSONArray();
+        for (MediaCodecInfo.CodecProfileLevel pr : cc.profileLevels) {
+            pl.put(new JSONObject().put("profile", pr.profile).put("profileName", profileName(type, pr.profile)).put("level", pr.level).put("levelName", levelName(type, pr.level)));
+        }
+        e.put("profileLevels", pl);
+        MediaCodecInfo.VideoCapabilities vc = cc.getVideoCapabilities();
+        if (vc != null) {
+            e.put("supports_1080x1920", vc.isSizeSupported(1080, 1920));
+            e.put("supportedWidths", range(vc.getSupportedWidths()));
+            e.put("supportedHeights", range(vc.getSupportedHeights()));
+            e.put("bitrateRange", range(vc.getBitrateRange()));
+            try {
+                Range<Double> ach = vc.getAchievableFrameRatesFor(1080, 1920);
+                e.put("achievableFrameRate_1080x1920", ach == null ? JSONObject.NULL : range(ach));
+            } catch (IllegalArgumentException ex) { e.put("achievableFrameRate_1080x1920", JSONObject.NULL); }
+            try { e.put("supportedFrameRate_1080x1920", range(vc.getSupportedFrameRatesFor(1080, 1920))); }
+            catch (IllegalArgumentException ex) { e.put("supportedFrameRate_1080x1920", JSONObject.NULL); }
+        }
+        MediaCodecInfo.AudioCapabilities ac = cc.getAudioCapabilities();
+        if (ac != null) {
+            e.put("bitrateRange", range(ac.getBitrateRange()));
+            e.put("maxInputChannelCount", ac.getMaxInputChannelCount());
+            JSONArray sr = new JSONArray();
+            int[] rates = ac.getSupportedSampleRates();
+            if (rates != null) for (int r : rates) sr.put(r);
+            e.put("supportedSampleRates", sr);
+        }
+        return e;
+    }
+
+    private static JSONArray range(Range<? extends Number> r) throws JSONException {
+        return new JSONArray().put(r.getLower()).put(r.getUpper());
+    }
+
+    private static String profileName(String type, int p) {
+        if (type.equalsIgnoreCase("video/avc")) {
+            switch (p) {
+                case 1: return "Baseline"; case 2: return "Main"; case 4: return "Extended"; case 8: return "High";
+                case 16: return "High10"; case 32: return "High422"; case 64: return "High444";
+                case 65536: return "ConstrainedBaseline"; case 524288: return "ConstrainedHigh"; default: return "?";
+            }
+        }
+        if (type.equalsIgnoreCase("video/hevc")) {
+            switch (p) { case 1: return "Main"; case 2: return "Main10"; case 4: return "MainStill"; case 4096: return "Main10HDR10"; case 8192: return "Main10HDR10Plus"; default: return "?"; }
+        }
+        if (type.equalsIgnoreCase("audio/mp4a-latm")) {
+            switch (p) { case 2: return "AAC-LC"; case 5: return "HE-AAC"; case 29: return "HE-AACv2"; case 39: return "AAC-ELD"; default: return "?"; }
+        }
+        return "?";
+    }
+
+    private static String levelName(String type, int l) {
+        if (type.equalsIgnoreCase("video/avc")) {
+            switch (l) {
+                case 1: return "1"; case 2: return "1b"; case 4: return "1.1"; case 8: return "1.2"; case 16: return "1.3";
+                case 32: return "2"; case 64: return "2.1"; case 128: return "2.2"; case 256: return "3"; case 512: return "3.1";
+                case 1024: return "3.2"; case 2048: return "4"; case 4096: return "4.1"; case 8192: return "4.2";
+                case 16384: return "5"; case 32768: return "5.1"; case 65536: return "5.2"; case 131072: return "6"; default: return "?";
+            }
+        }
+        return "?";
+    }
+}
