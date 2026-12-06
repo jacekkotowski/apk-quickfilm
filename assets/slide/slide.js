@@ -84,7 +84,10 @@ function makeBuilder(frameW) {
   // a text on a BASELINE (units, y up), starting at x (units), like kit.text(align="left")
   function text(s, x, base, color, family, weight, emPx) {
     const fs = 72 * emPx * frameW / 1080;
-    const t = new M.Text({ text: s, fontSize: fs, fontFamily: `"${family}"`, fontWeight: weight, color, textAlign: "left" });
+    const t = new M.Text({ text: s, fontSize: fs, fontFamily: `"${family}"`, fontWeight: weight, color, textAlign: "left",
+      // JetBrains Mono turns "<-" into an arrow and "|>" into a triangle (ligatures). Any letterSpacing > 0 makes manim-web
+      // draw character by character, which switches them off; 0.001 px is invisible.
+      letterSpacing: family === MONO ? 0.001 : 0 });
     const cv = t._canvas, o = 0.2 * fs * TEXT_E;                  // text canvas padding (manim-web)
     measureCtx.font = t._buildFontString(); measureCtx.textBaseline = "top";
     const baseOff = o + measureCtx.measureText("H").actualBoundingBoxDescent;   // canvas top -> baseline, canvas px
@@ -150,7 +153,7 @@ function makeBuilder(frameW) {
     const rback = box(0, rtop, rbot, cw);
     const bt = spans[1][0] + 0.12 + dy, bb = spans[1][1] - 0.06 + dy;
     const rband = band(0, bt, bb, cw - 0.12, GREEN, 0.16);
-    const rbar = band(cleft + 0.07 + 0.02, bt, bb, 0.04, GREEN, 1);
+    const rbar = band(cleft + 0.07, bt, bb, 0.04, GREEN, 1);
     const rtexts = [];
     rows.forEach((r, i) => r.ls.forEach((l, j) => rtexts.push(text(l, cleft + cpad, r.b0 - j * ROW_STEP + dy, i === 1 ? GREEN : PAPER, MONO, r.w, EM_MONO))));
     const result = G(rback, rband, rbar, ...rtexts);
@@ -167,7 +170,7 @@ function newScene() {
   const frameW = CFG.exact ? 1080 / (96 * TEXT_E) : 9;
   scene = new M.Scene(container, { width: 1080, height: 1920, frameWidth: frameW, frameHeight: frameW * 16 / 9, backgroundColor: GROUND,
     pixelRatio: 1, antialias: true, preserveDrawingBuffer: true, autoResize: false, targetFps: 60 });
-  const cv = scene.renderer.domElement;
+  const cv = scene.getCanvas();
   cv.style.width = "100%"; cv.style.height = "auto";
   return { scene, frameW };
 }
@@ -175,7 +178,7 @@ function noMip(texts) {
   if (CFG.mip) return;
   for (const t of texts) { const m = t.getTextureMesh && t.getTextureMesh(); const map = m && m.material && m.material.map; if (map) { map.generateMipmaps = false; map.minFilter = 1006; map.needsUpdate = true; } }
 }
-const gl = () => { const c = scene.renderer.domElement; return c.getContext("webgl2") || c.getContext("webgl"); };
+const gl = () => { const c = scene.getCanvas(); return c.getContext("webgl2") || c.getContext("webgl"); };
 function sync() { const g = gl(); if (g) { g.finish(); } }
 
 async function renderStillCanvas() {
@@ -188,7 +191,7 @@ async function renderStillCanvas() {
   const t1 = performance.now();
   scene.render(); sync();
   const t2 = performance.now();
-  return { canvas: scene.renderer.domElement, firstMs: t1 - t0, secondMs: t2 - t1 };
+  return { canvas: scene.getCanvas(), firstMs: t1 - t0, secondMs: t2 - t1 };
 }
 
 const frameTimes = [];
