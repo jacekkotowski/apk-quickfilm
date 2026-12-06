@@ -42,7 +42,7 @@ import org.json.JSONObject;
 /** One WebView on https://appassets.local/ (served from assets and filesDir) plus the bridge named Android. */
 public class MainActivity extends Activity {
     static final String TAG = "QuickFilm";
-    static final String UA = "QuickFilm/0.0";
+    static final String UA = "QuickFilm/0.1";
     static final String AUTHORITY = "pl.quickfilm.files";
     private WebView web;
     private FrameLayout root;
@@ -126,7 +126,13 @@ public class MainActivity extends Activity {
     private WebResourceResponse fromAssets(String p) throws IOException {
         InputStream in = getAssets().open(p, AssetManager.ACCESS_STREAMING);
         String m = Serve.mime(p);
-        return new WebResourceResponse(m, Serve.isText(m) ? "utf-8" : null, 200, "OK", headers(false), in);
+        Map<String, String> h = headers(false);
+        if (Serve.isolated(p)) {
+            h.put("Cross-Origin-Opener-Policy", "same-origin");
+            h.put("Cross-Origin-Embedder-Policy", "require-corp");
+            h.put("Cross-Origin-Resource-Policy", "same-origin");
+        }
+        return new WebResourceResponse(m, Serve.isText(m) ? "utf-8" : null, 200, "OK", h, in);
     }
 
     private WebResourceResponse fromFiles(String name, Map<String, String> req) throws IOException {

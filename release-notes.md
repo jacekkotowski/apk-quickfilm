@@ -1,12 +1,15 @@
-## QuickFilm 0.0: measures your phone
+## QuickFilm 0.1: depth test, second round
 
-**What it is**
-- A throwaway test app. It makes no films. It measures the phone: its video encoders, how fast the WebView encodes 1080x1920 H.264, and how fast it draws frames of a photo under a moving window.
+**What changed since 0.0** (only the Depth page; Device, Encoder, Frames and Slide are as they were)
+- Every run now logs its raw output: lowest, highest, mean, NaN and Infinity counts. A run whose output holds NaN or Infinity, or has no spread, is marked **map broken**. In 0.0 the webgpu maps came out black or noisy and the page still showed their times.
+- A fourth backend, **webgpu-noopt**: webgpu with onnxruntime's graph optimisation off. If its maps are right, the fault is in the fused nodes, not in the GPU.
+- The Depth page is served with the cross-origin isolation headers (COOP, COEP). If the WebView honours them, the page says `crossOriginIsolated true` and runs wasm on 4 threads instead of 1.
 
 **Try on the phone**
-1. Install, open. Tap **Device**, then **Encoder** (about a minute), then **Frames**.
-2. Tap **Depth** and **Slide** if they are enabled in this build.
-3. Tap **Share results** and send `results.json` back.
+1. Install over 0.0 (the model files stay; no new download).
+2. Open **Depth**, tap **Run all** (about 8 minutes), then **Save results**.
+3. Send the log, or `depth.json` and the `depth_*.png` files from the results folder.
 
 **Known limits**
-- Not tested on a phone. The CI emulator has no hardware encoder; its numbers say nothing about your phone.
+- Not tested on a phone. The CI emulator does not open the Depth page.
+- Android WebView may not support cross-origin isolation at all (a Chromium thread from 2021 says it did not support COOP). Then the page still says `crossOriginIsolated false` and 1 thread; that is the answer, not a fault.

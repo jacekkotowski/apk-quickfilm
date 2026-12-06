@@ -41,13 +41,14 @@ and every backend this WebView offers. Nothing here makes a film. <a href="../in
 
 <h2>2. Run</h2>
 <p class="small">Each run: create the session, one first inference, then 5 more (median). Input: short side 518,
-both sides a multiple of 14 (as the desktop's depth.py).</p>
+both sides a multiple of 14 (as the desktop's depth.py). webgpu-noopt: webgpu with graph optimisation off.
+"map broken": the raw output holds NaN or Infinity, or every value is the same.</p>
 <div id="grid"></div>
 <button id="runall">Run all</button> <button id="save">Save results</button>
 <span id="status" class="small"></span>
 
 <h2>Times (ms)</h2>
-<table id="times"><tr><th>model</th><th>backend</th><th>read</th><th>create</th><th>first</th><th>median of 5</th><th>min</th><th>max</th><th>input</th><th>note</th></tr></table>
+<table id="times"><tr><th>model</th><th>backend</th><th>read</th><th>create</th><th>first</th><th>median of 5</th><th>min</th><th>max</th><th>input</th><th>output min / max / NaN</th><th>note</th></tr></table>
 
 <h2>Differences between models</h2>
 <p class="small">Mean absolute difference of the depth maps, each stretched to 0 far..1 near and softened as depth.py does

@@ -1,6 +1,6 @@
 // Shared helpers. The page runs with or without the Android bridge (window.Android).
 window.QF = (function () {
-  var VERSION = '0.0';
+  var VERSION = '0.1';
   var hasBridge = typeof window.Android !== 'undefined' && !!window.Android;
 
   function log(t) { try { if (hasBridge) window.Android.log(String(t)); } catch (e) {} try { console.log(String(t)); } catch (e) {} }

@@ -49,6 +49,15 @@ public final class Serve {
         return p;
     }
 
+    /**
+     * True for the depth page and the onnxruntime files it loads: these are served with the
+     * cross-origin isolation headers (COOP same-origin, COEP require-corp), so the page may get
+     * SharedArrayBuffer and run wasm on more than one thread. Other pages are left as they were.
+     */
+    public static boolean isolated(String path) {
+        return path != null && (path.startsWith("depth/") || path.startsWith("vendor/onnxruntime-web/"));
+    }
+
     /** A bare file name (no folders) or null. */
     public static String safeName(String name) {
         if (name == null) return null;

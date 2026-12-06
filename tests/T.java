@@ -31,6 +31,11 @@ public class T {
         eq("path ok", "depth/depth.html", Serve.cleanPath("/depth/depth.html"));
         eq("path dotdot", null, Serve.cleanPath("/a/../b"));
         eq("path backslash", null, Serve.cleanPath("/a\\b"));
+        eq("the depth page is served isolated", true, Serve.isolated("depth/depth.html"));
+        eq("onnxruntime files are served isolated", true, Serve.isolated("vendor/onnxruntime-web/ort-wasm-simd-threaded.jsep.mjs"));
+        eq("the start page is not isolated", false, Serve.isolated("index.html"));
+        eq("three.js is not isolated", false, Serve.isolated("vendor/three/three.module.js"));
+        eq("a null path is not isolated", false, Serve.isolated(null));
         eq("name ok", "m.onnx", Serve.safeName("m.onnx"));
         eq("name slash", null, Serve.safeName("a/b"));
         eq("name dots", null, Serve.safeName(".."));

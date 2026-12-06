@@ -28,6 +28,15 @@ const BASE = 1.06;
 const PAN = 0.13;
 const STRENGTH = 0.5;          // film init writes `depth: 0.5`
 const REPEATS = Math.max(1, +(new URLSearchParams(location.search).get('repeats') || 5));
+// What each run is: the onnxruntime execution provider and the graph optimisation level.
+// webgpu-noopt is webgpu with the graph left as exported (no fused nodes): v0.0 gave black or
+// noisy maps on webgpu on a Mali GPU, and this tells whether the fusing is to blame.
+const BACKENDS = {
+  wasm: { ep: 'wasm', opt: 'all' },
+  webgpu: { ep: 'webgpu', opt: 'all' },
+  'webgpu-noopt': { ep: 'webgpu', opt: 'disabled' },
+  webgl: { ep: 'webgl', opt: 'all' },
+};
 
 const $ = (id) => document.getElementById(id);
 const A = window.Android || null;
@@ -87,6 +96,7 @@ async function facts() {
     } catch (e) { f.webgpu = 'error: ' + e.message; }
   } else f.webgpu = 'navigator.gpu missing';
   f.backends.webgpu = typeof f.webgpu === 'object' && f.webgpu !== null;
+  f.backends['webgpu-noopt'] = f.backends.webgpu;
   const gl = document.createElement('canvas').getContext('webgl2');
   f.webgl2 = gl ? gl.getParameter(gl.VERSION) : null;
   if (gl) {
@@ -245,6 +255,22 @@ function normalise(data, w, h) {
   return { raw, soft };
 }
 
+// The raw model output before any stretching: a map is broken when it holds NaN or Infinity,
+// or when it has no spread (every value the same draws as black).
+function outStats(d) {
+  let lo = Infinity, hi = -Infinity, nan = 0, inf = 0, sum = 0, n = 0;
+  for (let i = 0; i < d.length; i++) {
+    const v = d[i];
+    if (Number.isNaN(v)) { nan++; continue; }
+    if (!Number.isFinite(v)) { inf++; continue; }
+    if (v < lo) lo = v; if (v > hi) hi = v; sum += v; n++;
+  }
+  const s = { values: d.length, min: n ? +lo.toPrecision(5) : null, max: n ? +hi.toPrecision(5) : null,
+              mean: n ? +(sum / n).toPrecision(5) : null, nan, inf };
+  s.broken = nan > 0 || inf > 0 || !n || hi - lo <= 1e-6;
+  return s;
+}
+
 function mad(a, b) { let s = 0; for (let i = 0; i < a.length; i++) s += Math.abs(a[i] - b[i]); return s / a.length; }
 
 function greyCanvas(map, w, h) {
@@ -272,7 +298,9 @@ async function runOne(m, backend, bytes) {
   let sess = null;
   try {
     let t0 = performance.now();
-    sess = await ort.InferenceSession.create(bytes, { executionProviders: [backend], graphOptimizationLevel: 'all' });
+    const how = BACKENDS[backend];
+    r.ep = how.ep; r.graphOptimization = how.opt;
+    sess = await ort.InferenceSession.create(bytes, { executionProviders: [how.ep], graphOptimizationLevel: how.opt });
     r.createMs = performance.now() - t0;
     const feeds = { [sess.inputNames[0]]: new ort.Tensor('float32', inp.data, [1, 3, inp.h, inp.w]) };
     t0 = performance.now();
@@ -290,12 +318,15 @@ async function runOne(m, backend, bytes) {
     const t = out[sess.outputNames[0]];
     const dims = t.dims, oh = dims[dims.length - 2], ow = dims[dims.length - 1];
     r.output = `${ow}x${oh} ${t.type}`;
+    r.out = outStats(t.data);
     t0 = performance.now();
     const nm = normalise(t.data, ow, oh);
     r.normaliseMs = performance.now() - t0;
     state.maps[`${m.key}/${backend}`] = { w: ow, h: oh, ...nm };
     showMap(m.key, backend);
-    log(`${m.key}/${backend}: create ${ms(r.createMs)} first ${ms(r.firstMs)} median ${ms(r.medianMs)} ms`);
+    log(`${m.key}/${backend}: create ${ms(r.createMs)} first ${ms(r.firstMs)} median ${ms(r.medianMs)} ms; ` +
+      `output ${r.output} min ${r.out.min} max ${r.out.max} mean ${r.out.mean} NaN ${r.out.nan} Inf ${r.out.inf}` +
+      (r.out.broken ? ' -> MAP BROKEN' : ''));
   } catch (e) {
     r.error = String(e && e.message || e).slice(0, 400);
     log(`${m.key}/${backend}: ERROR ${r.error}`);
@@ -311,10 +342,12 @@ function showTimes() {
   while (t.rows.length > 1) t.deleteRow(1);
   for (const r of state.runs) {
     const tr = t.insertRow();
-    const note = r.error ? `<span class="bad">${r.error.slice(0, 120)}</span>` : (r.sha256Ok ? '' : 'sha256 differs');
+    let note = r.error ? `<span class="bad">${r.error.slice(0, 120)}</span>` : (r.sha256Ok ? '' : 'sha256 differs');
+    if (r.out && r.out.broken) note = '<span class="bad">map broken</span> ' + note;
+    const o = r.out ? `${r.out.min} / ${r.out.max} / ${r.out.nan}` : '';
     tr.innerHTML = `<td>${r.model}</td><td>${r.backend}</td><td>${ms(r.readMs)}</td><td>${ms(r.createMs)}</td>` +
       `<td>${ms(r.firstMs)}</td><td>${ms(r.medianMs)}</td><td>${ms(r.minMs)}</td><td>${ms(r.maxMs)}</td>` +
-      `<td>${r.input || ''}</td><td>${note}</td>`;
+      `<td>${r.input || ''}</td><td>${o}</td><td>${note}</td>`;
   }
 }
 
@@ -492,7 +525,7 @@ async function start() {
   MODELS.forEach((m) => { modelRow(m); checkPresent(m); });
   const grid = $('grid');
   for (const m of MODELS) {
-    for (const b of ['wasm', 'webgpu', 'webgl']) {
+    for (const b of Object.keys(BACKENDS)) {
       const btn = document.createElement('button');
       btn.textContent = `Run ${m.key} ${b}`; btn.id = `run-${m.key}-${b}`;
       if (!state.facts.backends[b]) { btn.disabled = true; btn.title = 'not offered here'; btn.dataset.off = '1'; }
