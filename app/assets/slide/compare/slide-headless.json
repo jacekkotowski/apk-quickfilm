@@ -1,0 +1,41 @@
+{
+ "step": "0d",
+ "slide": "sr-likes",
+ "variant": "exact",
+ "setting": {
+  "dpr": 1,
+  "exact": true,
+  "mip": true,
+  "snap": true,
+  "note": "frame sized so 1 text pixel = 1 screen pixel, snapped"
+ },
+ "textCanvasFactor": 2,
+ "canvas": [
+  1080,
+  1920
+ ],
+ "manimWeb": "0.42.0",
+ "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.8127.88 Safari/537.36",
+ "devicePixelRatioReal": "forced 1",
+ "stillFirstDrawMs": 181.20000000001164,
+ "stillSecondDrawMs": 39.5,
+ "frameBench": {
+  "n": 120,
+  "msMean": 35.41833333333391,
+  "msMedian": 34.5,
+  "msP95": 40.79999999998836,
+  "maxFps": 28.23396546044846
+ },
+ "play": {
+  "plannedSeconds": 10.5,
+  "wallSeconds": 10.949899999999994,
+  "framesDrawn": 182,
+  "fps": 16.621156357592316,
+  "renderMsMean": 21.190659340658765,
+  "renderMsMedian": 23.39999999999418,
+  "renderMsP95": 38.79999999998836,
+  "renderMsMax": 106.10000000000582
+ },
+ "errors": [],
+ "androidInfo": null
+}
