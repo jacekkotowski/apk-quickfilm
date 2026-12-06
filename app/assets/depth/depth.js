@@ -27,7 +27,7 @@ const PARALLAX_TRAVEL = 0.1;
 const BASE = 1.06;
 const PAN = 0.13;
 const STRENGTH = 0.5;          // film init writes `depth: 0.5`
-const REPEATS = 5;
+const REPEATS = Math.max(1, +(new URLSearchParams(location.search).get('repeats') || 5));
 
 const $ = (id) => document.getElementById(id);
 const A = window.Android || null;
@@ -404,7 +404,8 @@ async function runModel(m, backends) {
 async function runAll() {
   state.runs = []; state.maps = {};
   const backends = Object.keys(state.facts.backends).filter((b) => state.facts.backends[b]);
-  for (const m of MODELS) await runModel(m, backends);
+  const only = params.get('models');      // e.g. ?models=int8 to test fewer
+  for (const m of MODELS) if (!only || only.split(',').includes(m.key)) await runModel(m, backends);
   compare();
   $('status').textContent = 'done';
   save();
