@@ -59,7 +59,7 @@ const PX = 120;                       // design px per frame unit
 const CAP_MONO = 0.50, CAP_SANS = 0.537, ASC = 0.59, DESC = 0.17, ROW_GAP = 0.04;
 const ROW_STEP = DESC + ROW_GAP + ASC; // 0.80
 const SIDE = 4.0, BOX_W = 2 * SIDE - 0.04, MONO_W = 0.4216;
-const STROKE_W = Number(Q.get("sw") || 3);
+const STROKE_W = Number(Q.get("sw") || 3.6);
 
 let M = null;                         // the manim-web module
 const measureCtx = document.createElement("canvas").getContext("2d");

@@ -1,0 +1,126 @@
+{
+ "manim_sheet_tile_quarter": {
+  "lapvar": 10011.389350508873,
+  "gradmean": 26.205575786459637,
+  "contrast": 239.0,
+  "lapvar_norm": 0.1752663530139331,
+  "gradmean_norm": 0.10964676061280183,
+  "edgepeak_norm": 0.6836586439847187,
+  "size": [
+   174,
+   24
+  ]
+ },
+ "default_full": {
+  "lapvar": 1107.400575082142,
+  "gradmean": 6.738422982276708,
+  "contrast": 216.0,
+  "lapvar_norm": 0.023735437566061002,
+  "gradmean_norm": 0.0311964026957255,
+  "edgepeak_norm": 0.5599658551603326
+ },
+ "default_quarter": {
+  "lapvar": 9577.734567755522,
+  "gradmean": 23.369935957162895,
+  "contrast": 216.0,
+  "lapvar_norm": 0.20528409138707823,
+  "gradmean_norm": 0.10819414794982822,
+  "edgepeak_norm": 0.6643841132959155
+ },
+ "dpr2_full": {
+  "lapvar": 1092.9323391973635,
+  "gradmean": 6.734058315863024,
+  "contrast": 216.0,
+  "lapvar_norm": 0.0234253330589284,
+  "gradmean_norm": 0.031176195906773257,
+  "edgepeak_norm": 0.5593965615447437
+ },
+ "dpr2_quarter": {
+  "lapvar": 9707.310597586811,
+  "gradmean": 23.149643926459056,
+  "contrast": 216.0,
+  "lapvar_norm": 0.2080613554009519,
+  "gradmean_norm": 0.10717427743731045,
+  "edgepeak_norm": 0.6672655146207307
+ },
+ "nomip_full": {
+  "lapvar": 2071.5695934759947,
+  "gradmean": 6.827927160438117,
+  "contrast": 216.0,
+  "lapvar_norm": 0.04440092578609385,
+  "gradmean_norm": 0.03161077389091721,
+  "edgepeak_norm": 0.6435060283893137
+ },
+ "nomip_quarter": {
+  "lapvar": 9851.107576507182,
+  "gradmean": 23.77568648944683,
+  "contrast": 216.0,
+  "lapvar_norm": 0.21114342370771566,
+  "gradmean_norm": 0.11007262263632792,
+  "edgepeak_norm": 0.6736111111111112
+ },
+ "snap_full": {
+  "lapvar": 1043.822780577819,
+  "gradmean": 6.732173394279819,
+  "contrast": 216.0,
+  "lapvar_norm": 0.022372744782617863,
+  "gradmean_norm": 0.031167469417962126,
+  "edgepeak_norm": 0.5567717926989046
+ },
+ "snap_quarter": {
+  "lapvar": 9505.822237994962,
+  "gradmean": 23.286767832310478,
+  "contrast": 216.0,
+  "lapvar_norm": 0.20374276058802646,
+  "gradmean_norm": 0.10780911033477072,
+  "edgepeak_norm": 0.6659957982162082
+ },
+ "exact_full": {
+  "lapvar": 1997.3206124415296,
+  "gradmean": 6.821606840117149,
+  "contrast": 216.0,
+  "lapvar_norm": 0.042809512440876406,
+  "gradmean_norm": 0.0315815131486905,
+  "edgepeak_norm": 0.6464304288805687
+ },
+ "exact_quarter": {
+  "lapvar": 9553.58461513427,
+  "gradmean": 23.93114595275145,
+  "contrast": 216.0,
+  "lapvar_norm": 0.20476647408981202,
+  "gradmean_norm": 0.1107923423738493,
+  "edgepeak_norm": 0.6736111111111112
+ },
+ "exact2_full": {
+  "lapvar": 1990.883246569925,
+  "gradmean": 6.821836015466329,
+  "contrast": 216.0,
+  "lapvar_norm": 0.042671537349321095,
+  "gradmean_norm": 0.03158257414567745,
+  "edgepeak_norm": 0.6464304288805687
+ },
+ "exact2_quarter": {
+  "lapvar": 9543.13905488057,
+  "gradmean": 23.931935332029617,
+  "contrast": 216.0,
+  "lapvar_norm": 0.20454258948217957,
+  "gradmean_norm": 0.11079599690754452,
+  "edgepeak_norm": 0.6736111111111112
+ },
+ "canvas2d_control_full": {
+  "lapvar": 1979.731696562342,
+  "gradmean": 6.839618672884748,
+  "contrast": 216.0,
+  "lapvar_norm": 0.042432520931120155,
+  "gradmean_norm": 0.03166490126335531,
+  "edgepeak_norm": 0.6424677428027492
+ },
+ "canvas2d_control_quarter": {
+  "lapvar": 9995.16394269127,
+  "gradmean": 24.20265328038099,
+  "contrast": 216.0,
+  "lapvar_norm": 0.21423105158374636,
+  "gradmean_norm": 0.11204932074250458,
+  "edgepeak_norm": 0.673743145937089
+ }
+}
