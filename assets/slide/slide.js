@@ -179,7 +179,9 @@ function noMip(texts) {
   for (const t of texts) { const m = t.getTextureMesh && t.getTextureMesh(); const map = m && m.material && m.material.map; if (map) { map.generateMipmaps = false; map.minFilter = 1006; map.needsUpdate = true; } }
 }
 const gl = () => { const c = scene.getCanvas(); return c.getContext("webgl2") || c.getContext("webgl"); };
-function sync() { const g = gl(); if (g) { g.finish(); } }
+const px1 = new Uint8Array(4);
+// wait for the GPU: reading one pixel back forces the frame to finish (gl.finish alone did not block in ANGLE/SwiftShader)
+function sync() { const g = gl(); if (g) { g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, px1); } }
 
 async function renderStillCanvas() {
   const { frameW } = newScene();
