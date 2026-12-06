@@ -1,0 +1,89 @@
+package pl.quickfilm;
+
+import java.util.Locale;
+
+/** Pure helpers for serving pages from assets and files (no Android imports, so the PC tests can run them). */
+public final class Serve {
+    private Serve() {}
+
+    public static final String HOST = "appassets.local";
+
+    /** MIME type from the file name's ending. */
+    public static String mime(String name) {
+        String n = name.toLowerCase(Locale.ROOT);
+        int dot = n.lastIndexOf('.');
+        String e = dot < 0 ? "" : n.substring(dot + 1);
+        switch (e) {
+            case "html": case "htm": return "text/html";
+            case "js": case "mjs": return "text/javascript";
+            case "css": return "text/css";
+            case "json": return "application/json";
+            case "wasm": return "application/wasm";
+            case "png": return "image/png";
+            case "jpg": case "jpeg": return "image/jpeg";
+            case "webp": return "image/webp";
+            case "svg": return "image/svg+xml";
+            case "txt": case "md": return "text/plain";
+            case "mp4": return "video/mp4";
+            case "onnx": return "application/octet-stream";
+            default: return "application/octet-stream";
+        }
+    }
+
+    /** True for types the WebView should read as UTF-8 text. */
+    public static boolean isText(String mime) {
+        return mime.startsWith("text/") || mime.equals("application/json") || mime.equals("image/svg+xml");
+    }
+
+    /**
+     * The path inside the origin for a request path like "/depth/depth.html", or null when it must be refused
+     * (parent folders, backslashes, empty segments with dots). "/" means index.html.
+     */
+    public static String cleanPath(String urlPath) {
+        if (urlPath == null) return null;
+        String p = urlPath;
+        while (p.startsWith("/")) p = p.substring(1);
+        if (p.isEmpty()) return "index.html";
+        if (p.indexOf('\\') >= 0 || p.indexOf('\0') >= 0) return null;
+        for (String seg : p.split("/", -1)) if (seg.equals("..") || seg.equals(".")) return null;
+        return p;
+    }
+
+    /** A bare file name (no folders) or null. */
+    public static String safeName(String name) {
+        if (name == null) return null;
+        String n = name.trim();
+        if (n.isEmpty() || n.length() > 120 || n.equals(".") || n.equals("..")) return null;
+        if (n.indexOf('/') >= 0 || n.indexOf('\\') >= 0 || n.indexOf('\0') >= 0) return null;
+        return n;
+    }
+
+    /**
+     * Parses "bytes=a-b", "bytes=a-" or "bytes=-n" for a file of length len.
+     * Returns {start, end} inclusive, or null when there is no usable single range.
+     */
+    public static long[] range(String header, long len) {
+        if (header == null || len <= 0) return null;
+        String h = header.trim();
+        if (!h.startsWith("bytes=") || h.indexOf(',') >= 0) return null;
+        String r = h.substring(6).trim();
+        int dash = r.indexOf('-');
+        if (dash < 0) return null;
+        String a = r.substring(0, dash).trim(), b = r.substring(dash + 1).trim();
+        try {
+            long s, e;
+            if (a.isEmpty()) {
+                long n = Long.parseLong(b);
+                if (n <= 0) return null;
+                s = Math.max(0, len - n); e = len - 1;
+            } else {
+                s = Long.parseLong(a);
+                e = b.isEmpty() ? len - 1 : Math.min(Long.parseLong(b), len - 1);
+            }
+            if (s < 0 || s > e || s >= len) return null;
+            return new long[]{s, e};
+        } catch (NumberFormatException ex) {
+            return null;
+        }
+    }
+}
