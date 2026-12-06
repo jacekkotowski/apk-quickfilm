@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QuickFilm step 0 (d): sr-likes in manim-web</title>
+<link rel="stylesheet" href="fonts/fonts.css">
+<style>
+  html, body { margin: 0; background: #1b1b1b; color: #ddd; font: 14px/1.35 sans-serif; }
+  #bar { position: sticky; top: 0; z-index: 5; background: #000; padding: 8px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  button, select { font-size: 18px; padding: 8px 14px; }
+  #status { padding: 6px 8px; white-space: pre-wrap; font-family: monospace; font-size: 12px; }
+  #stage { width: 100%; max-width: 540px; margin: 0 auto; }
+  #stage canvas { width: 100% !important; height: auto !important; display: block; }
+  #still { padding: 8px; }
+  #still .scroll { overflow: auto; border: 1px solid #444; }
+  #still img { display: block; width: 1080px; height: 1920px; image-rendering: pixelated; } /* 1:1: 1 image pixel = 1 CSS pixel; on a phone with dpr > 1 the OS still scales */
+  #zoomwrap { overflow: auto; border: 1px solid #444; margin-top: 8px; }
+  #zoom { display: block; image-rendering: pixelated; }
+</style>
+</head>
+<body>
+<div id="bar">
+  <button id="play">Play</button>
+  <button id="still-btn">Still</button>
+  <button id="save">Save</button>
+  <label>text setting <select id="variant"></select></label>
+</div>
+<div id="status">starting...</div>
+<div id="stage"></div>
+<div id="still" hidden>
+  <div>Still, 1080 x 1920, shown 1:1 (scroll). Below: a 300% crop of the first code line (pixel-doubled, no smoothing).</div>
+  <div class="scroll" style="max-height:70vh"><img id="stillimg" alt="still"></div>
+  <div id="zoomwrap"><canvas id="zoom"></canvas></div>
+</div>
+<script type="module" src="slide.js"></script>
+</body>
+</html>
