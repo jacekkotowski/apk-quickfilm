@@ -1,0 +1,54 @@
+# Prompts pack — the same words for Claude and Gemini
+
+Five tasks, one file each. Made 2026-12-06 from the skills we used
+(sources named in each file). Two copies, identical: here
+(`ai-film-lab-v2/prompts/`) and in the app (`apk-quickfilm/prompts/`).
+**Edit here first, then copy the file over** in the same session.
+
+| file | task | made from |
+|---|---|---|
+| `write.md` | notes / a topic / a draft → a script in sections, inside the word budget | write-to-fit, evidence-dense-short-presentation |
+| `cut.md` | a script over its budget → drop whole sentences that say something twice | fit-to-length |
+| `evidence.md` | a topic or plan → 2–3 keys, each shown as short code or a free photo | evidence-short, evidence-dense-short-presentation |
+| `columns.md` | code, a formula or a before/after → two columns A \| B, and the word where the camera crosses | two-column-boards, pan-boards-canvas |
+| `youtube.md` | a public YouTube video → a timed digest to write from (Gemini only: Claude cannot open a video) | — |
+| `answer.schema.json` | the answer's shape: one JSON Schema for all five | — |
+
+## Use by hand (claude.ai or gemini.google.com)
+
+Paste the whole file. Fill the `INPUT` block at its end. Write `FORMAT: text`
+for a readable answer, `FORMAT: json` for one the app can read.
+
+## Use from code
+
+The file's text is the instruction (system prompt), with `INPUT` filled. Ask for
+JSON shaped by `answer.schema.json`:
+- Gemini: `generationConfig.responseMimeType = "application/json"`,
+  `generationConfig.responseSchema = <answer.schema.json>` (as Stash Reader's `Gemini.java`).
+- Claude: the schema as a tool's `input_schema` (or structured output), one tool, forced.
+The schema uses only what both accept: `type`, `properties`, `items`, `required`,
+`enum`, `description`. No `$ref`, no `oneOf`, no `additionalProperties`.
+
+## The word budget (one rule for the whole pack)
+
+The caller gives the words allowed. When it doesn't, plan with **1.47 words/s**,
+the slowest of his measured films (write-to-fit), so a film lands short, not long:
+
+| length | words |
+|---|---|
+| 1:00 | 88 |
+| 2:00 | 175 |
+| 2:30 | 220 |
+| 3:00 | 265 |
+| none | no limit; still no sentence that says something twice |
+
+Split, when nothing else is said: intro 15%, the middle 55%, closing 30%
+(write-to-fit, measured on Bauhaus: 37 / 116 / 63).
+Changed when the pack was made: `evidence-short` planned 2.5 min ≈ 280 words
+(his fast films, 1.875 w/s) and the online skill ~100 words a minute; the pack
+uses the one table above. If his rate on a film is known, the caller passes it.
+
+## The rule in every file
+
+His words are his. Anything cut, changed or added is listed first (`changed`),
+with the reason. He decides.

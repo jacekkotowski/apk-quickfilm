@@ -1,0 +1,120 @@
+{
+  "type": "object",
+  "description": "One answer of the prompts pack (write, cut, evidence, columns, youtube). Only keywords Claude and Gemini both accept.",
+  "properties": {
+    "task": {"type": "string", "enum": ["write", "cut", "evidence", "columns", "youtube"]},
+    "changed": {
+      "type": "array",
+      "description": "Every cut, change or addition to the author's words, listed first. Empty if none.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "where": {"type": "string", "description": "section id, e.g. intro, 2, 2a, outro"},
+          "what": {"type": "string", "enum": ["cut", "changed", "added", "moved", "split"]},
+          "was": {"type": "string", "description": "the author's text word for word, empty for an addition"},
+          "now": {"type": "string", "description": "the new text, empty for a cut"},
+          "why": {"type": "string"},
+          "seconds_saved": {"type": "number"},
+          "judgement": {"type": "boolean", "description": "true when this is a matter of taste, not repetition"}
+        },
+        "required": ["where", "what", "why"]
+      }
+    },
+    "sections": {
+      "type": "array",
+      "description": "The script in order: intro, 1..n (support slides 1a, 2a), outro.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {"type": "string"},
+          "title": {"type": "string"},
+          "picture": {"type": "string", "enum": ["camera", "slide", "photo", "code", "columns", "clip", "none"]},
+          "text": {"type": "string", "description": "spoken text only, plain, for the prompter; '-' for a picture with no words"},
+          "words": {"type": "integer"},
+          "seconds": {"type": "number"},
+          "show": {
+            "type": "object",
+            "properties": {
+              "kind": {"type": "string", "enum": ["code", "photo", "result", "columns", "text"]},
+              "headline": {"type": "string"},
+              "code": {"type": "array", "items": {"type": "string"}, "description": "lines of at most 18 characters"},
+              "toy_result": {"type": "string"},
+              "result_line": {"type": "string"},
+              "photo": {
+                "type": "object",
+                "properties": {
+                  "page_url": {"type": "string"},
+                  "width_px": {"type": "integer"},
+                  "height_px": {"type": "integer"},
+                  "licence": {"type": "string"},
+                  "author": {"type": "string"}
+                }
+              },
+              "a": {
+                "type": "object",
+                "properties": {
+                  "headline": {"type": "string"},
+                  "subline": {"type": "string"},
+                  "visual": {"type": "array", "items": {"type": "string"}},
+                  "footer": {"type": "string"}
+                }
+              },
+              "b": {
+                "type": "object",
+                "properties": {
+                  "headline": {"type": "string"},
+                  "subline": {"type": "string"},
+                  "visual": {"type": "array", "items": {"type": "string"}},
+                  "footer": {"type": "string"}
+                }
+              },
+              "cross_word": {"type": "string", "description": "first word of the first sentence about column B"}
+            }
+          }
+        },
+        "required": ["id", "text", "words"]
+      }
+    },
+    "total_words": {"type": "integer"},
+    "total_seconds": {"type": "number"},
+    "rate_used": {"type": "number", "description": "words per second used for the seconds"},
+    "video": {
+      "type": "object",
+      "properties": {
+        "url": {"type": "string"},
+        "title": {"type": "string"},
+        "length": {"type": "string"}
+      }
+    },
+    "points": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "at": {"type": "string", "description": "mm:ss"},
+          "kind": {"type": "string", "enum": ["point", "quote", "shown"]},
+          "text": {"type": "string"},
+          "numbers": {"type": "array", "items": {"type": "string"}},
+          "who": {"type": "string"}
+        },
+        "required": ["at", "kind", "text"]
+      }
+    },
+    "sources": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "for": {"type": "string", "description": "section id or point time"},
+          "claim": {"type": "string"},
+          "reference": {"type": "string"},
+          "url": {"type": "string"},
+          "kind": {"type": "string", "enum": ["primary", "reporting", "memory", "named in video"]}
+        },
+        "required": ["claim", "reference"]
+      }
+    },
+    "unverified": {"type": "array", "items": {"type": "string"}, "description": "claims not backed by what the author gave, gaps, conflicts"}
+  },
+  "required": ["task", "changed"]
+}

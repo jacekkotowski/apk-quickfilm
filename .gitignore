@@ -1,0 +1,4 @@
+*.keystore
+signing.env
+out/
+*.apk
