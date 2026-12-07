@@ -11,3 +11,4 @@ javac -nowarn --release 11 -encoding UTF-8 -d $O $CORE tests/T.java 2>&1 | grep 
 java -cp $O pl.quickfilm.T 2>&1 | grep -v "^Picked up"; [ "${PIPESTATUS[0]}" = 0 ]
 # The page's core (app/assets/js/core): plain node, no packages.
 node tests/js/core_test.js
+node tests/js/screens_test.js

@@ -1,0 +1,31 @@
+:root { color-scheme: dark; }
+* { box-sizing: border-box; }
+body { margin: 0; padding: 0 0 80px; background: #14202e; color: #e8edf3; font: 18px/1.45 sans-serif; }
+.wrap { max-width: 720px; margin: 0 auto; padding: 0 14px; }
+h1 { font-size: 24px; margin: 14px 0 6px; }
+h2 { font-size: 19px; margin: 22px 0 8px; color: #f5c26b; }
+.small { font-size: 14px; color: #9fb0c3; margin: 4px 0 8px; }
+button, a.btn { display: inline-flex; align-items: center; justify-content: center; min-height: 56px; min-width: 96px; padding: 0 16px;
+  font: bold 18px sans-serif; border: 0; border-radius: 10px; background: #f5c26b; color: #1b2a41; text-decoration: none; cursor: pointer; }
+button.alt, a.btn.alt { background: #2a3a4e; color: #e8edf3; }
+button.danger { background: #c0504d; color: #fff; }
+button.on { background: #7fb8a4; color: #10241c; }
+button:disabled { background: #3a4a5e; color: #8a9bb0; cursor: default; }
+.bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 10px 0; }
+.sticky { position: sticky; top: 0; z-index: 5; background: #14202e; padding: 8px 0; border-bottom: 1px solid #2a3a4e; }
+input[type=text], textarea { width: 100%; font: 18px/1.45 sans-serif; color: #e8edf3; background: #0d1621; border: 2px solid #2a3a4e; border-radius: 10px; padding: 10px; }
+textarea { min-height: 150px; resize: vertical; }
+textarea:focus, input[type=text]:focus { outline: none; border-color: #f5c26b; }
+label { display: block; font-size: 15px; color: #9fb0c3; margin: 10px 0 4px; }
+label.check { display: flex; align-items: center; gap: 12px; min-height: 52px; font-size: 18px; color: #e8edf3; margin: 0; }
+label.check input { width: 28px; height: 28px; }
+.card { background: #1b2a3c; border: 2px solid #2a3a4e; border-radius: 12px; padding: 10px 12px 12px; margin: 12px 0; }
+.card.over { border-color: #ff8f8f; }
+.card .head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.card .head b { font-size: 19px; }
+.count { font-size: 16px; color: #9fb0c3; white-space: nowrap; }
+.count.over, .red { color: #ff8f8f; font-weight: bold; }
+.overtext { margin: 6px 0 0; font-size: 15px; color: #ff8f8f; word-break: break-word; }
+.ok { color: #7fb8a4; } .bad { color: #ff8f8f; }
+.film .t { font-size: 20px; font-weight: bold; word-break: break-word; }
+pre { background: #0d1621; padding: 8px; border-radius: 6px; overflow-x: auto; font-size: 14px; white-space: pre-wrap; word-break: break-all; }

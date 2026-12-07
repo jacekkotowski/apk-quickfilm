@@ -1,6 +1,6 @@
 #!/bin/bash
 # Runs inside the emulator job: installs the APK, starts it, taps Device and Encoder, looks at the result.
-# Pictures: smoke.png (start page), smoke_device.png, smoke_encoder.png. logcat.txt is the log, results.txt the saved files.
+# Pictures: smoke.png (start page), smoke_device.png, smoke_encoder.png, smoke_write.png, smoke_films.png. logcat.txt is the log, results.txt the saved files.
 cd "$(dirname "$0")/.."
 adb install -r QuickFilm.apk || exit 1
 adb logcat -c
@@ -43,6 +43,21 @@ if tap_text "Encoder"; then
   wait_log "QF encoder done" 240 || echo "Encoder test did not finish in 240 s (the emulator has no hardware encoder)"
 else rc=1; fi
 adb exec-out screencap -p > smoke_encoder.png
+# Step 1 screens: Films -> New film -> type three words -> the count -> Save.
+# (adb "input text" cannot type Polish letters; those are tested in tests/js/screens_test.js.)
+if tap_text "Films" && tap_text "New film" && tap_text "Section 1 text"; then
+  sleep 2
+  adb shell input text "one%stwo%sthree"
+  sleep 2
+  adb exec-out screencap -p > smoke_write.png
+  if [ -z "$(for i in 1 2 3 4 5; do P=$(find_text "Total 3 / 265 words"); [ -n "$P" ] && { echo "$P"; break; }; sleep 2; done)" ]; then
+    echo "The word count 'Total 3 / 265 words' did not show"; rc=1
+  fi
+  if tap_text "Save"; then
+    wait_log "QF film saved" 30 || { echo "Save did not finish"; rc=1; }
+  else rc=1; fi
+else rc=1; fi
+adb exec-out screencap -p > smoke_films.png
 adb shell 'ls -l /sdcard/Android/data/pl.quickfilm/files/results/' > results.txt 2>&1
 cat results.txt
 adb shell 'cat /sdcard/Android/data/pl.quickfilm/files/results/device.json' | head -60

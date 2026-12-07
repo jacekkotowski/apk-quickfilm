@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>QuickFilm write</title>
+<link rel="stylesheet" href="css/screens.css">
+</head>
+<body>
+<div class="wrap">
+  <div class="sticky">
+    <div class="bar" style="margin:0">
+      <button id="b-save">Save</button>
+      <button id="b-export" class="alt">Export</button>
+      <a class="btn alt" id="b-back" href="films.html">All films</a>
+    </div>
+    <div class="bar" style="margin:6px 0 0">
+      <span id="total" class="count"></span>
+      <span id="status" class="count"></span>
+    </div>
+  </div>
+  <div class="small bad" id="err"></div>
+
+  <label for="title">Title</label>
+  <input type="text" id="title" autocomplete="off">
+
+  <label>Target length</label>
+  <div class="bar">
+    <button type="button" id="len-60" class="alt">1 min</button>
+    <button type="button" id="len-180" class="alt">3 min</button>
+    <button type="button" id="len-none" class="alt">No limit</button>
+  </div>
+  <div class="small" id="allow"></div>
+
+  <h2>Paste and split</h2>
+  <label for="paste">Paste your whole text here (paragraphs are separated by a blank line)</label>
+  <textarea id="paste" placeholder="Paste text"></textarea>
+  <label class="check"><input type="checkbox" id="o-intro" checked> First paragraph is the intro</label>
+  <label class="check"><input type="checkbox" id="o-outro" checked> Last paragraph is the outro</label>
+  <div class="bar">
+    <button type="button" id="b-split">Split into sections</button>
+    <span id="split-ask" class="bar" style="margin:0"></span>
+  </div>
+
+  <h2>Sections</h2>
+  <div id="sections"></div>
+  <div class="bar"><button type="button" id="b-add" class="alt">Add section</button></div>
+
+  <div id="export-out"></div>
+</div>
+<script src="js/core/film.js"></script>
+<script src="js/core/store.js"></script>
+<script src="js/screens/write.js"></script>
+</body>
+</html>

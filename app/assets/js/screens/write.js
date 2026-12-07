@@ -1,0 +1,157 @@
+// The write screen: title, length, paste and split, editable sections with live word counts, Save, Export.
+// His words are never changed here: the page only passes the text to the core (which only normalises line ends
+// and Unicode form) and marks what is over the budget.
+(function () {
+  var F = window.QFFilm, store = window.QFStore.makeStore();
+  var $ = function (id) { return document.getElementById(id); };
+  var film = null, dirty = false, areas = [], cards = [], counts = [], overs = [];
+
+  function log(t) { try { if (window.Android) window.Android.log(String(t)); } catch (e) {} try { console.log(String(t)); } catch (e) {} }
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  function btn(text, cls, fn) { var b = el('button', cls, text); b.type = 'button'; b.addEventListener('click', fn); return b; }
+  function fail(e) { $('err').textContent = String(e && e.message || e); log('QF error ' + (e && e.message || e)); }
+  function ok() { $('err').textContent = ''; }
+
+  var m = /[?&]id=([^&]+)/.exec(location.search);
+  var id = m ? decodeURIComponent(m[1]) : null;
+  try { film = id ? store.load(id) : null; } catch (e) { fail(e); }
+  if (!film) { fail('No such film. Go back to "All films".'); document.querySelector('.wrap').querySelectorAll('button').forEach(function (b) { b.disabled = true; }); return; }
+
+  function status(text, cls) { var s = $('status'); s.textContent = text; s.className = 'count ' + (cls || ''); }
+  function touchDirty() { dirty = true; status('Not saved', 'over'); }
+
+  // ---- the numbers: only counts and colours, the text is untouched ----
+  function fmt(x) { return String(Math.round(x * 10) / 10); }
+  function refreshNumbers() {
+    var b = F.budget(film), t = b.total;
+    var tot = $('total');
+    tot.textContent = 'Total ' + t.words + (t.allowed != null ? ' / ' + t.allowed : '') + ' words';
+    tot.className = 'count' + (t.over ? ' over' : '');
+    $('allow').textContent = b.limitSeconds
+      ? 'About ' + fmt(t.seconds) + ' s of speech at ' + b.rate + ' words per second; the target is ' + b.limitSeconds + ' s.' + (t.over ? ' Over by ' + (-t.left) + ' words.' : ' ' + t.left + ' words left.')
+      : 'No length limit: ' + t.words + ' words, about ' + fmt(t.seconds) + ' s of speech.';
+    b.sections.forEach(function (s, i) {
+      if (!counts[i]) return;
+      counts[i].textContent = s.words + (s.allowed != null ? ' / ' + s.allowed : '') + ' words';
+      counts[i].className = 'count' + (s.over ? ' over' : '');
+      cards[i].className = 'card' + (s.over ? ' over' : '');
+      var text = film.sections[i].text;
+      overs[i].textContent = s.over && s.overStart >= 0 ? 'Over the budget from here: ' + text.slice(s.overStart) : '';
+    });
+  }
+
+  // ---- title and length ----
+  function renderLength() {
+    [['len-60', 60], ['len-180', 180], ['len-none', null]].forEach(function (p) {
+      var b = $(p[0]); b.className = film.length === p[1] ? 'on' : 'alt';
+      b.setAttribute('aria-pressed', film.length === p[1] ? 'true' : 'false');
+    });
+  }
+  $('title').value = film.title;
+  $('title').addEventListener('input', function () { F.setTitle(film, $('title').value); touchDirty(); });
+  [['len-60', 60], ['len-180', 180], ['len-none', null]].forEach(function (p) {
+    $(p[0]).addEventListener('click', function () { F.setLength(film, p[1]); renderLength(); refreshNumbers(); touchDirty(); });
+  });
+
+  // ---- sections ----
+  function renderSections() {
+    var box = $('sections'), n = film.sections.length;
+    box.textContent = ''; areas = []; cards = []; counts = []; overs = [];
+    film.sections.forEach(function (s, i) {
+      var card = el('div', 'card'), head = el('div', 'head'), name = F.label(film, i);
+      head.appendChild(el('b', '', i === 0 || i === n - 1 ? name : 'Section ' + name));
+      var cnt = el('span', 'count', ''); head.appendChild(cnt);
+      card.appendChild(head);
+      var ta = el('textarea'); ta.id = 'sec-' + i; ta.value = s.text;
+      var lab = el('label', '', (i === 0 ? 'Intro' : i === n - 1 ? 'Outro' : 'Section ' + name) + ' text'); lab.setAttribute('for', ta.id);
+      ta.addEventListener('input', function () { F.setText(film, i, ta.value); touchDirty(); refreshNumbers(); });
+      card.appendChild(lab); card.appendChild(ta);
+      var ov = el('div', 'overtext'); card.appendChild(ov);
+      if (i > 0 && i < n - 1) {
+        var bar = el('div', 'bar');
+        var up = btn('Up ' + name, 'alt', function () { F.moveSection(film, i, i - 1); touchDirty(); renderSections(); });
+        var down = btn('Down ' + name, 'alt', function () { F.moveSection(film, i, i + 1); touchDirty(); renderSections(); });
+        var rm = btn('Remove ' + name, 'alt', function () {
+          if (F.countWords(film.sections[i].text) > 0) { askRemove(i, bar); return; }
+          doRemove(i);
+        });
+        if (i === 1) up.disabled = true;
+        if (i === n - 2) down.disabled = true;
+        if (n - 2 < 2) rm.disabled = true;
+        bar.appendChild(up); bar.appendChild(down); bar.appendChild(rm);
+        card.appendChild(bar);
+      }
+      box.appendChild(card);
+      areas.push(ta); cards.push(card); counts.push(cnt); overs.push(ov);
+    });
+    refreshNumbers();
+  }
+  function doRemove(i) { try { F.removeSection(film, i); touchDirty(); renderSections(); ok(); } catch (e) { fail(e); } }
+  function askRemove(i, bar) {
+    bar.textContent = '';
+    bar.appendChild(el('span', 'red', 'This section has words. Remove it?'));
+    bar.appendChild(btn('Yes, remove ' + F.label(film, i), 'danger', function () { doRemove(i); }));
+    bar.appendChild(btn('Keep ' + F.label(film, i), 'alt', function () { renderSections(); }));
+  }
+  $('b-add').addEventListener('click', function () {
+    try { var at = F.addSection(film); touchDirty(); renderSections(); areas[at].focus(); ok(); } catch (e) { fail(e); }
+  });
+
+  // ---- paste and split ----
+  function hasWords() { return film.sections.some(function (s) { return F.countWords(s.text) > 0; }); }
+  function doSplit() {
+    var text = $('paste').value;
+    film.sections = F.split(text, { intro: $('o-intro').checked, outro: $('o-outro').checked });
+    film.updated = new Date().toISOString();
+    $('split-ask').textContent = '';
+    touchDirty(); renderSections(); ok();
+  }
+  $('b-split').addEventListener('click', function () {
+    var ask = $('split-ask'); ask.textContent = '';
+    if (!F.paragraphs($('paste').value).length) { fail('There is nothing to split: paste some text first.'); return; }
+    if (!hasWords()) { doSplit(); return; }
+    ask.appendChild(el('span', 'red', 'This replaces the sections you have now.'));
+    ask.appendChild(btn('Yes, replace', 'danger', doSplit));
+    ask.appendChild(btn('Cancel split', 'alt', function () { ask.textContent = ''; }));
+  });
+
+  // ---- save and export ----
+  function save() {
+    var where = store.save(film);
+    dirty = false; status('Saved', 'ok'); log('QF film saved ' + film.id);
+    return where;
+  }
+  $('b-save').addEventListener('click', function () { try { save(); ok(); } catch (e) { fail(e); } });
+
+  function download(name, text) {
+    var a = el('a', 'btn alt', 'Download ' + name);
+    a.href = URL.createObjectURL(new Blob([F.utf8(text)], { type: 'text/plain;charset=utf-8' }));
+    a.download = name; a.style.margin = '4px 8px 4px 0';
+    return a;
+  }
+  $('b-export').addEventListener('click', function () {
+    var out = $('export-out'); out.textContent = '';
+    try {
+      save();
+      var ex = store.exportFilm(film);
+      log('QF film exported ' + (ex.where || 'pc'));
+      out.appendChild(el('h2', '', 'Exported'));
+      if (ex.where) { out.appendChild(el('div', 'small', 'Folder on the phone:')); out.appendChild(el('pre', '', ex.where)); }
+      else {
+        out.appendChild(el('div', 'small', 'Desktop browser: download the files.'));
+        Object.keys(ex.files).forEach(function (name) { if (ex.files[name] != null) out.appendChild(download(name, ex.files[name])); });
+      }
+      var written = Object.keys(ex.files).filter(function (k) { return ex.files[k] != null; });
+      out.appendChild(el('div', 'small', 'Files: ' + (written.join(', ') || 'none (the film has no words)')));
+      ex.notes.forEach(function (n) { out.appendChild(el('div', 'small bad', n)); });
+      ok();
+    } catch (e) { fail(e); }
+  });
+
+  // Keep the words if the page is left with unsaved changes.
+  function flush() { if (dirty) { try { save(); } catch (e) {} } }
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') flush(); });
+  window.addEventListener('pagehide', flush);
+
+  renderLength(); renderSections(); status('Saved', 'ok');
+})();
