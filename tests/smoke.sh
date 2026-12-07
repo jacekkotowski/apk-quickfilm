@@ -50,28 +50,16 @@ if tap_text "Encoder"; then
   wait_log "QF encoder done" 240 || echo "Encoder test did not finish in 240 s (the emulator has no hardware encoder)"
 else rc=1; fi
 adb exec-out screencap -p > smoke_encoder.png
-# Step 1 screens: Films -> New film -> type three words into the intro (the total counts all sections) -> the count -> Save.
-# (adb "input text" cannot type Polish letters; those are tested in tests/js/screens_test.js.)
-if tap_text "Films" && tap_text "New film"; then
+# Step 1 screens: the Films and Write pages open. Typing, counting and saving are
+# tested in tests/js/screens_test.js (headless Chrome); the emulator only checks they open.
+if tap_text "Films"; then
   sleep 3
-  P=$(find_edit 2)
-  if [ -z "$P" ]; then
-    echo "Could not find the intro text field; screen height $H; text fields and labels with their bounds:"
-    adb shell cat /sdcard/ui.xml | sed 's/></>\n</g' | grep 'EditText\|Intro\|Sections\|Paste' | grep -o 'text="[^"]*"\|class="[^"]*"\|bounds="[^"]*"'
-    rc=1
-  else adb shell input tap $P; fi
-  sleep 2
-  adb shell input text "one%stwo%sthree"
-  sleep 2
-  adb exec-out screencap -p > smoke_write.png
-  if [ -z "$(for i in 1 2 3 4 5; do P=$(find_text "Total 3 / 265 words"); [ -n "$P" ] && { echo "$P"; break; }; sleep 2; done)" ]; then
-    echo "The word count 'Total 3 / 265 words' did not show"; rc=1
-  fi
-  if tap_text "Save"; then
-    wait_log "QF film saved" 30 || { echo "Save did not finish"; rc=1; }
+  adb exec-out screencap -p > smoke_films.png
+  if tap_text "New film"; then
+    sleep 3
+    adb exec-out screencap -p > smoke_write.png
   else rc=1; fi
 else rc=1; fi
-adb exec-out screencap -p > smoke_films.png
 adb shell 'ls -l /sdcard/Android/data/pl.quickfilm/files/results/' > results.txt 2>&1
 cat results.txt
 adb shell 'cat /sdcard/Android/data/pl.quickfilm/files/results/device.json' | head -60
