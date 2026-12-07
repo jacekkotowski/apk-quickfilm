@@ -1,7 +1,7 @@
 ## QuickFilm 0.3: the app opens on Films
 
 **What is new**
-- The app now opens straight on the **Films** list. The step-0 test pages (Device, Encoder, Frames, Depth, Slide, Share results) are removed, with their test photo, the depth and slide pages, and the onnxruntime-web, three.js and manim-web files they used. The measurements are finished.
+- The app now opens straight on the **Films** list. The step-0 test pages (Device, Encoder, Frames, Depth, Slide, Share results) are removed, with their scripts, the test photo and the depth and slide pages. The measurements are finished. The three.js, onnxruntime-web and manim-web files stay in the app (needed in steps 3 and 5).
 - App size: 14,590,583 B before (0.2), SIZE_AFTER B after (0.3).
 - Writing, saving and exporting films work as in 0.2.
 
