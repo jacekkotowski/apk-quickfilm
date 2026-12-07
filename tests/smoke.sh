@@ -56,8 +56,8 @@ if tap_text "Films" && tap_text "New film"; then
   sleep 3
   P=$(find_edit 2)
   if [ -z "$P" ]; then
-    echo "Could not find the intro text field; screen texts and fields:"
-    adb shell cat /sdcard/ui.xml | sed 's/></>\n</g' | grep -o 'class="[^"]*"\|text="[^"]*"' | head -60
+    echo "Could not find the intro text field; screen height $H; text fields and labels with their bounds:"
+    adb shell cat /sdcard/ui.xml | sed 's/></>\n</g' | grep 'EditText\|Intro\|Sections\|Paste' | grep -o 'text="[^"]*"\|class="[^"]*"\|bounds="[^"]*"'
     rc=1
   else adb shell input tap $P; fi
   sleep 2
