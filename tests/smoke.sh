@@ -17,6 +17,13 @@ find_text() {
     | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p' \
     | awk -v h="$H" '{ cy=($2+$4)/2; if (cy>0 && cy<h) printf "%d %d", ($1+$3)/2, cy }'
 }
+# Centre of the Nth text field (EditText) on screen, as "x y". The page's field order: title, intro, section 1, outro.
+find_edit() {
+  adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+  adb shell cat /sdcard/ui.xml | sed 's/></>\n</g' | grep 'class="android.widget.EditText"' | sed -n "$1p" \
+    | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p' \
+    | awk -v h="$H" '{ cy=($2+$4)/2; if (cy>0 && cy<h) printf "%d %d", ($1+$3)/2, cy }'
+}
 # Looks for the button up to 10 times (the page may still be loading), then taps it.
 tap_text() {
   for i in $(seq 1 10); do
@@ -45,7 +52,14 @@ else rc=1; fi
 adb exec-out screencap -p > smoke_encoder.png
 # Step 1 screens: Films -> New film -> type three words into the intro (the total counts all sections) -> the count -> Save.
 # (adb "input text" cannot type Polish letters; those are tested in tests/js/screens_test.js.)
-if tap_text "Films" && tap_text "New film" && tap_text "Intro text"; then
+if tap_text "Films" && tap_text "New film"; then
+  sleep 3
+  P=$(find_edit 2)
+  if [ -z "$P" ]; then
+    echo "Could not find the intro text field; screen texts and fields:"
+    adb shell cat /sdcard/ui.xml | sed 's/></>\n</g' | grep -o 'class="[^"]*"\|text="[^"]*"' | head -60
+    rc=1
+  else adb shell input tap $P; fi
   sleep 2
   adb shell input text "one%stwo%sthree"
   sleep 2
