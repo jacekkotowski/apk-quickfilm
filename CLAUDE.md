@@ -12,5 +12,5 @@ Hand-built Android APK, no Gradle: aapt2, javac, d8, zipalign, apksigner (`build
 - All network calls happen in Java on background threads. The page never `fetch()`es the internet; the WebView blocks network loads.
 - Never commit `*.keystore` or `signing.env`; never print a password. The key is in the private repo `apk-signing-keys/apk-quickfilm/`. CI reads secrets `KEYSTORE_B64` and `KS_PASS` and falls back to a throwaway key.
 - Don't call anything working unless the CI run for that exact commit is green. State plainly what was not tested on a phone.
-- A release is made by the workflow on a tag `v*`, only after main is green; a failed tag cannot be moved. Raise `versionCode`/`versionName` and rewrite `release-notes.md` with every release.
+- A release is made by the workflow on every green push to main: tag `v<versionName>` from the manifest, once per version, made by GitHub (no tag push needed; a pushed tag `v*` still works). Raise `versionCode`/`versionName` and rewrite `release-notes.md` with every release.
 - Plain English in docs and commit messages. The smoke script taps by text (`tests/smoke.sh`), so a button's text must be unique on the page.

@@ -79,7 +79,7 @@ jobs:
 
   release:
     needs: [build, smoke]
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -90,10 +90,17 @@ jobs:
       - name: Create the release
         env:
           GH_TOKEN: ${{ github.token }}
-        # A release made by hand in the browser (which creates the tag) gets the APK attached;
-        # a tag pushed from a computer gets a new release.
+        # Green push to main: release v<versionName> from the manifest, once per version
+        # (the tag is made by GitHub on this commit; no tag push from anywhere).
+        # A tag pushed or a release made in the browser: attach the APK to it.
         run: |
-          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+          if [ "$GITHUB_REF" = "refs/heads/main" ]; then
+            TAG="v$(sed -n 's/.*android:versionName="\([^"]*\)".*/\1/p' app/AndroidManifest.xml)"
+            if gh release view "$TAG" > /dev/null 2>&1; then
+              echo "$TAG already released; raise versionName to release again"; exit 0
+            fi
+            gh release create "$TAG" QuickFilm.apk --target "$GITHUB_SHA" --title "QuickFilm $TAG" --notes-file release-notes.md
+          elif gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
             gh release upload "$GITHUB_REF_NAME" QuickFilm.apk --clobber
           else
             gh release create "$GITHUB_REF_NAME" QuickFilm.apk --title "QuickFilm $GITHUB_REF_NAME" --notes-file release-notes.md
