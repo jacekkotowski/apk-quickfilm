@@ -1,0 +1,275 @@
+// PC tests for app/assets/js/core (film.js, store.js). Plain node, no packages: node tests/js/core_test.js
+'use strict';
+var assert = require('assert');
+var path = require('path');
+var F = require(path.join(__dirname, '../../app/assets/js/core/film.js'));
+var S = require(path.join(__dirname, '../../app/assets/js/core/store.js'));
+
+var pass = 0, fail = 0;
+function test(name, fn) {
+  try { fn(); pass++; } catch (e) { fail++; console.log('FAIL ' + name + ': ' + (e && e.message)); }
+}
+
+var PL = 'ąćęłńóśźż ĄĆĘŁŃÓŚŹŻ';
+
+// ---- words ----
+test('Polish words are counted as whole words', function () {
+  assert.strictEqual(F.countWords('Zażółć gęślą jaźń'), 3);
+  assert.strictEqual(F.countWords(PL), 2);
+  assert.strictEqual(F.countWords('ŻÓŁW, ćma i łoś.'), 4);
+});
+test('a lone dash is not a word but a hyphenated word is one', function () {
+  assert.strictEqual(F.countWords('one - two — three e-mail'), 4);
+});
+test('numbers count as words', function () { assert.strictEqual(F.countWords('In 2026 we had 95 percent'), 6); });
+test('empty text has no words', function () { assert.strictEqual(F.countWords(''), 0); assert.strictEqual(F.countWords('  \n '), 0); });
+test('a decomposed Polish letter is composed and still one word', function () {
+  var decomposed = 'gąsior';                      // "a" + combining ogonek
+  assert.strictEqual(F.clean(decomposed), 'gąsior');
+  assert.strictEqual(F.countWords(decomposed), 1);
+});
+
+// ---- split ----
+test('each paragraph becomes one section', function () {
+  var s = F.split('One.\n\nTwo.\n\nThree.');
+  assert.deepStrictEqual(s.map(function (x) { return x.kind + ':' + x.text; }), ['intro:', 'middle:One.', 'middle:Two.', 'middle:Three.', 'outro:']);
+});
+test('the first paragraph is the intro and the last the outro when marked', function () {
+  var s = F.split('Hi.\n\nA.\n\nB.\n\nBye.', { intro: true, outro: true });
+  assert.deepStrictEqual(s.map(function (x) { return x.kind + ':' + x.text; }), ['intro:Hi.', 'middle:A.', 'middle:B.', 'outro:Bye.']);
+});
+test('only the intro can be marked', function () {
+  var s = F.split('Hi.\n\nA.', { intro: true });
+  assert.deepStrictEqual(s.map(function (x) { return x.text; }), ['Hi.', 'A.', '']);
+});
+test('a film always keeps one middle section even when the text runs out', function () {
+  var s = F.split('Hi.', { intro: true, outro: true });
+  assert.deepStrictEqual(s.map(function (x) { return x.kind + ':' + x.text; }), ['intro:Hi.', 'middle:', 'outro:']);
+  assert.strictEqual(F.split('').length, 3);
+});
+test('blank lines with spaces and Windows line ends still split paragraphs', function () {
+  var s = F.split('A one.\r\n  \r\nB two.\r\n\r\n\r\nC three.');
+  assert.deepStrictEqual(s.slice(1, -1).map(function (x) { return x.text; }), ['A one.', 'B two.', 'C three.']);
+});
+test('line breaks inside a paragraph are kept exactly', function () {
+  var s = F.split('Line one\nline two,  with  spaces.\n\nNext.');
+  assert.strictEqual(s[1].text, 'Line one\nline two,  with  spaces.');
+});
+test('Polish letters survive the split exactly', function () {
+  var s = F.split(PL + '\n\n' + PL.toUpperCase() + ' środek\n\n' + PL, { intro: true, outro: true });
+  assert.strictEqual(s[0].text, PL);
+  assert.strictEqual(s[1].text, PL.toUpperCase() + ' środek');
+  assert.strictEqual(s[2].text, PL);
+});
+test('the split never changes a word', function () {
+  var text = 'Ala ma kota, a kot ma Alę.\nDrugi wiersz — z myślnikiem.\n\nŹdźbło trawy (5 cm) i „cudzysłów”.\n\nKoniec!';
+  var words = F.wordsOf(text).map(function (w) { return w.word; });
+  var back = [];
+  F.split(text, { intro: true, outro: true }).forEach(function (s) { back = back.concat(F.wordsOf(s.text).map(function (w) { return w.word; })); });
+  assert.deepStrictEqual(back, words);
+});
+
+// ---- film ----
+test('a new film is intro, one section and outro with the planning rate', function () {
+  var f = F.newFilm('Mój film', 60);
+  assert.deepStrictEqual(f.sections.map(function (s) { return s.kind; }), ['intro', 'middle', 'outro']);
+  assert.strictEqual(f.rate, 1.47);
+  assert.strictEqual(f.length, 60);
+  assert.ok(/^[a-z0-9-]{1,64}$/.test(f.id));
+});
+test('a film length is 60 s, 180 s or none', function () {
+  assert.strictEqual(F.newFilm('a', 180).length, 180);
+  assert.strictEqual(F.newFilm('a', null).length, null);
+  assert.strictEqual(F.newFilm('a', 'none').length, null);
+  assert.throws(function () { F.newFilm('a', 90); });
+});
+test('sections are added, moved and removed only between the intro and the outro', function () {
+  var f = F.fromText('t', 60, 'A\n\nB');
+  F.addSection(f, null, 'C');
+  assert.deepStrictEqual(f.sections.map(function (s) { return s.text; }), ['', 'A', 'B', 'C', '']);
+  F.moveSection(f, 3, 1);
+  assert.deepStrictEqual(f.sections.map(function (s) { return s.text; }), ['', 'C', 'A', 'B', '']);
+  F.removeSection(f, 2);
+  assert.deepStrictEqual(f.sections.map(function (s) { return s.text; }), ['', 'C', 'B', '']);
+  assert.throws(function () { F.removeSection(f, 0); });
+  assert.throws(function () { F.moveSection(f, 1, 3); });
+  assert.throws(function () { F.addSection(f, 0); });
+  F.removeSection(f, 1);
+  assert.throws(function () { F.removeSection(f, 1); }, /at least one/);
+});
+test('sections are labelled Intro, numbers and Outro', function () {
+  var f = F.fromText('t', null, 'A\n\nB');
+  assert.deepStrictEqual(f.sections.map(function (s, i) { return F.label(f, i); }), ['Intro', '1', '2', 'Outro']);
+});
+test('a film round-trips through JSON with its Polish letters', function () {
+  var f = F.fromText('Żółw ' + PL, 180, PL + '\n\n' + PL + '\n\n' + PL, { intro: true, outro: true });
+  var g = F.fromJSON(F.toJSON(f));
+  assert.deepStrictEqual(g, f);
+  assert.strictEqual(g.sections[1].text, PL);
+});
+test('a text that is not a film is refused', function () {
+  assert.throws(function () { F.fromJSON('{}'); });
+  assert.throws(function () { F.fromJSON({ version: 1, id: 'x', sections: [{ kind: 'middle', text: '' }] }); });
+  assert.throws(function () { F.fromJSON({ version: 1, id: '../x', sections: [] }); });
+});
+
+// ---- budget ----
+test('one minute allows 88 words and three minutes 265 at 1.47 words a second', function () {
+  assert.strictEqual(F.allowance(F.newFilm('a', 60)).total, 88);
+  assert.strictEqual(F.allowance(F.newFilm('a', 180)).total, 265);
+  assert.strictEqual(F.allowance(F.newFilm('a', null)), null);
+});
+test('the words allowed are split 15 / 55 / 30 with the middle shared by its sections', function () {
+  var f = F.fromText('a', 180, 'A\n\nB\n\nC\n\nD\n\nE', { intro: true, outro: true });
+  var al = F.allowance(f);
+  assert.deepStrictEqual([al.intro, al.middle, al.outro], [40, 49, 80]);
+});
+test('the budget counts words and seconds per section and in total', function () {
+  var f = F.fromText('a', 60, 'Jeden dwa trzy.\n\nCztery pięć sześć siedem.\n\nOsiem.', { intro: true, outro: true });
+  var b = F.budget(f);
+  assert.deepStrictEqual(b.sections.map(function (s) { return s.words; }), [3, 4, 1]);
+  assert.strictEqual(b.total.words, 8);
+  assert.strictEqual(b.total.seconds, 5.4);
+  assert.strictEqual(b.total.allowed, 88);
+  assert.strictEqual(b.total.left, 80);
+  assert.strictEqual(b.anyOver, false);
+});
+test('a section over its words is marked from the first word too many and its words are not changed', function () {
+  var long = []; for (var i = 0; i < 20; i++) long.push('słowo' + i);
+  var text = long.join(' ');
+  var f = F.fromText('a', 60, text, { intro: true });   // intro allows round(88 * 0.15) = 13
+  var b = F.budget(f);
+  assert.strictEqual(b.sections[0].allowed, 13);
+  assert.strictEqual(b.sections[0].over, true);
+  assert.strictEqual(b.sections[0].left, -7);
+  assert.strictEqual(f.sections[0].text.slice(b.sections[0].overStart), long.slice(13).join(' '));
+  assert.strictEqual(f.sections[0].text, text);
+  assert.strictEqual(b.anyOver, true);
+});
+test('a film with no limit is never over', function () {
+  var long = []; for (var i = 0; i < 500; i++) long.push('w');
+  var b = F.budget(F.fromText('a', null, long.join(' ')));
+  assert.strictEqual(b.total.words, 500);
+  assert.strictEqual(b.total.allowed, null);
+  assert.strictEqual(b.anyOver, false);
+  assert.strictEqual(b.sections[1].overStart, -1);
+});
+test('his own rate replaces the planning rate', function () {
+  var f = F.newFilm('a', 60); F.setRate(f, 1.83);
+  assert.strictEqual(F.allowance(f).total, 110);
+  assert.throws(function () { F.setRate(f, 0); });
+});
+
+// ---- export ----
+test('the export writes the desktop\'s three files, one narration paragraph per section', function () {
+  var f = F.fromText('Mój film', 60, 'Cześć.\n\nPierwszy.\n\nDrugi.\n\nPa.', { intro: true, outro: true });
+  var ex = F.exportFiles(f);
+  assert.deepStrictEqual(Object.keys(ex.files).sort(), ['narration.txt', 'script_intro.txt', 'script_outro.txt']);
+  assert.strictEqual(ex.files['script_intro.txt'], 'Cześć.\n');
+  assert.strictEqual(ex.files['narration.txt'], 'Pierwszy.\n\nDrugi.\n');
+  assert.strictEqual(ex.files['script_outro.txt'], 'Pa.\n');
+  assert.strictEqual(ex.folder, 'Mój film');
+  assert.deepStrictEqual(ex.notes, []);
+});
+test('an empty middle section is exported as a picture with no words', function () {
+  var f = F.fromText('t', 60, 'A\n\nB'); F.addSection(f, 2, '');
+  var ex = F.exportFiles(f);
+  assert.strictEqual(ex.files['narration.txt'], 'A\n\n-\n\nB\n');
+  assert.ok(ex.notes.some(function (n) { return /^2: empty/.test(n); }));
+});
+test('an empty intro or outro is not written', function () {
+  var ex = F.exportFiles(F.fromText('t', 60, 'A'));
+  assert.strictEqual(ex.files['script_intro.txt'], null);
+  assert.strictEqual(ex.files['script_outro.txt'], null);
+  assert.strictEqual(F.exportFiles(F.newFilm('t', 60)).files['narration.txt'], null);
+});
+test('a blank line inside a section is exported as one line break and named', function () {
+  var f = F.fromText('t', 60, 'A'); F.setText(f, 1, 'one\n\ntwo');
+  var ex = F.exportFiles(f);
+  assert.strictEqual(ex.files['narration.txt'], 'one\ntwo\n');
+  assert.ok(ex.notes[0].indexOf('1: a blank line') === 0);
+});
+test('a section starting with a picture number is named in the notes', function () {
+  var ex = F.exportFiles(F.fromText('t', 60, '[5] Five.'));
+  assert.ok(ex.notes.some(function (n) { return /\[number\]/.test(n); }));
+});
+test('the export is UTF-8 with Polish letters and no byte order mark', function () {
+  var f = F.fromText('t', 60, PL);
+  var bytes = Buffer.from(F.utf8(F.exportFiles(f).files['narration.txt']));
+  assert.strictEqual(bytes.toString('utf8'), PL + '\n');
+  assert.strictEqual(bytes.length, 9 * 2 + 1 + 9 * 2 + 1);
+  assert.notStrictEqual(bytes[0], 0xEF);
+});
+test('the folder keeps Polish letters and drops what Windows refuses', function () {
+  assert.strictEqual(F.folderName('Żółw: test / "a" ?'), 'Żółw test a');
+  assert.strictEqual(F.folderName('Koniec...'), 'Koniec');
+  assert.strictEqual(F.folderName('..'), 'Untitled film');
+  assert.strictEqual(F.folderName('x'.repeat(150)).length, 100);
+});
+test('the slug is the desktop\'s slug', function () {
+  assert.strictEqual(F.slug('Screening - 95 Percent Accurate'), 'screening-95-percent-accurate');
+  assert.strictEqual(F.slug("It Reads Us - We Can't Read It"), 'it-reads-us-we-can-t-read-it');
+  assert.strictEqual(F.slug('Kołakowski Żółć'), 'kolakowski-zolc');
+  assert.strictEqual(F.slug('—'), 'film');
+});
+
+// ---- store ----
+function memStorage() {
+  var m = {};
+  return { get length() { return Object.keys(m).length; }, key: function (i) { return Object.keys(m)[i]; },
+    getItem: function (k) { return k in m ? m[k] : null; }, setItem: function (k, v) { m[k] = String(v); }, removeItem: function (k) { delete m[k]; } };
+}
+function fakeAndroid() {
+  var films = {}, exported = {};
+  return { films: films, exported: exported,
+    filmSave: function (id, json) { films[id] = json; return '/files/films/' + id + '.json'; },
+    filmLoad: function (id) { return films[id] || ''; },
+    filmList: function () { return JSON.stringify(Object.keys(films).sort()); },
+    filmRemove: function (id) { delete films[id]; return 'ok'; },
+    exportFile: function (folder, name, text) { if (text) exported[folder + '/' + name] = text; else delete exported[folder + '/' + name]; return '/files/export/' + folder; } };
+}
+test('without the bridge films are kept in localStorage', function () {
+  var st = S.makeStore({ android: null, storage: memStorage() });
+  var f = F.fromText('Żółw', 60, PL);
+  assert.strictEqual(st.save(f), 'localStorage');
+  assert.deepStrictEqual(st.load(f.id), f);
+  assert.deepStrictEqual(st.list().map(function (x) { return [x.id, x.title, x.words]; }), [[f.id, 'Żółw', 2]]);
+  st.remove(f.id);
+  assert.strictEqual(st.load(f.id), null);
+  assert.strictEqual(st.exportFilm(f).where, null);
+});
+test('with the bridge films and the export go through Android', function () {
+  var a = fakeAndroid(), st = S.makeStore({ android: a, storage: null }), seen = [];
+  st.on('saved', function (e) { seen.push('saved ' + e.where); });
+  st.on('exported', function (e) { seen.push('exported ' + e.where); });
+  var f = F.fromText('Żółw', 60, 'Hi\n\n' + PL + '\n\nBye', { intro: true, outro: true });
+  st.save(f);
+  assert.deepStrictEqual(st.load(f.id), f);
+  var ex = st.exportFilm(f);
+  assert.strictEqual(ex.where, '/files/export/Żółw');
+  assert.strictEqual(a.exported['Żółw/narration.txt'], PL + '\n');
+  assert.strictEqual(a.exported['Żółw/script_intro.txt'], 'Hi\n');
+  assert.deepStrictEqual(seen, ['saved /files/films/' + f.id + '.json', 'exported /files/export/Żółw']);
+});
+test('an export removes an old file whose section is now empty', function () {
+  var a = fakeAndroid(), st = S.makeStore({ android: a, storage: null });
+  var f = F.fromText('t', 60, 'Hi\n\nA', { intro: true });
+  st.exportFilm(f);
+  assert.ok('t/script_intro.txt' in a.exported);
+  F.setText(f, 0, '');
+  st.exportFilm(f);
+  assert.ok(!('t/script_intro.txt' in a.exported));
+});
+test('a bridge error is thrown, not swallowed', function () {
+  var a = fakeAndroid(); a.filmSave = function () { return 'error:disk full'; };
+  assert.throws(function () { S.makeStore({ android: a }).save(F.newFilm('t', 60)); }, /disk full/);
+});
+test('a broken saved film is listed with its error, not dropped', function () {
+  var m = memStorage(); m.setItem('qf.film.bad', '{"x":1}');
+  var l = S.makeStore({ android: null, storage: m }).list();
+  assert.strictEqual(l.length, 1);
+  assert.ok(l[0].error);
+});
+
+console.log('js: ' + pass + ' passed, ' + fail + ' failed');
+if (fail > 0) process.exit(1);

@@ -225,6 +225,13 @@ public class MainActivity extends Activity {
             return "shared " + uris.size() + " files";
         }
 
+        // Films and the export for the desktop (logic in Films.java): files dir films/<id>.json, export/<folder>/<file>.
+        @JavascriptInterface public String filmSave(String id, String json) { return Films.save(getFilesDir(), id, json); }
+        @JavascriptInterface public String filmLoad(String id) { return Films.load(getFilesDir(), id); }
+        @JavascriptInterface public String filmList() { return Films.list(getFilesDir()); }
+        @JavascriptInterface public String filmRemove(String id) { return Films.remove(getFilesDir(), id); }
+        @JavascriptInterface public String exportFile(String folder, String name, String text) { return Films.exportFile(getFilesDir(), folder, name, text); }
+
         @JavascriptInterface public String log(String text) {
             Log.i(TAG, String.valueOf(text));
             return "ok";

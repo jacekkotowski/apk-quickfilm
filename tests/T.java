@@ -84,6 +84,42 @@ public class T {
         Download.run("http://127.0.0.1:1/x", sha, new File(dir, "n.bin"), "QuickFilm/0.0", cb);
         eq("refused is an error", true, states.get(states.size() - 1).startsWith("error:"));
         s.stop(0);
+
+        // Films and the export for the desktop.
+        eq("a film id made by film.js is accepted", "f1abc-2", Films.safeId("f1abc-2"));
+        eq("a film id with a slash is refused", null, Films.safeId("a/b"));
+        eq("a film id with capitals is refused", null, Films.safeId("Abc"));
+        eq("an empty film id is refused", null, Films.safeId(""));
+        eq("a title with Polish letters is a good folder", "Żółw i ćma", Films.safeFolder("Żółw i ćma"));
+        eq("a folder with a slash is refused", null, Films.safeFolder("a/b"));
+        eq("a folder with a colon is refused", null, Films.safeFolder("a:b"));
+        eq("a folder of two dots is refused", null, Films.safeFolder(".."));
+        eq("a folder ending in a dot is refused", null, Films.safeFolder("Film."));
+        eq("only the desktop's three names are exported", true, Films.exportName("narration.txt") && Films.exportName("script_intro.txt") && Films.exportName("script_outro.txt") && !Films.exportName("film.yaml"));
+        File root = Files.createTempDirectory("qffilms").toFile();
+        String pl = "ąćęłńóśźż ĄĆĘŁŃÓŚŹŻ";
+        String json = "{\"title\":\"" + pl + "\"}";
+        eq("a saved film is in films", true, Films.save(root, "f1", json).endsWith("films" + File.separator + "f1.json"));
+        eq("a saved film loads back with its Polish letters", json, Films.load(root, "f1"));
+        eq("the film file is UTF-8", pl.getBytes(StandardCharsets.UTF_8).length + 12, new File(root, "films/f1.json").length());
+        eq("a film that is not there loads as empty", "", Films.load(root, "f9"));
+        eq("loading a bad id is an error", "error:bad id", Films.load(root, "../x"));
+        Films.save(root, "f0", "{}");
+        eq("the list holds every saved film, sorted", "[\"f0\",\"f1\"]", Films.list(root));
+        eq("removing a film says ok", "ok", Films.remove(root, "f0"));
+        eq("a removed film is gone from the list", "[\"f1\"]", Films.list(root));
+        eq("an empty root lists no films", "[]", Films.list(new File(root, "nothing")));
+        String where = Films.exportFile(root, "Żółw", "narration.txt", pl + "\n\n-\n");
+        eq("an export goes to export/<folder>", new File(new File(root, "export"), "Żółw").getPath(), where);
+        eq("an exported file keeps Polish letters as UTF-8 bytes", pl + "\n\n-\n", new String(Files.readAllBytes(new File(where, "narration.txt").toPath()), StandardCharsets.UTF_8));
+        eq("an exported file has no byte order mark", (byte) 0xC4, Files.readAllBytes(new File(where, "narration.txt").toPath())[0]);
+        Films.exportFile(root, "Żółw", "script_intro.txt", "Hello\n");
+        eq("an empty export text removes an old file", true, Films.exportFile(root, "Żółw", "script_intro.txt", "").equals(where) && !new File(where, "script_intro.txt").exists());
+        eq("an export of another name is refused", "error:bad file name", Films.exportFile(root, "Żółw", "film.yaml", "x"));
+        eq("an export to a bad folder is refused", "error:bad folder", Films.exportFile(root, "../x", "narration.txt", "x"));
+        eq("the export folder's name on disk keeps its Polish letters", "Żółw", new File(root, "export").list()[0]);
+        eq("no .part file is left behind", false, new File(where, "narration.txt.part").exists());
+
         System.out.println(pass + " passed, " + fail + " failed");
         if (fail > 0) System.exit(1);
     }
