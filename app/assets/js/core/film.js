@@ -48,7 +48,23 @@
   function newId() {
     return 'f' + Date.now().toString(36) + Math.floor(Math.random() * 1e9).toString(36);
   }
-  function section(kind, text) { return { kind: kind, text: clean(text) }; }
+  // Every section has a key that stays with it when sections move: its takes are kept under films/<id>/<key>/.
+  // The intro is "intro", the outro "outro", a middle section "s" + random letters and digits.
+  function newKey() { return 's' + Date.now().toString(36).slice(-4) + Math.floor(Math.random() * 1e9).toString(36); }
+  function section(kind, text) { return { kind: kind, text: clean(text), key: kind === 'middle' ? newKey() : kind }; }
+  // Gives a key to every section that has none (films saved before step 2) or shares one; returns the film.
+  function ensureKeys(film) {
+    var seen = {}, added = false;
+    film.sections.forEach(function (s) {
+      var want = s.kind === 'middle' ? s.key : s.kind;
+      if (typeof want !== 'string' || !/^[a-z0-9-]{1,64}$/.test(want) || seen[want] || (s.kind === 'middle' && (want === 'intro' || want === 'outro'))) want = s.kind === 'middle' ? newKey() : s.kind;
+      if (s.key !== want) added = true;
+      s.key = want; seen[want] = true;
+    });
+    // Not saved with the film (not enumerable): tells a screen the keys are new and the film should be saved once.
+    if (added) Object.defineProperty(film, 'keysAdded', { value: true, enumerable: false, configurable: true });
+    return film;
+  }
 
   // A new film: intro, one middle section, outro, all empty.
   function newFilm(title, length) {
@@ -174,7 +190,7 @@
     for (var j = 0; j < s.length; j++) if (typeof s[j].text !== 'string') throw new Error('section ' + j + ' has no text');
     o.length = checkLength(o.length);
     if (!(o.rate > 0)) o.rate = RATE;
-    return o;
+    return ensureKeys(o);
   }
 
   // ---- export to the desktop ----
@@ -237,7 +253,7 @@
   var api = { MODEL_VERSION: MODEL_VERSION, RATE: RATE, LENGTHS: LENGTHS, SHARE: SHARE, FILES: FILES, NO_WORDS: NO_WORDS,
     clean: clean, wordsOf: wordsOf, countWords: countWords, paragraphs: paragraphs,
     newFilm: newFilm, split: split, fromText: fromText, setText: setText, setTitle: setTitle, setLength: setLength, setRate: setRate,
-    addSection: addSection, removeSection: removeSection, moveSection: moveSection, label: label,
+    addSection: addSection, removeSection: removeSection, moveSection: moveSection, label: label, ensureKeys: ensureKeys,
     allowance: allowance, budget: budget, toJSON: toJSON, fromJSON: fromJSON,
     folderName: folderName, slug: slug, exportFiles: exportFiles, utf8: utf8 };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.QFFilm = api;

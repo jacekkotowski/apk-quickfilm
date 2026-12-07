@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.app.ActivityManager;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.content.pm.PackageInfo;
 import android.content.res.AssetManager;
 import android.media.MediaCodecInfo;
@@ -47,6 +48,8 @@ public class MainActivity extends Activity {
     private WebView web;
     private FrameLayout root;
     private final ExecutorService downloads = Executors.newFixedThreadPool(2);
+    private volatile Recorder rec;        // the record page's camera and microphone (step 2)
+    private static final int ASK_RECORD = 7;
 
     static File resultsDir(Context c) {
         File d = c.getExternalFilesDir("results");
@@ -83,6 +86,25 @@ public class MainActivity extends Activity {
         if (web.canGoBack()) web.goBack(); else super.onBackPressed();
     }
 
+    // Leaving the app stops a running take (it is kept) and frees the camera; the record page opens them again on return.
+    @Override protected void onPause() {
+        Recorder r = rec; rec = null;
+        if (r != null) { r.close(); js("window.onRec&&window.onRec({t:'closed'})"); }
+        super.onPause();
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        if (web != null) js("window.onRecResume&&window.onRecResume()");
+    }
+
+    @Override public void onRequestPermissionsResult(int code, String[] perms, int[] results) {
+        if (code != ASK_RECORD) return;
+        boolean all = results.length > 0;
+        for (int g : results) all &= g == PackageManager.PERMISSION_GRANTED;
+        js("window.onRecPermission&&window.onRecPermission(" + all + ")");
+    }
+
     @Override protected void onDestroy() {
         downloads.shutdownNow();
         super.onDestroy();
@@ -108,6 +130,7 @@ public class MainActivity extends Activity {
             if (p == null) return text(400, "Bad Request", "bad path");
             try {
                 if (p.startsWith("files/")) return fromFiles(p.substring(6), r.getRequestHeaders());
+                if (p.startsWith("takes/")) return fromFile(Takes.resolve(getFilesDir(), p.substring(6)), r.getRequestHeaders());
                 return fromAssets(p);
             } catch (IOException e) {
                 return text(404, "Not Found", p);
@@ -138,9 +161,13 @@ public class MainActivity extends Activity {
     private WebResourceResponse fromFiles(String name, Map<String, String> req) throws IOException {
         String n = Serve.safeName(name);
         if (n == null) throw new IOException("bad name");
-        File f = new File(getFilesDir(), n);
-        if (!f.isFile()) throw new IOException("missing");
-        String m = Serve.mime(n);
+        return fromFile(new File(getFilesDir(), n), req);
+    }
+
+    /** A file with Range support (video and audio elements seek with it). */
+    private WebResourceResponse fromFile(File f, Map<String, String> req) throws IOException {
+        if (f == null || !f.isFile()) throw new IOException("missing");
+        String m = Serve.mime(f.getName());
         String enc = Serve.isText(m) ? "utf-8" : null;
         long len = f.length();
         String rh = null;
@@ -231,6 +258,35 @@ public class MainActivity extends Activity {
         @JavascriptInterface public String filmList() { return Films.list(getFilesDir()); }
         @JavascriptInterface public String filmRemove(String id) { return Films.remove(getFilesDir(), id); }
         @JavascriptInterface public String exportFile(String folder, String name, String text) { return Films.exportFile(getFilesDir(), folder, name, text); }
+
+        // Record (step 2, Recorder.java and Takes.java). Events come back as window.onRec({t: ...}).
+        @JavascriptInterface public String recPermission(String camera) {
+            ArrayList<String> need = new ArrayList<>();
+            if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) need.add(android.Manifest.permission.RECORD_AUDIO);
+            if ("1".equals(camera) && checkSelfPermission(android.Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) need.add(android.Manifest.permission.CAMERA);
+            if (need.isEmpty()) return "yes";
+            runOnUiThread(() -> requestPermissions(need.toArray(new String[0]), ASK_RECORD));
+            return "asking";
+        }
+        @JavascriptInterface public String recOpen(String camera) {
+            Recorder old = rec; if (old != null) old.close();
+            Recorder r = new Recorder(MainActivity.this, root, json -> js("window.onRec&&window.onRec(" + json + ")"));
+            String out = r.open(camera);
+            if (out.startsWith("error:")) { rec = null; return out; }
+            rec = r;
+            if (!"none".equals(camera)) runOnUiThread(() -> web.setBackgroundColor(android.graphics.Color.TRANSPARENT));
+            return out;
+        }
+        @JavascriptInterface public String recStart(String filmId, String key) { Recorder r = rec; return r == null ? "error:not open" : r.start(getFilesDir(), filmId, key); }
+        @JavascriptInterface public String recStop() { Recorder r = rec; return r == null ? "error:not open" : r.stop(); }
+        @JavascriptInterface public String recClose() {
+            Recorder r = rec; rec = null;
+            if (r != null) r.close();
+            runOnUiThread(() -> web.setBackgroundColor(android.graphics.Color.WHITE));
+            return "ok";
+        }
+        @JavascriptInterface public String takeList(String filmId, String key) { return Takes.list(getFilesDir(), filmId, key); }
+        @JavascriptInterface public String takePick(String filmId, String key, String take) { return Takes.pick(getFilesDir(), filmId, key, take); }
 
         @JavascriptInterface public String log(String text) {
             Log.i(TAG, String.valueOf(text));

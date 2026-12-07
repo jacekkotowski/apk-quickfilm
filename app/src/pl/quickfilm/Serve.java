@@ -25,6 +25,7 @@ public final class Serve {
             case "svg": return "image/svg+xml";
             case "txt": case "md": return "text/plain";
             case "mp4": return "video/mp4";
+            case "wav": return "audio/wav";
             case "onnx": return "application/octet-stream";
             default: return "application/octet-stream";
         }

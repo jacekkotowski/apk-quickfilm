@@ -19,8 +19,13 @@ it in place and set `film.updated`; none saves it (call `store.save(film)`).
 ```js
 { version: 1, id: "f…" /* a-z 0-9 - */, title: "Mój film", length: 60 | 180 | null,
   rate: 1.47 /* words per second */, created: ISO, updated: ISO,
-  sections: [ {kind: "intro", text}, {kind: "middle", text}, …, {kind: "outro", text} ] }
+  sections: [ {kind: "intro", text, key: "intro"}, {kind: "middle", text, key: "s…"}, …, {kind: "outro", text, key: "outro"} ] }
 ```
+Every section has a `key` (step 2): `"intro"`, `"outro"`, or `"s"` + letters and digits for a middle section. It moves
+with the section and names its takes' folder (`films/<id>/<key>/`). `fromJSON` gives keys to a film saved without them
+(and replaces a repeated one) and then sets the non-saved flag `film.keysAdded`, so the screen saves the film once.
+`ensureKeys(film)` does the same on any film.
+
 Always: `sections[0]` is the intro, the last is the outro, at least one middle section
 between them. An intro or outro may be empty text. Text is NFC with `\n` line ends.
 

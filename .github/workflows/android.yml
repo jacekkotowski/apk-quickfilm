@@ -73,6 +73,7 @@ jobs:
             smoke.png
             smoke_device.png
             smoke_encoder.png
+            smoke_record.png
             logcat.txt
             results.txt
           if-no-files-found: warn

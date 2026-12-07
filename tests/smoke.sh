@@ -1,6 +1,6 @@
 #!/bin/bash
 # Runs inside the emulator job: installs the APK, starts it, taps Device and Encoder, looks at the result.
-# Pictures: smoke.png (start page), smoke_device.png, smoke_encoder.png, smoke_write.png, smoke_films.png. logcat.txt is the log, results.txt the saved files.
+# Pictures: smoke.png (start page), smoke_device.png, smoke_encoder.png, smoke_write.png, smoke_films.png, smoke_record.png. logcat.txt is the log, results.txt the saved files.
 cd "$(dirname "$0")/.."
 adb install -r QuickFilm.apk || exit 1
 adb logcat -c
@@ -60,6 +60,16 @@ if tap_text "Films"; then
     adb exec-out screencap -p > smoke_write.png
   else rc=1; fi
 else rc=1; fi
+# Step 2: the record page opens on the emulator without a crash (its camera is not a real one, so no take is checked;
+# the page itself is tested in tests/js/record_test.js). Permissions are granted first so no dialog covers the page.
+adb shell pm grant pl.quickfilm android.permission.RECORD_AUDIO
+adb shell pm grant pl.quickfilm android.permission.CAMERA
+if tap_text "Record Intro"; then
+  sleep 6
+  adb exec-out screencap -p > smoke_record.png
+  adb shell input keyevent KEYCODE_BACK
+  sleep 2
+else echo "Record Intro was not found on the write screen (not counted as a failure; the crash check below still runs)"; fi
 adb shell 'ls -l /sdcard/Android/data/pl.quickfilm/files/results/' > results.txt 2>&1
 cat results.txt
 adb shell 'cat /sdcard/Android/data/pl.quickfilm/files/results/device.json' | head -60

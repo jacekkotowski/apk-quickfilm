@@ -271,5 +271,26 @@ test('a broken saved film is listed with its error, not dropped', function () {
   assert.ok(l[0].error);
 });
 
+test('every section has a key that stays with it when sections move (its takes are kept under that key)', function () {
+  var f = F.fromText('t', 60, 'I\n\nA\n\nB\n\nC\n\nO', { intro: true, outro: true });
+  assert.strictEqual(f.sections[0].key, 'intro');
+  assert.strictEqual(f.sections[f.sections.length - 1].key, 'outro');
+  var keyA = f.sections[1].key, keyC = f.sections[3].key;
+  assert.ok(/^s[a-z0-9]+$/.test(keyA));
+  F.moveSection(f, 3, 1);
+  assert.strictEqual(f.sections[1].key, keyC);
+  assert.strictEqual(f.sections[2].key, keyA);
+  var keys = f.sections.map(function (s) { return s.key; });
+  assert.strictEqual(new Set(keys).size, keys.length);
+});
+test('a film saved before section keys gets them on loading, and a repeated key is replaced', function () {
+  var g = F.fromJSON({ version: 1, id: 'x1', title: 't', length: 60, sections: [{ kind: 'intro', text: '' }, { kind: 'middle', text: 'a', key: 'sab' }, { kind: 'middle', text: 'b', key: 'sab' }, { kind: 'outro', text: '' }] });
+  assert.deepStrictEqual([g.sections[0].key, g.sections[1].key, g.sections[3].key], ['intro', 'sab', 'outro']);
+  assert.ok(g.sections[2].key !== 'sab' && /^s[a-z0-9]+$/.test(g.sections[2].key));
+  assert.strictEqual(g.keysAdded, true);
+  assert.ok(JSON.parse(F.toJSON(g)).keysAdded === undefined);
+  assert.strictEqual(F.fromJSON(F.toJSON(g)).keysAdded, undefined);
+});
+
 console.log('js: ' + pass + ' passed, ' + fail + ' failed');
 if (fail > 0) process.exit(1);

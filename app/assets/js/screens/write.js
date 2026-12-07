@@ -67,6 +67,7 @@
       ta.addEventListener('input', function () { F.setText(film, i, ta.value); touchDirty(); refreshNumbers(); });
       card.appendChild(lab); card.appendChild(ta);
       var ov = el('div', 'overtext'); card.appendChild(ov);
+      card.appendChild(recordRow(i));
       if (i > 0 && i < n - 1) {
         var bar = el('div', 'bar');
         var up = btn('Up ' + name, 'alt', function () { F.moveSection(film, i, i - 1); touchDirty(); renderSections(); });
@@ -85,6 +86,23 @@
       areas.push(ta); cards.push(card); counts.push(cnt); overs.push(ov);
     });
     refreshNumbers();
+  }
+  // ---- record (step 2): one Record button per section, and its takes as the phone has them ----
+  function takesText(key) {
+    if (!window.Android || !window.Android.takeList) return '';
+    try {
+      var t = JSON.parse(window.Android.takeList(film.id, key));
+      if (!t.takes.length) return 'No takes yet';
+      return t.takes.length + (t.takes.length === 1 ? ' take' : ' takes') + ', using ' + t.pick;
+    } catch (e) { return ''; }
+  }
+  function recordRow(i) {
+    var s = film.sections[i], bar = el('div', 'bar');
+    bar.appendChild(btn('Record ' + F.label(film, i), '', function () {
+      try { save(); location.href = 'record.html?id=' + encodeURIComponent(film.id) + '&key=' + encodeURIComponent(s.key); } catch (e) { fail(e); }
+    }));
+    bar.appendChild(el('span', 'count', takesText(s.key)));
+    return bar;
   }
   function doRemove(i) { try { F.removeSection(film, i); touchDirty(); renderSections(); ok(); } catch (e) { fail(e); } }
   function askRemove(i, bar) {
@@ -153,5 +171,9 @@
   document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') flush(); });
   window.addEventListener('pagehide', flush);
 
+  // A film from before step 2 has just been given section keys: keep them, so its takes find their section.
+  if (film.keysAdded) { try { save(); } catch (e) { fail(e); } }
+  // Coming back from the record page (also from the back button's page cache): show the takes as they are now.
+  window.addEventListener('pageshow', function (e) { if (e.persisted) renderSections(); });
   renderLength(); renderSections(); status('Saved', 'ok');
 })();
