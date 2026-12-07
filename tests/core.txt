@@ -11,3 +11,4 @@ PromptFollow.java
 VoiceChain.java
 Wav.java
 Takes.java
+Cut.java

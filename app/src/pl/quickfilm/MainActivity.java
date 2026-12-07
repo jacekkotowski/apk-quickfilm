@@ -2,6 +2,7 @@ package pl.quickfilm;
 
 import android.app.Activity;
 import android.app.ActivityManager;
+import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -12,6 +13,8 @@ import android.media.MediaCodecList;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.provider.MediaStore;
+import java.io.OutputStream;
 import android.util.Base64;
 import android.util.Log;
 import android.util.Range;
@@ -48,6 +51,8 @@ public class MainActivity extends Activity {
     private WebView web;
     private FrameLayout root;
     private final ExecutorService downloads = Executors.newFixedThreadPool(2);
+    private volatile Thread making;      // step 3: the film being made
+    private volatile Uri madeUri;        // the last film made, in Movies/QuickFilm
     private volatile Recorder rec;        // the record page's camera and microphone (step 2)
     private static final int ASK_RECORD = 7;
 
@@ -105,6 +110,25 @@ public class MainActivity extends Activity {
         js("window.onRecPermission&&window.onRecPermission(" + all + ")");
     }
 
+    /** Copies a made film into Movies/QuickFilm (the gallery; YouTube finds it there). Returns where it is. */
+    private String toMovies(File f) throws IOException {
+        ContentValues v = new ContentValues();
+        v.put(MediaStore.Video.Media.DISPLAY_NAME, f.getName());
+        v.put(MediaStore.Video.Media.MIME_TYPE, "video/mp4");
+        v.put(MediaStore.Video.Media.RELATIVE_PATH, "Movies/QuickFilm");
+        v.put(MediaStore.Video.Media.IS_PENDING, 1);
+        Uri u = getContentResolver().insert(MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), v);
+        if (u == null) throw new IOException("the gallery refused the film");
+        try (InputStream in = new FileInputStream(f); OutputStream o = getContentResolver().openOutputStream(u)) {
+            if (o == null) throw new IOException("the gallery gave no file");
+            byte[] b = new byte[1 << 16]; int n; while ((n = in.read(b)) > 0) o.write(b, 0, n);
+        }
+        v.clear(); v.put(MediaStore.Video.Media.IS_PENDING, 0);
+        getContentResolver().update(u, v, null, null);
+        madeUri = u;
+        return "Movies/QuickFilm/" + f.getName();
+    }
+
     @Override protected void onDestroy() {
         downloads.shutdownNow();
         super.onDestroy();
@@ -131,6 +155,7 @@ public class MainActivity extends Activity {
             try {
                 if (p.startsWith("files/")) return fromFiles(p.substring(6), r.getRequestHeaders());
                 if (p.startsWith("takes/")) return fromFile(Takes.resolve(getFilesDir(), p.substring(6)), r.getRequestHeaders());
+                if (p.startsWith("made/")) { String n = Serve.safeName(p.substring(5)); if (n == null) throw new IOException("bad name"); return fromFile(new File(new File(getFilesDir(), "made"), n), r.getRequestHeaders()); }
                 return fromAssets(p);
             } catch (IOException e) {
                 return text(404, "Not Found", p);
@@ -258,6 +283,55 @@ public class MainActivity extends Activity {
         @JavascriptInterface public String filmList() { return Films.list(getFilesDir()); }
         @JavascriptInterface public String filmRemove(String id) { return Films.remove(getFilesDir(), id); }
         @JavascriptInterface public String exportFile(String folder, String name, String text) { return Films.exportFile(getFilesDir(), folder, name, text); }
+
+        // Make the film (step 3, Cut.java and Maker.java). Events come back as window.onMake({t: progress|done|error}).
+        @JavascriptInterface public String filmMake(String filmId, String title, String sectionsJson) {
+            if (making != null) return "error:a film is being made";
+            final java.util.List<Cut.Part> parts;
+            final String name;
+            try {
+                JSONArray a = new JSONArray(sectionsJson);
+                String[] kinds = new String[a.length()], keys = new String[a.length()], labels = new String[a.length()], texts = new String[a.length()];
+                for (int i = 0; i < a.length(); i++) {
+                    JSONObject o = a.getJSONObject(i);
+                    kinds[i] = o.optString("kind"); keys[i] = o.optString("key"); labels[i] = o.optString("label"); texts[i] = o.optString("text");
+                }
+                parts = Cut.plan(getFilesDir(), filmId, kinds, keys, labels, texts);
+                String t = Films.safeFolder(title == null ? "" : title.trim());
+                name = (t == null ? "QuickFilm" : t) + ".mp4";
+            } catch (JSONException | IllegalArgumentException e) { return "error:" + e.getMessage(); }
+            final File out = new File(new File(getFilesDir(), "made"), name);
+            out.getParentFile().mkdirs();
+            Thread th = new Thread(() -> {
+                long t0 = System.currentTimeMillis();
+                try {
+                    final long[] last = { 0 };
+                    new Maker((done, what) -> {
+                        long now = System.currentTimeMillis();
+                        if (now - last[0] < 300 && done < 1) return;
+                        last[0] = now;
+                        js("window.onMake&&window.onMake({t:'progress',done:" + String.format(java.util.Locale.ROOT, "%.3f", done) + ",what:" + JSONObject.quote(what) + "})");
+                    }).make(parts, out);
+                    String where = toMovies(out);
+                    double sec = Cut.totalSamples(parts) / (double) Cut.FS;
+                    Log.i("QuickFilm", "QF film made " + out.getName() + " " + out.length() + " B " + sec + " s in " + (System.currentTimeMillis() - t0) + " ms");
+                    js("window.onMake&&window.onMake({t:'done',file:" + JSONObject.quote("made/" + Uri.encode(name)) + ",where:" + JSONObject.quote(where)
+                        + ",bytes:" + out.length() + ",seconds:" + String.format(java.util.Locale.ROOT, "%.1f", sec) + ",ms:" + (System.currentTimeMillis() - t0) + "})");
+                } catch (Throwable e) {
+                    Log.w("QuickFilm", "QF film make failed", e);
+                    js("window.onMake&&window.onMake({t:'error',message:" + JSONObject.quote(String.valueOf(e.getMessage())) + "})");
+                } finally { making = null; }
+            }, "qf-make");
+            making = th; th.start();
+            return "started";
+        }
+        @JavascriptInterface public String filmShare() {
+            Uri u = madeUri;
+            if (u == null) return "error:no film made yet";
+            Intent i = new Intent(Intent.ACTION_SEND).setType("video/mp4").putExtra(Intent.EXTRA_STREAM, u).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            runOnUiThread(() -> startActivity(Intent.createChooser(i, "Share the film")));
+            return "ok";
+        }
 
         // Record (step 2, Recorder.java and Takes.java). Events come back as window.onRec({t: ...}).
         @JavascriptInterface public String recPermission(String camera) {

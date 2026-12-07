@@ -48,6 +48,10 @@ public class RecT {
         return out;
     }
 
+    static void writeWav(File f, int samples) throws Exception {
+        byte[] b = new byte[44 + samples * 2]; System.arraycopy(Wav.header(FS, samples), 0, b, 0, 44); Files.write(f.toPath(), b);
+    }
+
     public static void main(String[] a) throws Exception {
         // ---- the FFT at 48 kHz ----
         {
@@ -217,6 +221,35 @@ public class RecT {
             long mono = 5_000_000_000_000L, boot = mono + 3_600_000_000_000L; // the phone slept an hour since start
             ok("A frame stamped 40 ms ago on the boot clock is read as the boot clock", Takes.frameClockIsBoot(boot - 40_000_000L, mono, boot), "");
             ok("A frame stamped 40 ms ago on the uptime clock is read as the uptime clock", !Takes.frameClockIsBoot(mono - 40_000_000L, mono, boot), "");
+        }
+
+        // ---- step 3: the cut ----
+        {
+            File root = Files.createTempDirectory("qfcut").toFile();
+            String[] kinds = { "intro", "middle", "outro" }, keys = { "intro", "s1", "outro" }, labels = { "Intro", "Section 1", "Outro" }, texts = { "a", "b c", "d" };
+            File di = Takes.dir(root, "f", "intro"), ds = Takes.dir(root, "f", "s1"), dout = Takes.dir(root, "f", "outro");
+            di.mkdirs(); ds.mkdirs(); dout.mkdirs();
+            writeWav(new File(di, "take1.wav"), 48000 * 3); Files.write(new File(di, "take1.mp4").toPath(), new byte[] { 1 });
+            writeWav(new File(ds, "take1.wav"), 48000); writeWav(new File(ds, "take2.wav"), 24010);
+            String err = "";
+            try { Cut.plan(root, "f", kinds, keys, labels, texts); } catch (IllegalArgumentException e) { err = e.getMessage(); }
+            ok("A film with a section not recorded is not made, and the message names that section", err.equals("Outro has no take yet. Record it first."), err);
+            writeWav(new File(dout, "take1.wav"), 48000 * 2);
+            java.util.List<Cut.Part> c = Cut.plan(root, "f", kinds, keys, labels, texts);
+            ok("Each section uses its chosen take, the newest when none is chosen", c.get(1).take.equals("take2") && c.get(0).take.equals("take1"), c.get(1).take);
+            ok("A section with a camera take has its picture; a voice take has none", c.get(0).mp4 != null && c.get(1).mp4 == null, "");
+            ok("A section lasts as long as its voice: 3 s is 72 frames at 24 fps", c.get(0).frames == 72 && c.get(0).samples == 144000, c.get(0).frames);
+            ok("Half a second and a bit is 12 frames (rounded to the nearest)", c.get(1).frames == 12, c.get(1).frames);
+            ok("The film's frames are the sum of its sections'", Cut.totalFrames(c) == 72 + 12 + 48, Cut.totalFrames(c));
+            ok("Frame 24 is shown at 1 s", Cut.frameUs(24) == 1_000_000L, "");
+            float[] mid = Cut.sourceUv(0.5f, 0.5f, 1920, 1080, 270);
+            ok("The centre of the film is the centre of the camera's picture", Math.abs(mid[0] - 0.5) < 1e-6 && Math.abs(mid[1] - 0.5) < 1e-6, mid[0] + "," + mid[1]);
+            float[] tl = Cut.sourceUv(0f, 1f, 1920, 1080, 90);
+            ok("Turned 90 degrees clockwise, the film's top left is the camera picture's bottom left", Math.abs(tl[0]) < 1e-6 && Math.abs(tl[1]) < 1e-6, tl[0] + "," + tl[1]);
+            float[] tl270 = Cut.sourceUv(0f, 1f, 1920, 1080, 270);
+            ok("Turned 270 degrees, the film's top left is the camera picture's top right", Math.abs(tl270[0] - 1) < 1e-6 && Math.abs(tl270[1] - 1) < 1e-6, tl270[0] + "," + tl270[1]);
+            float[] edge = Cut.sourceUv(0f, 0.5f, 1080, 1080, 0);
+            ok("A square picture is cut at its sides to 9:16, not stretched", Math.abs(edge[0] - (0.5 - 0.5 * 9 / 16.0)) < 1e-6, edge[0]);
         }
 
         System.out.println("RecT: " + pass + " passed, " + fail + " failed");

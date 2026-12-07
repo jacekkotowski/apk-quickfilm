@@ -1,0 +1,395 @@
+package pl.quickfilm;
+
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.SurfaceTexture;
+import android.graphics.Typeface;
+import android.media.MediaCodec;
+import android.media.MediaCodecInfo;
+import android.media.MediaExtractor;
+import android.media.MediaFormat;
+import android.media.MediaMetadataRetriever;
+import android.media.MediaMuxer;
+import android.opengl.EGL14;
+import android.opengl.EGLConfig;
+import android.opengl.EGLContext;
+import android.opengl.EGLDisplay;
+import android.opengl.EGLExt;
+import android.opengl.EGLSurface;
+import android.opengl.GLES11Ext;
+import android.opengl.GLES20;
+import android.opengl.GLUtils;
+import android.os.Handler;
+import android.os.HandlerThread;
+import android.text.Layout;
+import android.text.StaticLayout;
+import android.text.TextPaint;
+import android.view.Surface;
+
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.FloatBuffer;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Step 3: makes the film's MP4 from its cut (Cut.java): H.264 1080x1920 at 24 fps and AAC 48 kHz mono.
+ * Camera sections show their take's picture (turned upright by its rotation flag, cut to 9:16); voice sections show
+ * a card with their words (a stand-in until the slide templates). The sound is each take's voice (takeN.wav), in order.
+ * The picture follows the sound: a section is as long as its voice; a short picture holds its last frame.
+ */
+final class Maker {
+    interface Progress { void at(double done, String what); }
+
+    static final int W = 1080, H = 1920, FPS = Cut.FPS, FS = Cut.FS;
+    private static final int CHUNK = 1024; // samples per AAC input
+
+    private final Progress progress;
+    private EGLDisplay dpy = EGL14.EGL_NO_DISPLAY; private EGLContext ctx = EGL14.EGL_NO_CONTEXT; private EGLSurface surf = EGL14.EGL_NO_SURFACE;
+    private int prog2d, progOes, tex2d, texOes;
+    private MediaCodec venc; private MediaMuxer mux; private int vTrack = -1, aTrack = -1; private boolean muxing;
+    private MediaFormat audioFormat;
+    private final List<byte[]> aData = new ArrayList<>(); private final List<Long> aUs = new ArrayList<>(); private int aNext;
+    private long frame; private int total;
+
+    Maker(Progress p) { progress = p; }
+
+    /** Makes out from parts. Throws with a sentence when it cannot. */
+    void make(List<Cut.Part> parts, File out) throws Exception {
+        total = Cut.totalFrames(parts);
+        progress.at(0, "sound");
+        encodeAudio(parts);
+        File part = new File(out.getPath() + ".part");
+        part.delete();
+        mux = new MediaMuxer(part.getPath(), MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
+        MediaFormat vf = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, W, H);
+        vf.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface);
+        vf.setInteger(MediaFormat.KEY_BIT_RATE, 10_000_000);
+        vf.setInteger(MediaFormat.KEY_FRAME_RATE, FPS);
+        vf.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1);
+        venc = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC);
+        Surface in = null;
+        try {
+            venc.configure(vf, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
+            in = venc.createInputSurface();
+            venc.start();
+            eglUp(in);
+            glUp();
+            for (Cut.Part p : parts) {
+                boolean shown = false;
+                if (p.mp4 != null) shown = video(p);
+                if (!shown) card(p);
+            }
+            venc.signalEndOfInputStream();
+            drain(true);
+            if (!muxing) throw new IOException("the picture encoder gave nothing");
+            while (aNext < aData.size()) writeAudio(aData.size());
+            mux.stop(); muxing = false;
+        } finally {
+            try { if (muxing) mux.stop(); } catch (Exception ignored) {}
+            try { mux.release(); } catch (Exception ignored) {}
+            try { venc.stop(); } catch (Exception ignored) {}
+            venc.release();
+            eglDown();
+            if (in != null) in.release();
+        }
+        if (out.exists() && !out.delete()) throw new IOException("cannot replace " + out.getName());
+        if (!part.renameTo(out)) throw new IOException("cannot rename the film");
+        progress.at(1, "done");
+    }
+
+    // ---------------------------------------------------------------- sound
+
+    /** Encodes all voices in order into AAC frames kept in memory (about 1.2 MB a minute). */
+    private void encodeAudio(List<Cut.Part> parts) throws IOException {
+        MediaFormat af = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, FS, 1);
+        af.setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC);
+        af.setInteger(MediaFormat.KEY_BIT_RATE, 160_000);
+        af.setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, CHUNK * 2);
+        MediaCodec a = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC);
+        try {
+            a.configure(af, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
+            a.start();
+            MediaCodec.BufferInfo bi = new MediaCodec.BufferInfo();
+            long written = 0;
+            byte[] buf = new byte[CHUNK * 2];
+            boolean eos = false, done = false;
+            int pi = 0; InputStream cur = null; long left = 0;
+            while (!done) {
+                if (!eos) {
+                    int i = a.dequeueInputBuffer(10_000);
+                    if (i >= 0) {
+                        int n = 0;
+                        while (n < buf.length) {
+                            if (left == 0) {
+                                if (cur != null) { cur.close(); cur = null; }
+                                if (pi >= parts.size()) break;
+                                Cut.Part p = parts.get(pi++);
+                                cur = new FileInputStream(p.wav); skipFully(cur, 44); left = p.samples * 2;
+                            }
+                            int k = cur.read(buf, n, (int) Math.min(buf.length - n, left));
+                            if (k <= 0) { while (left > 0 && n < buf.length) { buf[n++] = 0; left--; } continue; } // short file: silence
+                            n += k; left -= k;
+                        }
+                        n -= n % 2;
+                        ByteBuffer ib = a.getInputBuffer(i); ib.clear(); ib.put(buf, 0, n);
+                        long us = written * 1_000_000L / FS;
+                        if (n == 0) { a.queueInputBuffer(i, 0, 0, us, MediaCodec.BUFFER_FLAG_END_OF_STREAM); eos = true; }
+                        else { a.queueInputBuffer(i, 0, n, us, 0); written += n / 2; }
+                    }
+                }
+                int o = a.dequeueOutputBuffer(bi, 10_000);
+                if (o == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) audioFormat = a.getOutputFormat();
+                else if (o >= 0) {
+                    if ((bi.flags & MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0 && bi.size > 0) {
+                        ByteBuffer ob = a.getOutputBuffer(o); ob.position(bi.offset); ob.limit(bi.offset + bi.size);
+                        byte[] d = new byte[bi.size]; ob.get(d); aData.add(d); aUs.add(bi.presentationTimeUs);
+                    }
+                    if ((bi.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) done = true;
+                    a.releaseOutputBuffer(o, false);
+                }
+            }
+            if (cur != null) cur.close();
+        } finally { try { a.stop(); } catch (Exception ignored) {} a.release(); }
+        if (audioFormat == null) throw new IOException("the sound encoder gave no format");
+    }
+
+    private static void skipFully(InputStream in, long n) throws IOException {
+        while (n > 0) { long k = in.skip(n); if (k <= 0) { if (in.read() < 0) return; k = 1; } n -= k; }
+    }
+
+    /** Writes the sound frames up to (not including) index end. */
+    private void writeAudio(int end) {
+        MediaCodec.BufferInfo w = new MediaCodec.BufferInfo();
+        while (aNext < end) {
+            byte[] d = aData.get(aNext);
+            w.set(0, d.length, aUs.get(aNext), 0);
+            mux.writeSampleData(aTrack, ByteBuffer.wrap(d), w);
+            aData.set(aNext, null); aNext++;
+        }
+    }
+
+    // ---------------------------------------------------------------- picture
+
+    /** Draws one output frame from the current texture, stamps it, hands it to the encoder. */
+    private void emit(boolean oes, float[] st, FloatBuffer uv) {
+        GLES20.glViewport(0, 0, W, H);
+        GLES20.glClearColor(0, 0, 0, 1); GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT);
+        int pr = oes ? progOes : prog2d;
+        GLES20.glUseProgram(pr);
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
+        GLES20.glBindTexture(oes ? GLES11Ext.GL_TEXTURE_EXTERNAL_OES : GLES20.GL_TEXTURE_2D, oes ? texOes : tex2d);
+        int aPos = GLES20.glGetAttribLocation(pr, "aPos"), aUv = GLES20.glGetAttribLocation(pr, "aUv");
+        GLES20.glEnableVertexAttribArray(aPos); GLES20.glVertexAttribPointer(aPos, 2, GLES20.GL_FLOAT, false, 0, QUAD);
+        GLES20.glEnableVertexAttribArray(aUv); GLES20.glVertexAttribPointer(aUv, 2, GLES20.GL_FLOAT, false, 0, uv);
+        GLES20.glUniformMatrix4fv(GLES20.glGetUniformLocation(pr, "uSt"), 1, false, st, 0);
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4);
+        EGLExt.eglPresentationTimeANDROID(dpy, surf, Cut.frameUs(frame) * 1000);
+        EGL14.eglSwapBuffers(dpy, surf);
+        frame++;
+        drain(false);
+        if (frame % FPS == 0) progress.at(0.02 + 0.97 * frame / Math.max(1, total), "picture");
+    }
+
+    private static final float[] ID = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 };
+    private static final FloatBuffer QUAD = floats(new float[] { -1, -1, 1, -1, -1, 1, 1, 1 });
+    // A bitmap's first row is uploaded at v = 0 (the bottom in GL), so the card reads v the other way up.
+    private static final FloatBuffer CARD_UV = floats(new float[] { 0, 1, 1, 1, 0, 0, 1, 0 });
+
+    /** A voice section: its words on a card, for all its frames. */
+    private void card(Cut.Part p) {
+        Bitmap b = cardBitmap(p.text);
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, tex2d);
+        GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, b, 0);
+        b.recycle();
+        for (int i = 0; i < p.frames; i++) emit(false, ID, CARD_UV);
+    }
+
+    static Bitmap cardBitmap(String text) {
+        Bitmap b = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(b);
+        c.drawColor(Color.rgb(0x14, 0x20, 0x2e));
+        TextPaint tp = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
+        tp.setColor(Color.rgb(0xe8, 0xed, 0xf3)); tp.setTypeface(Typeface.SERIF);
+        String t = text == null ? "" : text.trim();
+        int width = W - 160;
+        StaticLayout l = null;
+        for (float size = 72; size >= 30; size -= 4) {
+            tp.setTextSize(size);
+            l = StaticLayout.Builder.obtain(t, 0, t.length(), tp, width).setAlignment(Layout.Alignment.ALIGN_NORMAL).setLineSpacing(0, 1.3f).build();
+            if (l.getHeight() <= H - 400) break;
+        }
+        c.save(); c.translate(80, Math.max(200, (H - l.getHeight()) / 2f)); l.draw(c); c.restore();
+        return b;
+    }
+
+    /** A camera section: its take's picture, frame by frame on the film's clock. False when the file cannot be read. */
+    private boolean video(Cut.Part p) throws Exception {
+        int deg = 0, dw = 0, dh = 0;
+        MediaMetadataRetriever r = new MediaMetadataRetriever();
+        try {
+            r.setDataSource(p.mp4.getPath());
+            String s = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION); deg = s == null ? 0 : Integer.parseInt(s);
+            dw = Integer.parseInt(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH));
+            dh = Integer.parseInt(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT));
+        } catch (Exception e) { return false; } finally { try { r.release(); } catch (Exception ignored) {} }
+        MediaExtractor ex = new MediaExtractor();
+        int track = -1; MediaFormat f = null;
+        try {
+            ex.setDataSource(p.mp4.getPath());
+            for (int i = 0; i < ex.getTrackCount(); i++) {
+                String m = ex.getTrackFormat(i).getString(MediaFormat.KEY_MIME);
+                if (m != null && m.startsWith("video/")) { track = i; f = ex.getTrackFormat(i); break; }
+            }
+        } catch (IOException e) { ex.release(); return false; }
+        if (track < 0) { ex.release(); return false; }
+        ex.selectTrack(track);
+
+        float[] uvs = new float[8];
+        float[][] corners = { { 0, 0 }, { 1, 0 }, { 0, 1 }, { 1, 1 } };
+        for (int i = 0; i < 4; i++) { float[] s = Cut.sourceUv(corners[i][0], corners[i][1], dw, dh, deg); uvs[2 * i] = s[0]; uvs[2 * i + 1] = s[1]; }
+        FloatBuffer uv = floats(uvs);
+
+        HandlerThread ht = new HandlerThread("qf-frames"); ht.start();
+        final Object got = new Object(); final boolean[] ready = { false };
+        SurfaceTexture st = new SurfaceTexture(texOes);
+        st.setOnFrameAvailableListener(t -> { synchronized (got) { ready[0] = true; got.notifyAll(); } }, new Handler(ht.getLooper()));
+        Surface s = new Surface(st);
+        MediaCodec dec = MediaCodec.createDecoderByType(f.getString(MediaFormat.KEY_MIME));
+        float[] m = new float[16];
+        int out = 0; boolean have = false;
+        try {
+            dec.configure(f, s, null, 0);
+            dec.start();
+            MediaCodec.BufferInfo bi = new MediaCodec.BufferInfo();
+            boolean inEnd = false, outEnd = false; long first = -1;
+            while (!outEnd && out < p.frames) {
+                if (!inEnd) {
+                    int i = dec.dequeueInputBuffer(10_000);
+                    if (i >= 0) {
+                        int n = ex.readSampleData(dec.getInputBuffer(i), 0);
+                        if (n < 0) { dec.queueInputBuffer(i, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM); inEnd = true; }
+                        else { dec.queueInputBuffer(i, 0, n, ex.getSampleTime(), 0); ex.advance(); }
+                    }
+                }
+                int o = dec.dequeueOutputBuffer(bi, 10_000);
+                if (o < 0) continue;
+                if ((bi.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) outEnd = true;
+                if (bi.size == 0 && outEnd) { dec.releaseOutputBuffer(o, false); break; }
+                if (first < 0) first = bi.presentationTimeUs;
+                long rel = bi.presentationTimeUs - first;
+                // The frames of the film before this picture's time still show the previous picture.
+                while (have && out < p.frames && Cut.frameUs(out) < rel) { emit(true, m, uv); out++; }
+                if (out >= p.frames) { dec.releaseOutputBuffer(o, false); break; }
+                synchronized (got) { ready[0] = false; }
+                dec.releaseOutputBuffer(o, true);
+                synchronized (got) { long until = System.currentTimeMillis() + 2500; while (!ready[0] && System.currentTimeMillis() < until) got.wait(100); }
+                if (!ready[0]) throw new IOException(p.label + ": a picture from the take did not arrive");
+                st.updateTexImage(); st.getTransformMatrix(m); have = true;
+            }
+        } finally {
+            try { dec.stop(); } catch (Exception ignored) {}
+            dec.release(); ex.release(); s.release(); st.release(); ht.quitSafely();
+        }
+        if (!have) { if (out == 0) return false; }
+        while (out < p.frames) { emit(true, m, uv); out++; } // the picture ended first: hold its last frame
+        return true;
+    }
+
+    /** Moves the encoder's output into the MP4; at the end, until it says it has finished. */
+    private void drain(boolean end) {
+        MediaCodec.BufferInfo bi = new MediaCodec.BufferInfo();
+        while (true) {
+            int o = venc.dequeueOutputBuffer(bi, end ? 10_000 : 0);
+            if (o == MediaCodec.INFO_TRY_AGAIN_LATER) { if (!end) return; continue; }
+            if (o == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                vTrack = mux.addTrack(venc.getOutputFormat());
+                aTrack = mux.addTrack(audioFormat);
+                mux.start(); muxing = true;
+                continue;
+            }
+            if (o < 0) continue;
+            if ((bi.flags & MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0 && bi.size > 0 && muxing) {
+                // the sound up to this picture goes in first, so the two stay interleaved
+                int k = aNext; while (k < aUs.size() && aUs.get(k) <= bi.presentationTimeUs) k++;
+                writeAudio(k);
+                ByteBuffer b = venc.getOutputBuffer(o); b.position(bi.offset); b.limit(bi.offset + bi.size);
+                mux.writeSampleData(vTrack, b, bi);
+            }
+            venc.releaseOutputBuffer(o, false);
+            if ((bi.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) return;
+        }
+    }
+
+    // ---------------------------------------------------------------- GL
+
+    private void eglUp(Surface in) {
+        dpy = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY);
+        int[] v = new int[2]; EGL14.eglInitialize(dpy, v, 0, v, 1);
+        int[] attr = { EGL14.EGL_RED_SIZE, 8, EGL14.EGL_GREEN_SIZE, 8, EGL14.EGL_BLUE_SIZE, 8, EGL14.EGL_ALPHA_SIZE, 8,
+            EGL14.EGL_RENDERABLE_TYPE, EGL14.EGL_OPENGL_ES2_BIT, 0x3142 /* EGL_RECORDABLE_ANDROID */, 1, EGL14.EGL_NONE };
+        EGLConfig[] cs = new EGLConfig[1]; int[] n = new int[1];
+        if (!EGL14.eglChooseConfig(dpy, attr, 0, cs, 0, 1, n, 0) || n[0] == 0) throw new RuntimeException("no EGL config for the encoder");
+        ctx = EGL14.eglCreateContext(dpy, cs[0], EGL14.EGL_NO_CONTEXT, new int[] { EGL14.EGL_CONTEXT_CLIENT_VERSION, 2, EGL14.EGL_NONE }, 0);
+        surf = EGL14.eglCreateWindowSurface(dpy, cs[0], in, new int[] { EGL14.EGL_NONE }, 0);
+        if (!EGL14.eglMakeCurrent(dpy, surf, surf, ctx)) throw new RuntimeException("EGL could not start");
+    }
+
+    private void eglDown() {
+        if (dpy == EGL14.EGL_NO_DISPLAY) return;
+        EGL14.eglMakeCurrent(dpy, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT);
+        if (surf != EGL14.EGL_NO_SURFACE) EGL14.eglDestroySurface(dpy, surf);
+        if (ctx != EGL14.EGL_NO_CONTEXT) EGL14.eglDestroyContext(dpy, ctx);
+        EGL14.eglReleaseThread(); EGL14.eglTerminate(dpy);
+        dpy = EGL14.EGL_NO_DISPLAY;
+    }
+
+    private static final String VS = "attribute vec4 aPos; attribute vec4 aUv; uniform mat4 uSt; varying vec2 vUv;"
+        + "void main(){ gl_Position = aPos; vUv = (uSt * aUv).xy; }";
+    private static final String FS2D = "precision mediump float; varying vec2 vUv; uniform sampler2D t; void main(){ gl_FragColor = texture2D(t, vUv); }";
+    private static final String FSOES = "#extension GL_OES_EGL_image_external : require\nprecision mediump float; varying vec2 vUv;"
+        + " uniform samplerExternalOES t; void main(){ gl_FragColor = texture2D(t, vUv); }";
+
+    private void glUp() {
+        prog2d = program(VS, FS2D); progOes = program(VS, FSOES);
+        int[] t = new int[2]; GLES20.glGenTextures(2, t, 0); tex2d = t[0]; texOes = t[1];
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, tex2d);
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR);
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR);
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE);
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE);
+        GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, texOes);
+        GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR);
+        GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR);
+        GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE);
+        GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE);
+    }
+
+    private static int program(String vs, String fs) {
+        int p = GLES20.glCreateProgram();
+        GLES20.glAttachShader(p, shader(GLES20.GL_VERTEX_SHADER, vs));
+        GLES20.glAttachShader(p, shader(GLES20.GL_FRAGMENT_SHADER, fs));
+        GLES20.glLinkProgram(p);
+        int[] ok = new int[1]; GLES20.glGetProgramiv(p, GLES20.GL_LINK_STATUS, ok, 0);
+        if (ok[0] == 0) throw new RuntimeException("GL program: " + GLES20.glGetProgramInfoLog(p));
+        return p;
+    }
+
+    private static int shader(int type, String src) {
+        int s = GLES20.glCreateShader(type);
+        GLES20.glShaderSource(s, src); GLES20.glCompileShader(s);
+        int[] ok = new int[1]; GLES20.glGetShaderiv(s, GLES20.GL_COMPILE_STATUS, ok, 0);
+        if (ok[0] == 0) throw new RuntimeException("GL shader: " + GLES20.glGetShaderInfoLog(s));
+        return s;
+    }
+
+    private static FloatBuffer floats(float[] a) {
+        FloatBuffer b = ByteBuffer.allocateDirect(a.length * 4).order(ByteOrder.nativeOrder()).asFloatBuffer();
+        b.put(a).position(0); return b;
+    }
+}

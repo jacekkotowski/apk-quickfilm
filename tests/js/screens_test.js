@@ -105,6 +105,11 @@ async function main() {
   check('split gives intro, 2 middles, outro', JSON.stringify(vals) === JSON.stringify(['Wstęp.', 'Pierwsza część.', 'Druga część.', 'Koniec.']), vals);
   await tap('Save');
 
+  // Make film: on a desktop there is no phone to make it.
+  await tap('Make film');
+  const mk = await js('document.querySelector("#make-out").textContent');
+  check('Make film without the phone says it needs the phone and makes nothing', mk === 'Making the film needs the phone.', mk);
+
   // Export (desktop: download links, no folder path).
   await tap('Export');
   const ex = await js('document.querySelector("#export-out").textContent');

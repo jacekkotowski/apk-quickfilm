@@ -1,18 +1,15 @@
-## QuickFilm 0.7: smaller buttons, prompter moved by finger
+## QuickFilm 0.8: Make film (first part of step 3)
 
 **What is new**
-- Buttons on every screen are smaller: 44 px high instead of 56, less space at their sides.
-- On the Record page, drag the words with your finger: up to skip ahead, down to go back (not above the start). When you let go they move on from there while you speak.
-
-**Fixed in 0.5 (also in this one)**
-- Intro and outro (camera) takes: in 0.4 the outro played without sound and the intro did not play at all. The front camera does not say which clock it times its frames with, the app guessed wrong, and the sound fell outside the take. Now the first camera frame decides the clock.
+- **Make film** on the Write screen: one MP4 (H.264, 1080x1920, 24 fps, AAC 48 kHz) from the takes you chose, in order. Intro and outro show the camera; every other section shows its words on a card (a stand-in until the slide templates). Each section is as long as your voice in its take.
+- The film is saved to **Movies/QuickFilm** (your gallery; the YouTube app finds it there), plays on the Write screen, and **Share film** sends it anywhere.
 
 **Try on the phone**
-1. Install over 0.4, 0.5 or 0.6 (same key).
-2. Record a new Intro with the front camera (0.4 takes stay broken). Drag the words while recording.
-3. Check: the take plays, with sound in sync; the picture is upright; the words follow your finger.
+1. Install over 0.7 (same key).
+2. Record every section (a section without a take stops Make film and names it).
+3. Make film; check that it plays upright, the sound is in sync at the joins, and it is in the gallery.
 
 **Known limits**
-- Not tested on a phone. The clock choice is tested on a PC with made-up times; the finger with simulated touches in desktop Chrome.
-- The video is still stored 1920x1080 with a rotation flag. If it plays on its side, tell me; that is a separate fix.
-- No picture, no slides, no MP4 of the whole film yet (step 3).
+- Not tested on a phone, nor on the CI emulator: only the cut (which take, how many frames, how the picture is turned) is tested, on a PC.
+- No captions, no music, no slide templates, no photo moves yet (the rest of step 3).
+- Cards show the section's words as text; long sections get smaller letters.

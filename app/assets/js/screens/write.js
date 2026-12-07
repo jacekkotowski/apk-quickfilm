@@ -166,6 +166,28 @@
     } catch (e) { fail(e); }
   });
 
+  // ---- make the film (step 3: Cut.java + Maker.java on the phone) ----
+  function makeMsg(text, cls) { var out = $('make-out'); out.textContent = ''; out.appendChild(el('div', 'small ' + (cls || ''), text)); return out; }
+  $('b-make').addEventListener('click', function () {
+    try { save(); } catch (e) { fail(e); return; }
+    if (!window.Android || !window.Android.filmMake) { makeMsg('Making the film needs the phone.', 'bad'); return; }
+    var secs = film.sections.map(function (s, i) { return { kind: s.kind, key: s.key, label: F.label(film, i), text: s.text }; });
+    var r = String(window.Android.filmMake(film.id, film.title, JSON.stringify(secs)));
+    if (r.indexOf('error:') === 0) { makeMsg(r.slice(6), 'bad'); return; }
+    $('b-make').disabled = true; makeMsg('Making the film: 0%');
+    log('QF film make ' + film.id);
+  });
+  window.onMake = function (e) {
+    if (e.t === 'progress') { makeMsg('Making the film: ' + Math.round(e.done * 100) + '% (' + e.what + ')'); return; }
+    $('b-make').disabled = false;
+    if (e.t === 'error') { makeMsg('The film was not made: ' + e.message, 'bad'); return; }
+    var out = makeMsg('Made: ' + e.seconds + ' s, ' + (e.bytes / 1e6).toFixed(1) + ' MB, in ' + Math.round(e.ms / 1000) + ' s. Saved to ' + e.where + '.', 'ok');
+    var v = el('video'); v.controls = true; v.setAttribute('playsinline', ''); v.src = e.file + '?t=' + Date.now();
+    v.style.width = '100%'; v.style.maxHeight = '70vh'; v.style.background = '#000';
+    out.appendChild(v);
+    out.appendChild(btn('Share film', '', function () { var r = String(window.Android.filmShare()); if (r.indexOf('error:') === 0) fail(r.slice(6)); }));
+  };
+
   // Keep the words if the page is left with unsaved changes.
   function flush() { if (dirty) { try { save(); } catch (e) {} } }
   document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') flush(); });
