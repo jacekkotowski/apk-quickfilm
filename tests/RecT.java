@@ -212,6 +212,13 @@ public class RecT {
             ok("A note in a take's info cannot break its JSON", Takes.info("none", 1, 0, "t", "a \"b\"\n\\c").endsWith("\"note\":\"a 'b' /c\"}"), Takes.info("none", 1, 0, "t", "a \"b\"\n\\c"));
         }
 
+        // ---- the camera's clock (0.4: front camera said "unknown" but stamped frames on the boot clock; no sound reached the MP4) ----
+        {
+            long mono = 5_000_000_000_000L, boot = mono + 3_600_000_000_000L; // the phone slept an hour since start
+            ok("A frame stamped 40 ms ago on the boot clock is read as the boot clock", Takes.frameClockIsBoot(boot - 40_000_000L, mono, boot), "");
+            ok("A frame stamped 40 ms ago on the uptime clock is read as the uptime clock", !Takes.frameClockIsBoot(mono - 40_000_000L, mono, boot), "");
+        }
+
         System.out.println("RecT: " + pass + " passed, " + fail + " failed");
         if (fail > 0) System.exit(1);
     }

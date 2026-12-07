@@ -126,4 +126,11 @@ final class Takes {
         if (note != null && !note.isEmpty()) b.append(",\"note\":\"").append(note.replace("\\", "/").replace("\"", "'").replace("\n", " ")).append('"');
         return b.append('}').toString();
     }
+
+    /** True when a camera frame's time (ns) is nearer the boot clock than the uptime clock. A camera may report its
+     *  timestamp source as "unknown" and still stamp frames on the boot clock (QuickFilm 0.4, front camera): the sound,
+     *  timed on the other clock, then fell outside the take and the MP4 got no sound. The frame decides, not the label. */
+    static boolean frameClockIsBoot(long frameNs, long monoNowNs, long bootNowNs) {
+        return Math.abs(bootNowNs - frameNs) < Math.abs(monoNowNs - frameNs);
+    }
 }

@@ -66,7 +66,7 @@ final class Recorder {
     private TextureView view; private Surface previewSurface;
     private MediaCodec venc; private Surface vencSurface; private Thread vdrain;
     private MediaFormat videoFormat;
-    private int sensorDeg = 90; private boolean clockIsBoot; private Size size; private int fps = 30;
+    private int sensorDeg = 90; private volatile boolean clockIsBoot; private Size size; private int fps = 30;
     private long lastSyncAskNs;
 
     // microphone
@@ -404,12 +404,19 @@ final class Recorder {
     /** The encoder runs while the camera is open; its output is kept only during a take, from a key frame on. */
     private void videoLoop(MediaCodec v) {
         MediaCodec.BufferInfo bi = new MediaCodec.BufferInfo();
+        boolean first = true; // the first frame tells which clock the camera stamps on
         try {
             while (!Thread.currentThread().isInterrupted()) {
                 int o = v.dequeueOutputBuffer(bi, 20_000);
                 if (o == MediaCodec.INFO_TRY_AGAIN_LATER) continue;
                 if (o == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) { synchronized (lock) { videoFormat = v.getOutputFormat(); } continue; }
                 if (o < 0) continue;
+                if (first && bi.size > 0 && (bi.flags & MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0) {
+                    first = false;
+                    boolean boot = Takes.frameClockIsBoot(bi.presentationTimeUs * 1000, System.nanoTime(), SystemClock.elapsedRealtimeNanos());
+                    if (boot != clockIsBoot) Log.i(TAG, "QF rec camera clock is " + (boot ? "boot" : "uptime") + ", not as the camera reports");
+                    clockIsBoot = boot;
+                }
                 Take t = take;
                 if (t != null && t.video && !t.videoDone && (bi.flags & MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0 && bi.size > 0) videoFrame(t, v, o, bi);
                 v.releaseOutputBuffer(o, false);
