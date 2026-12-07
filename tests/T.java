@@ -27,7 +27,7 @@ public class T {
         eq("mime onnx", "application/octet-stream", Serve.mime("m.onnx"));
         eq("mime html", "text/html", Serve.mime("index.html"));
         eq("mime none", "application/octet-stream", Serve.mime("noext"));
-        eq("path root", "index.html", Serve.cleanPath("/"));
+        eq("path root", "films.html", Serve.cleanPath("/"));
         eq("path ok", "depth/depth.html", Serve.cleanPath("/depth/depth.html"));
         eq("path dotdot", null, Serve.cleanPath("/a/../b"));
         eq("path backslash", null, Serve.cleanPath("/a\\b"));

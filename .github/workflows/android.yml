@@ -71,10 +71,9 @@ jobs:
           name: smoke
           path: |
             smoke.png
-            smoke_device.png
-            smoke_encoder.png
+            smoke_films.png
+            smoke_write.png
             logcat.txt
-            results.txt
           if-no-files-found: warn
 
   release:

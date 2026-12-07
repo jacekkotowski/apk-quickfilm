@@ -57,11 +57,6 @@ async function main() {
   const texts = function () { return js('[].slice.call(document.querySelectorAll("button,a")).map(function(b){return b.textContent})'); };
 
   await send('Page.enable');
-  // Start page: Films link and the old tests still there.
-  await go('index.html');
-  const idx = await texts();
-  ['Films', 'Device', 'Encoder', 'Frames', 'Share results'].forEach(function (t) { check('start page has "' + t + '"', idx.indexOf(t) >= 0, idx); });
-
   // Films screen: empty, then New film.
   await go('films.html');
   check('empty list says so', /No films yet/.test(await txt('#list')));

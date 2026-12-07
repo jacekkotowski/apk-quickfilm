@@ -1,6 +1,6 @@
 #!/bin/bash
-# Runs inside the emulator job: installs the APK, starts it, taps Device and Encoder, looks at the result.
-# Pictures: smoke.png (start page), smoke_device.png, smoke_encoder.png, smoke_write.png, smoke_films.png. logcat.txt is the log, results.txt the saved files.
+# Runs inside the emulator job: installs the APK, starts it, opens on Films, taps New film.
+# Pictures: smoke.png (start), smoke_films.png, smoke_write.png. logcat.txt is the log.
 cd "$(dirname "$0")/.."
 adb install -r QuickFilm.apk || exit 1
 adb logcat -c
@@ -42,30 +42,17 @@ wait_log() {
   return 1
 }
 rc=0
-if tap_text "Device"; then
-  wait_log "QF device done" 30 || { echo "Device test did not finish"; rc=1; }
-else rc=1; fi
-adb exec-out screencap -p > smoke_device.png
-if tap_text "Encoder"; then
-  wait_log "QF encoder done" 240 || echo "Encoder test did not finish in 240 s (the emulator has no hardware encoder)"
-else rc=1; fi
-adb exec-out screencap -p > smoke_encoder.png
-# Step 1 screens: the Films and Write pages open. Typing, counting and saving are
-# tested in tests/js/screens_test.js (headless Chrome); the emulator only checks they open.
-if tap_text "Films"; then
-  sleep 3
+# The app opens on the Films page. Typing, counting and saving are tested in tests/js/screens_test.js
+# (headless Chrome); the emulator only checks that Films opens and New film opens Write.
+if find_text "New film" > /dev/null || tap_text "New film" > /dev/null; then
   adb exec-out screencap -p > smoke_films.png
   if tap_text "New film"; then
     sleep 3
     adb exec-out screencap -p > smoke_write.png
   else rc=1; fi
 else rc=1; fi
-adb shell 'ls -l /sdcard/Android/data/pl.quickfilm/files/results/' > results.txt 2>&1
-cat results.txt
-adb shell 'cat /sdcard/Android/data/pl.quickfilm/files/results/device.json' | head -60
 adb logcat -d > logcat.txt
 grep "QF " logcat.txt | head -20
 if grep -q "FATAL EXCEPTION" logcat.txt; then echo "The app crashed (FATAL EXCEPTION in logcat)"; rc=1; fi
 if [ -z "$(adb shell pidof pl.quickfilm | tr -d '\r')" ]; then echo "The app process is gone"; rc=1; fi
-if ! grep -q "device.json" results.txt; then echo "device.json was not saved"; rc=1; fi
 exit $rc
