@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="pl.quickfilm" android:versionCode="2" android:versionName="0.1">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="pl.quickfilm" android:versionCode="3" android:versionName="0.2">
   <uses-permission android:name="android.permission.INTERNET"/>
   <application android:label="QuickFilm" android:icon="@drawable/ic" android:allowBackup="false" android:enableOnBackInvokedCallback="false" android:usesCleartextTraffic="false" android:theme="@android:style/Theme.Material.NoActionBar">
     <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask" android:configChanges="orientation|screenSize|keyboardHidden|keyboard|uiMode|screenLayout|smallestScreenSize">
