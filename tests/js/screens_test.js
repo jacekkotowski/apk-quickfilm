@@ -102,6 +102,7 @@ async function main() {
   check('removed', (await js('document.querySelectorAll("#sections textarea").length')) === 3);
 
   // Paste and split.
+  await js('document.querySelector("#paste-box").open=true');
   await type('#paste', 'Wstęp.\n\nPierwsza część.\n\nDruga część.\n\nKoniec.');
   await tap('Split into sections');
   await tap('Yes, replace');

@@ -29,3 +29,5 @@ label.check input { width: 28px; height: 28px; }
 .ok { color: #7fb8a4; } .bad { color: #ff8f8f; }
 .film .t { font-size: 20px; font-weight: bold; word-break: break-word; }
 pre { background: #0d1621; padding: 8px; border-radius: 6px; overflow-x: auto; font-size: 14px; white-space: pre-wrap; word-break: break-all; }
+details { margin: 14px 0 0; background: #1b2a3c; border: 2px solid #2a3a4e; border-radius: 12px; padding: 0 12px 10px; }
+summary { min-height: 56px; display: flex; align-items: center; font-weight: bold; font-size: 19px; color: #f5c26b; cursor: pointer; }

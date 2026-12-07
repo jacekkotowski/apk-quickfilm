@@ -32,7 +32,8 @@
   </div>
   <div class="small" id="allow"></div>
 
-  <h2>Paste and split</h2>
+  <details id="paste-box">
+  <summary id="paste-sum">Paste and split</summary>
   <label for="paste">Paste your whole text here (paragraphs are separated by a blank line)</label>
   <textarea id="paste" placeholder="Paste text"></textarea>
   <label class="check"><input type="checkbox" id="o-intro" checked> First paragraph is the intro</label>
@@ -41,6 +42,7 @@
     <button type="button" id="b-split">Split into sections</button>
     <span id="split-ask" class="bar" style="margin:0"></span>
   </div>
+  </details>
 
   <h2>Sections</h2>
   <div id="sections"></div>

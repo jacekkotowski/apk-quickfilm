@@ -43,9 +43,9 @@ if tap_text "Encoder"; then
   wait_log "QF encoder done" 240 || echo "Encoder test did not finish in 240 s (the emulator has no hardware encoder)"
 else rc=1; fi
 adb exec-out screencap -p > smoke_encoder.png
-# Step 1 screens: Films -> New film -> type three words -> the count -> Save.
+# Step 1 screens: Films -> New film -> type three words into the intro (the total counts all sections) -> the count -> Save.
 # (adb "input text" cannot type Polish letters; those are tested in tests/js/screens_test.js.)
-if tap_text "Films" && tap_text "New film" && tap_text "Section 1 text"; then
+if tap_text "Films" && tap_text "New film" && tap_text "Intro text"; then
   sleep 2
   adb shell input text "one%stwo%sthree"
   sleep 2
