@@ -116,6 +116,17 @@ async function main() {
   await sleep(300);
   const y2 = await js('QFRecordPage.y()'); await sleep(400);
   check('the words stop when Java says he has stopped', (await js('QFRecordPage.y()')) === y2);
+  const drag = function (from, to) { return js('(function(){var p=document.getElementById("prompt");' +
+    '[["pointerdown",' + from + '],["pointermove",' + to + '],["pointerup",' + to + ']].forEach(function(e){' +
+    'p.dispatchEvent(new PointerEvent(e[0],{clientY:e[1],pointerId:1,bubbles:true}));});})()'); };
+  await drag(400, 1400);
+  check('a finger pulling the words down brings them back to the start, no further', (await js('QFRecordPage.y()')) === 16, await js('QFRecordPage.y()'));
+  await drag(400, 340);
+  check('a finger pushing the words up moves them up as far as the finger went', (await js('QFRecordPage.y()')) === 16 - 60, await js('QFRecordPage.y()'));
+  await js('window.onRec({t:"level", db:-40, meter:0.5, voice:true, moving:true, room:-60, clipped:false, rec:true, seconds:2.5})');
+  await sleep(400);
+  check('after the finger the words go on moving from where it left them', (await js('QFRecordPage.y()')) < 16 - 60 - 2, await js('QFRecordPage.y()'));
+  await js('window.onRec({t:"level", db:-60, meter:0, voice:false, moving:false, room:-60, clipped:false, rec:true, seconds:3})');
   check('the button says Stop take while recording', (await texts()).indexOf('Stop take') >= 0);
   await tap('Stop take');
   await sleep(300);

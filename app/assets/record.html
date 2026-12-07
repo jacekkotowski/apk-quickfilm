@@ -10,7 +10,7 @@
   body { padding: 0; overflow: hidden; }
   /* Camera takes: the camera's picture is behind the page, so the page is see-through. */
   body.cam, html.cam { background: transparent; }
-  #prompt { position: fixed; left: 0; right: 0; top: 0; overflow: hidden; background: #0b0b0c; }
+  #prompt { position: fixed; left: 0; right: 0; top: 0; overflow: hidden; background: #0b0b0c; touch-action: none; }
   #prompt.lens { height: 30vh; background: rgba(11, 11, 12, 0.72); }
   #prompt.full { bottom: 0; }
   #words { position: absolute; left: 5%; right: 5%; top: 0; color: #f2f2f0; white-space: pre-wrap; word-break: break-word; will-change: transform; }

@@ -38,6 +38,15 @@
     y = startY; place();
   }
   function place() { words.style.transform = 'translateY(' + Math.round(y) + 'px)'; }
+  // A finger moves the words up or down (when they run ahead of him); after it, they go on from there.
+  var fingerY = null;
+  prompt.addEventListener('pointerdown', function (e) { fingerY = e.clientY; });
+  prompt.addEventListener('pointermove', function (e) {
+    if (fingerY === null) return;
+    var end = startY - words.scrollHeight + 40;
+    y = Math.min(startY, Math.max(end, y + e.clientY - fingerY)); fingerY = e.clientY; place();
+  });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (n) { prompt.addEventListener(n, function () { fingerY = null; }); });
   function showWpm() { $('wpm').textContent = wpm + ' words a minute'; }
   function frame(now) {
     var dt = last ? Math.min(0.1, (now - last) / 1000) : 0; last = now;
