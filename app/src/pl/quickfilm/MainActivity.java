@@ -79,7 +79,7 @@ public class MainActivity extends Activity {
             return WindowInsets.CONSUMED;
         });
         setContentView(root);
-        web.loadUrl("https://" + Serve.HOST + "/index.html");
+        web.loadUrl("https://" + Serve.HOST + "/films.html");
     }
 
     @Override public void onBackPressed() {

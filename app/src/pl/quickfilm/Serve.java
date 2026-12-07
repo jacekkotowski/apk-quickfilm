@@ -38,13 +38,13 @@ public final class Serve {
 
     /**
      * The path inside the origin for a request path like "/depth/depth.html", or null when it must be refused
-     * (parent folders, backslashes, empty segments with dots). "/" means index.html.
+     * (parent folders, backslashes, empty segments with dots). "/" means films.html.
      */
     public static String cleanPath(String urlPath) {
         if (urlPath == null) return null;
         String p = urlPath;
         while (p.startsWith("/")) p = p.substring(1);
-        if (p.isEmpty()) return "index.html";
+        if (p.isEmpty()) return "films.html";
         if (p.indexOf('\\') >= 0 || p.indexOf('\0') >= 0) return null;
         for (String seg : p.split("/", -1)) if (seg.equals("..") || seg.equals(".")) return null;
         return p;
