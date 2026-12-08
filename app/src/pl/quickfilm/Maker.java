@@ -267,6 +267,9 @@ final class Maker {
         float[] m = new float[16];
         int out = 0; boolean have = false;
         try {
+            // The picture is turned once, by sourceUv. Left in the format, the flag makes the decoder turn it as well
+            // (into the SurfaceTexture matrix): the two turns cancel and the film was sideways and stretched (0.9).
+            f.setInteger(MediaFormat.KEY_ROTATION, 0);
             dec.configure(f, s, null, 0);
             dec.start();
             MediaCodec.BufferInfo bi = new MediaCodec.BufferInfo();

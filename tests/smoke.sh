@@ -126,6 +126,10 @@ if tap_text "Make film"; then
     if [ -n "$ERR" ]; then echo "ffmpeg cannot decode the film: $ERR"; rc=1; else echo "ffmpeg decodes the whole film without an error"; fi
     [ "$(ffprobe -v error -select_streams v -show_entries stream=codec_name -of csv=p=0 film.mp4)" = "h264" ] || { echo "no H.264 picture"; rc=1; }
     [ "$(ffprobe -v error -select_streams a -show_entries stream=codec_name -of csv=p=0 film.mp4)" = "aac" ] || { echo "no AAC sound"; rc=1; }
+    # Camera sections upright and not stretched: the film's first and last seconds against the intro and outro takes.
+    END=$(ffprobe -v error -show_entries format=duration -of csv=p=0 film.mp4 | awk '{printf "%.1f", $1 - 1.5}')
+    python3 tests/upright.py "$(find takes -path '*/intro/take1.mp4' | head -1)" film.mp4 1.0 || rc=1
+    python3 tests/upright.py "$(find takes -path '*/outro/take1.mp4' | head -1)" film.mp4 "$END" || rc=1
   else echo "No film in Movies/QuickFilm"; rc=1; fi
 else echo "Make film was not found"; rc=1; fi
 adb logcat -d > logcat.txt
