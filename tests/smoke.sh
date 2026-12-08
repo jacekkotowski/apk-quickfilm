@@ -56,6 +56,16 @@ if find_text "New film" > /dev/null || tap_text "New film" > /dev/null; then
     adb exec-out screencap -p > smoke_write.png
   else rc=1; fi
 else rc=1; fi
+# A script of three paragraphs (intro, section 1, outro), typed into Paste and split: the film gets captions.
+if tap_text "Paste and split" && tap_text "Paste text"; then
+  adb shell input text "Hello.%sThis%sis%sthe%sintro%sof%sthe%stest%sfilm.%sIt%shas%sthree%ssentences."
+  adb shell input keyevent 66 66
+  adb shell input text "The%smiddle%ssection%sis%sread%sby%svoice."
+  adb shell input keyevent 66 66
+  adb shell input text "And%sthis%sis%sthe%soutro.%sThank%syou%sfor%swatching."
+  adb shell input keyevent 4; sleep 2
+  tap_text "Split into sections" || rc=1; sleep 2
+else echo "Paste and split was not found"; rc=1; fi
 # Steps 2 and 3, the whole chain: a take of every kind is recorded, each one is played in the app's own player
 # (the page logs "QF play ok" or "QF play error"), the film is made, played in the app, and checked with ffprobe and a
 # full ffmpeg decode. The emulator's cameras are virtual and its microphone is silent, but files and players are real.
@@ -130,6 +140,11 @@ if tap_text "Make film"; then
     END=$(ffprobe -v error -show_entries format=duration -of csv=p=0 film.mp4 | awk '{printf "%.1f", $1 - 1.5}')
     python3 tests/upright.py "$(find takes -path '*/intro/take1.mp4' | head -1)" film.mp4 1.0 || rc=1
     python3 tests/upright.py "$(find takes -path '*/outro/take1.mp4' | head -1)" film.mp4 "$END" || rc=1
+    # Captions: the app's own log of where it put them, and the film's pixels in the middle of the intro's first one.
+    adb logcat -d | grep "QF captions" | sed 's/.*QF captions/QF captions/'
+    adb logcat -d | grep -q "QF captions Intro: [1-9]" || { echo "The intro got no captions"; rc=1; }
+    MID=$(adb logcat -d | grep "QF captions Intro: " | tail -1 | grep -o '\[[0-9]*-[0-9]*' | head -1 | tr -d '[' | awk -F- '{printf "%.2f", ($1 + $2) / 2 / 24}')
+    if [ -n "$MID" ]; then python3 tests/caption_seen.py "$(find takes -path '*/intro/take1.mp4' | head -1)" film.mp4 "$MID" || rc=1; fi
   else echo "No film in Movies/QuickFilm"; rc=1; fi
 else echo "Make film was not found"; rc=1; fi
 adb logcat -d > logcat.txt

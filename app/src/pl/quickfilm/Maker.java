@@ -52,7 +52,8 @@ final class Maker {
 
     private final Progress progress;
     private EGLDisplay dpy = EGL14.EGL_NO_DISPLAY; private EGLContext ctx = EGL14.EGL_NO_CONTEXT; private EGLSurface surf = EGL14.EGL_NO_SURFACE;
-    private int prog2d, progOes, tex2d, texOes;
+    private int prog2d, progOes, progCap, tex2d, texOes, texCap;
+    private List<Captions.Cap> caps = new ArrayList<>(); private Captions.Cap capShown; private float capA;
     private MediaCodec venc; private MediaMuxer mux; private int vTrack = -1, aTrack = -1; private boolean muxing;
     private MediaFormat audioFormat;
     private final List<byte[]> aData = new ArrayList<>(); private final List<Long> aUs = new ArrayList<>(); private int aNext;
@@ -190,6 +191,18 @@ final class Maker {
         GLES20.glEnableVertexAttribArray(aUv); GLES20.glVertexAttribPointer(aUv, 2, GLES20.GL_FLOAT, false, 0, uv);
         GLES20.glUniformMatrix4fv(GLES20.glGetUniformLocation(pr, "uSt"), 1, false, st, 0);
         GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4);
+        if (capA > 0) { // the caption over the picture (premultiplied bitmap, faded by uA)
+            GLES20.glEnable(GLES20.GL_BLEND); GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_ALPHA);
+            GLES20.glUseProgram(progCap);
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texCap);
+            int cPos = GLES20.glGetAttribLocation(progCap, "aPos"), cUv = GLES20.glGetAttribLocation(progCap, "aUv");
+            GLES20.glEnableVertexAttribArray(cPos); GLES20.glVertexAttribPointer(cPos, 2, GLES20.GL_FLOAT, false, 0, QUAD);
+            GLES20.glEnableVertexAttribArray(cUv); GLES20.glVertexAttribPointer(cUv, 2, GLES20.GL_FLOAT, false, 0, CARD_UV);
+            GLES20.glUniformMatrix4fv(GLES20.glGetUniformLocation(progCap, "uSt"), 1, false, ID, 0);
+            GLES20.glUniform1f(GLES20.glGetUniformLocation(progCap, "uA"), capA);
+            GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4);
+            GLES20.glDisable(GLES20.GL_BLEND);
+        }
         EGLExt.eglPresentationTimeANDROID(dpy, surf, Cut.frameUs(frame) * 1000);
         EGL14.eglSwapBuffers(dpy, surf);
         frame++;
@@ -204,6 +217,7 @@ final class Maker {
 
     /** A voice section: its words on a card, for all its frames. */
     private void card(Cut.Part p) {
+        noCaption(); // a voice card shows its words already
         Bitmap b = cardBitmap(p.text);
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, tex2d);
         GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, b, 0);
@@ -252,6 +266,7 @@ final class Maker {
         if (track < 0) { Log.w("QuickFilm", "QF make " + p.label + ": the take has no picture track, shown as a card"); ex.release(); return false; }
         Log.i("QuickFilm", "QF make " + p.label + ": picture " + dw + "x" + dh + " rotation " + deg + ", " + p.frames + " frames");
         ex.selectTrack(track);
+        caps = captionsFor(p);
 
         float[] uvs = new float[8];
         float[][] corners = { { 0, 0 }, { 1, 0 }, { 0, 1 }, { 1, 1 } };
@@ -290,7 +305,7 @@ final class Maker {
                 if (first < 0) first = bi.presentationTimeUs;
                 long rel = bi.presentationTimeUs - first;
                 // The frames of the film before this picture's time still show the previous picture.
-                while (have && out < p.frames && Cut.frameUs(out) < rel) { emit(true, m, uv); out++; }
+                while (have && out < p.frames && Cut.frameUs(out) < rel) { caption(out); emit(true, m, uv); out++; }
                 if (out >= p.frames) { dec.releaseOutputBuffer(o, false); break; }
                 synchronized (got) { ready[0] = false; }
                 dec.releaseOutputBuffer(o, true);
@@ -303,8 +318,65 @@ final class Maker {
             dec.release(); ex.release(); s.release(); st.release(); ht.quitSafely();
         }
         if (!have) { if (out == 0) return false; }
-        while (out < p.frames) { emit(true, m, uv); out++; } // the picture ended first: hold its last frame
+        while (out < p.frames) { caption(out); emit(true, m, uv); out++; } // the picture ended first: hold its last frame
+        noCaption();
         return true;
+    }
+
+    /** The section's captions: his script for it, laid on the speech in its take's WAV. */
+    private List<Captions.Cap> captionsFor(Cut.Part p) {
+        List<String> lines = Captions.lines(p.text);
+        if (lines.isEmpty()) { Log.i("QuickFilm", "QF captions " + p.label + ": no script, no captions"); return new ArrayList<>(); }
+        boolean[] speech = null;
+        try {
+            byte[] b = java.nio.file.Files.readAllBytes(p.wav.toPath());
+            short[] pcm = new short[Math.max(0, (b.length - 44) / 2)];
+            java.nio.ByteBuffer.wrap(b, 44, pcm.length * 2).order(java.nio.ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(pcm);
+            speech = Captions.speech(pcm, FS);
+        } catch (Exception e) { Log.w("QuickFilm", "QF captions " + p.label + ": the take's sound cannot be read (" + e + ")"); }
+        List<Captions.Cap> c = Captions.place(lines, speech, p.frames);
+        Log.i("QuickFilm", "QF captions " + p.label + ": " + c.size() + " lines" + (speech == null ? ", NO SPEECH FOUND: spread over the section" : " on the speech") + " " + c);
+        return c;
+    }
+
+    private void noCaption() { caps = new ArrayList<>(); capShown = null; capA = 0; }
+
+    /** Sets the caption for frame `out` of the section: uploads its picture when it changes, and its opacity. */
+    private void caption(int out) {
+        Captions.Cap c = Captions.at(caps, out);
+        if (c != null && c != capShown) {
+            Bitmap b = captionBitmap(c.text);
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texCap);
+            GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, b, 0);
+            b.recycle();
+        }
+        capShown = c; capA = c == null ? 0 : Captions.alpha(c, out);
+    }
+
+    /**
+     * One caption: white type with a soft shadow, centred, at most 84 % of the width, the block ending 10 % above
+     * the bottom, 4.2 % of the height tall, shrunk by 10 % steps past three rows (the desktop's render.py numbers).
+     */
+    static Bitmap captionBitmap(String text) {
+        Bitmap b = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(b);
+        TextPaint tp = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
+        tp.setTypeface(Typeface.DEFAULT_BOLD);
+        int width = (int) (W * 0.84);
+        float size = H * 0.042f;
+        StaticLayout l;
+        while (true) {
+            tp.setTextSize(size);
+            l = StaticLayout.Builder.obtain(text, 0, text.length(), tp, width).setAlignment(Layout.Alignment.ALIGN_CENTER).setLineSpacing(0, 1.22f).build();
+            if (l.getLineCount() <= 3 || size < 24) break;
+            size *= 0.9f;
+        }
+        float top = H - H * 0.10f - l.getHeight(), left = (W - width) / 2f;
+        tp.setColor(Color.argb(140, 0, 0, 0));
+        c.save(); c.translate(left + 2, top + 2); l.draw(c); c.restore();
+        tp.setColor(Color.WHITE);
+        c.save(); c.translate(left, top); l.draw(c); c.restore();
+        return b;
     }
 
     /** Moves the encoder's output into the MP4; at the end, until it says it has finished. */
@@ -358,12 +430,19 @@ final class Maker {
     private static final String VS = "attribute vec4 aPos; attribute vec4 aUv; uniform mat4 uSt; varying vec2 vUv;"
         + "void main(){ gl_Position = aPos; vUv = (uSt * aUv).xy; }";
     private static final String FS2D = "precision mediump float; varying vec2 vUv; uniform sampler2D t; void main(){ gl_FragColor = texture2D(t, vUv); }";
+    private static final String FSCAP = "precision mediump float; varying vec2 vUv; uniform sampler2D t; uniform float uA; void main(){ gl_FragColor = texture2D(t, vUv) * uA; }";
     private static final String FSOES = "#extension GL_OES_EGL_image_external : require\nprecision mediump float; varying vec2 vUv;"
         + " uniform samplerExternalOES t; void main(){ gl_FragColor = texture2D(t, vUv); }";
 
     private void glUp() {
         prog2d = program(VS, FS2D); progOes = program(VS, FSOES);
-        int[] t = new int[2]; GLES20.glGenTextures(2, t, 0); tex2d = t[0]; texOes = t[1];
+        progCap = program(VS, FSCAP);
+        int[] t = new int[3]; GLES20.glGenTextures(3, t, 0); tex2d = t[0]; texOes = t[1]; texCap = t[2];
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texCap);
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR);
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR);
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE);
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE);
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, tex2d);
         GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR);
         GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR);

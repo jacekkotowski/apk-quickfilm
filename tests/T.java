@@ -137,6 +137,31 @@ public class T {
         eq("the export folder's name on disk keeps its Polish letters", "Żółw", new File(root, "export").list()[0]);
         eq("no .part file is left behind", false, new File(where, "narration.txt.part").exists());
 
+        // Captions (plan §7): his words, word for word, laid on the speech in his take.
+        eq("a script becomes one caption per sentence, a sentence over seven words split evenly",
+            "[Hello there., This is a much longer sentence that, has more than seven words in it!, End]",
+            Captions.lines("Hello there.  This is a much longer sentence that\nhas more than seven words in it! End"));
+        eq("captions keep his words and Polish letters exactly", "[Zażółć gęślą jaźń.]", Captions.lines(" Zażółć gęślą  jaźń. "));
+        eq("an empty script gives no captions", "[]", Captions.lines("  "));
+        short[] pcm = new short[4 * 48000]; // 1 s quiet, 1 s speech, 0.5 s pause, 1 s speech, 0.5 s quiet
+        for (int i = 0; i < pcm.length; i++) {
+            double t = i / 48000.0; boolean on = (t >= 1 && t < 2) || (t >= 2.5 && t < 3.5);
+            pcm[i] = (short) (on ? 8000 * Math.sin(2 * Math.PI * 220 * t) : ((i * 7919) % 21) - 10);
+        }
+        boolean[] sp = Captions.speech(pcm, 48000);
+        eq("speech is found where the take is loud and not in the pause", "false true false true false",
+            (sp[49] + " " + sp[50] + " " + sp[110] + " " + sp[125] + " " + sp[180]));
+        eq("a silent take has no speech", null, Captions.speech(new short[48000], 48000));
+        eq("two lines land on the two runs of speech, the pause between them is a gap, the first is held 0.3 s past its words",
+            "[22-55 aaaa bbbb., 58-91 cccc dddd.]",
+            Captions.place(Captions.lines("aaaa bbbb. cccc dddd."), sp, 96));
+        eq("with no speech found the lines share the whole section, each shown 0.1 s before its share", "[0-46 one., 46-96 two.]",
+            Captions.place(Captions.lines("one. two."), null, 96));
+        List<Captions.Cap> cs = Captions.place(Captions.lines("aaaa bbbb. cccc dddd."), sp, 96);
+        eq("a caption fades in, is full in its middle, fades out", "0.1 1.0 0.1",
+            String.format(java.util.Locale.ROOT, "%.1f %.1f %.1f", Captions.alpha(cs.get(0), 22), Captions.alpha(cs.get(0), 38), Captions.alpha(cs.get(0), 54)));
+        eq("no caption before the first words", null, Captions.at(cs, 10));
+
         System.out.println(pass + " passed, " + fail + " failed");
         if (fail > 0) System.exit(1);
     }

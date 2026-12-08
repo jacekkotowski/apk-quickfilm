@@ -1,0 +1,125 @@
+package pl.quickfilm;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+
+/**
+ * Captions from his script, placed on the speech in his take (plan §7): no speech model. The script is split into
+ * caption lines; the take's speech is found by its level; the lines are laid on the speech in order, each taking a
+ * share of the speaking time by its length in letters, so a pause in his take is a gap between captions.
+ * Numbers from the desktop (film/ffilm): fade 0.4 s (spec.py Caption.fade), held at most 4.5 s
+ * (caption_fit.py MAX_CAPTION_SECONDS), at least 1.2 s on screen (checks.py CAPTION_MIN_READ).
+ * No Android imports: tested on the PC (tests/T.java).
+ */
+final class Captions {
+    static final int MAX_WORDS = 7;          // a line longer than this is split evenly (reasoned: two caption rows)
+    static final int MS = 20;                // level is measured every 20 ms
+    static final double FADE = 0.4, MAX_HOLD = 4.5, MIN_READ = 1.2, LEAD = 0.1, TAIL = 0.3;
+
+    static final class Cap {
+        final String text; final int from, to; // film frames from the section's start, to exclusive
+        Cap(String text, int from, int to) { this.text = text; this.from = from; this.to = to; }
+        @Override public String toString() { return from + "-" + to + " " + text; }
+    }
+
+    /** The script as caption lines: one per sentence, a sentence over MAX_WORDS split into even parts. */
+    static List<String> lines(String text) {
+        List<String> out = new ArrayList<>();
+        if (text == null) return out;
+        String[] w = text.trim().split("\\s+");
+        List<String> sentence = new ArrayList<>();
+        for (int i = 0; i < w.length; i++) {
+            if (w[i].isEmpty()) continue;
+            sentence.add(w[i]);
+            if (w[i].matches(".*[.!?…][\"'”’)]*") || i == w.length - 1) { split(sentence, out); sentence.clear(); }
+        }
+        return out;
+    }
+
+    private static void split(List<String> s, List<String> out) {
+        int n = s.size(); if (n == 0) return;
+        int parts = (n + MAX_WORDS - 1) / MAX_WORDS;
+        for (int k = 0; k < parts; k++) out.add(String.join(" ", s.subList(n * k / parts, n * (k + 1) / parts)));
+    }
+
+    /**
+     * Speech, one flag per 20 ms of 16-bit mono PCM, or null when the take holds no speech that stands out
+     * (the loud 5 % less than 6 dB over the quiet 15 %). Gaps under 0.24 s are closed, bursts under 0.1 s dropped.
+     */
+    static boolean[] speech(short[] pcm, int fs) {
+        int step = fs * MS / 1000, n = pcm.length / step;
+        if (n == 0) return null;
+        double[] db = new double[n];
+        for (int f = 0; f < n; f++) {
+            double s = 0; for (int i = f * step; i < (f + 1) * step; i++) s += (double) pcm[i] * pcm[i];
+            db[f] = 10 * Math.log10(s / step + 1);
+        }
+        double[] sorted = db.clone(); Arrays.sort(sorted);
+        double floor = sorted[(int) (n * 0.15)], peak = sorted[Math.min(n - 1, (int) (n * 0.95))];
+        if (peak - floor < 6) return null;
+        double th = floor + Math.max(6, 0.35 * (peak - floor));
+        boolean[] on = new boolean[n];
+        for (int f = 0; f < n; f++) on[f] = db[f] > th;
+        fill(on, false, 240 / MS);   // close short gaps
+        fill(on, true, 100 / MS);    // drop short bursts
+        return on;
+    }
+
+    /** Turns runs of `value` shorter than `max` frames (not at the edges for gaps) into the other value. */
+    private static void fill(boolean[] a, boolean value, int max) {
+        int i = 0;
+        while (i < a.length) {
+            if (a[i] != value) { i++; continue; }
+            int j = i; while (j < a.length && a[j] == value) j++;
+            boolean inner = value || (i > 0 && j < a.length);
+            if (j - i < max && inner) for (int k = i; k < j; k++) a[k] = !value;
+            i = j;
+        }
+    }
+
+    /**
+     * Lays the lines on the speech. sectionFrames is the section's length in film frames (24 fps).
+     * When speech is null (none found), the lines share the whole section.
+     */
+    static List<Cap> place(List<String> lines, boolean[] speech, int sectionFrames) {
+        List<Cap> out = new ArrayList<>();
+        if (lines.isEmpty() || sectionFrames <= 0) return out;
+        double secs = sectionFrames / (double) Cut.FPS;
+        // the speaking moments, in 20 ms steps
+        List<Integer> said = new ArrayList<>();
+        int steps = (int) Math.round(secs * 1000 / MS);
+        for (int f = 0; f < steps; f++) if (speech == null || (f < speech.length && speech[f])) said.add(f);
+        if (said.isEmpty()) for (int f = 0; f < steps; f++) said.add(f);
+        long total = 0; for (String l : lines) total += l.length() + 1;
+        double[] start = new double[lines.size()], end = new double[lines.size()];
+        long c = 0;
+        for (int i = 0; i < lines.size(); i++) {
+            int a = (int) (said.size() * c / total); c += lines.get(i).length() + 1;
+            int b = (int) Math.max(a + 1, said.size() * c / total);
+            start[i] = said.get(Math.min(a, said.size() - 1)) * MS / 1000.0;
+            end[i] = (said.get(Math.min(b, said.size()) - 1) + 1) * MS / 1000.0;
+        }
+        for (int i = 0; i < lines.size(); i++) {
+            double s = Math.max(0, start[i] - LEAD);
+            double next = i + 1 < lines.size() ? Math.max(0, start[i + 1] - LEAD) : secs;
+            double e = Math.min(next, Math.max(end[i] + TAIL, Math.min(s + MIN_READ, next)));
+            if (e - s > MAX_HOLD && e > end[i]) e = Math.max(end[i], s + MAX_HOLD);
+            e = Math.min(e, secs);
+            int from = (int) Math.round(s * Cut.FPS), to = (int) Math.round(e * Cut.FPS);
+            if (to > from) out.add(new Cap(lines.get(i), from, to));
+        }
+        return out;
+    }
+
+    /** The caption on frame i of the section and its opacity (fade in and out), or null. */
+    static Cap at(List<Cap> caps, int i) {
+        for (Cap c : caps) if (i >= c.from && i < c.to) return c;
+        return null;
+    }
+
+    static float alpha(Cap c, int i) {
+        double f = Math.max(1, Math.min(FADE * Cut.FPS, (c.to - c.from) / 3.0));
+        return (float) Math.max(0, Math.min(1, Math.min((i - c.from + 1) / f, (c.to - i) / f)));
+    }
+}

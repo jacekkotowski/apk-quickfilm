@@ -1,16 +1,19 @@
-## QuickFilm 0.10: the film's camera picture is upright
+## QuickFilm 0.11: captions
 
-**What is fixed**
-- In a made film, camera sections were turned 90 degrees and stretched (your test of 0.9). Cause: the take's picture was turned twice, once by the app and once by Android's decoder, which reads the same rotation flag; the two turns cancelled, so the stored sideways picture was squeezed into the upright frame. The decoder is now told not to turn it.
+**What is new**
+- Camera sections (intro, outro, any section filmed) get captions from your script, word for word: one line per sentence, a sentence over 7 words split evenly. The lines are laid on your speech in the take: the app finds where you speak by the sound level and gives each line a share of the speaking time by its length, so your pauses are gaps between captions. No speech model, offline.
+- Look as on the desktop: white bold type with a soft shadow, centred, 4.2 % of the height, at most 84 % of the width, ending 10 % above the bottom; fades in and out over 0.4 s; held at most 4.5 s past the words, at least 1.2 s.
+- Voice sections keep their card with the whole text, no captions over it (until the slide templates replace the card).
 
 **Tested now (CI emulator, every release)**
-- Everything from 0.9, plus: the film's first and last seconds are compared with the intro and outro takes as a player shows them, and the check fails unless the picture is upright.
+- Everything from 0.10, plus: a three-paragraph script is typed and split, the film is made, the app logs where each caption went, and the film's pixels show a caption in the middle of the intro's first one.
+- PC tests: splitting (Polish letters kept), speech found in a test sound, two lines on two runs of speech with the pause as a gap.
 
 **Try on the phone**
-1. Install over 0.9 (same key).
-2. Make the film again (films made with 0.9 stay sideways) and play it on the Write screen and in the gallery.
+1. Install over 0.10 (same key).
+2. Make the film again and watch the intro and outro: is each caption on your words? Too early, too late?
 
 **Known limits**
-- Not tested on your phone. The emulator's cameras and microphone are virtual.
-- The middle section's back-camera take is not in the upright check (only intro and outro are).
-- Still: no captions, music, slide templates or photo moves yet; voice sections show their words on a card.
+- Not tested on your phone. The emulator's microphone is virtual, so the placement on real speech is untested; if no speech is found the lines are spread over the whole section.
+- A sentence you skipped or changed while recording shifts the lines after it.
+- Still: no music, slide templates or photo moves yet.
