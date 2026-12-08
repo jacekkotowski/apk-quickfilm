@@ -323,9 +323,10 @@
   function scriptText() { return film.sections.map(function (s, i) { return '[' + marker(i) + ']\n' + s.text; }).join('\n\n'); }
   function aiInput(task) {
     var allowed = F.budget(film).total.allowed, rate = film.rate || F.RATE;
-    if (task === 'cut') return 'FORMAT: json\nTARGET: ' + allowed + ' words\nRATE (words/s, if known): ' + rate + '\nSCRIPT ([intro] [1] \u2026 [outro]):\n' + scriptText();
+    if (task === 'cut') return 'FORMAT: json\nTARGET: ' + film.length + ' seconds = ' + allowed + ' words (the total must be at most ' + allowed + ' words)\nRATE (words/s, if known): ' + rate + '\nSCRIPT ([intro] [1] \u2026 [outro]):\n' + scriptText();
     return 'FORMAT: json\nLENGTH: ' + (allowed == null ? 'none' : allowed + ' words') + '\nRATE (words/s, if known): ' + rate
-      + '\nPURPOSE AND AUDIENCE: (not given)\nPICTURES (in order, a few words each; or "decide"): decide\nNOTES / DRAFT:\n' + scriptText();
+      + '\nPURPOSE AND AUDIENCE: (not given)\nPICTURES (in order, a few words each; or "decide"): one per section of my draft, [1] to [' + (film.sections.length - 2)
+      + '], in this order. Answer every section with words; never a section with no words or "-".\nNOTES / DRAFT:\n' + scriptText();
   }
   function askAi(task) {
     $('ai-out').textContent = '';
@@ -343,9 +344,11 @@
   function oneLine(t) { t = String(t == null ? '' : t); return t.length > 400 ? t.slice(0, 400) + '...' : t; }
   function showAnswer(task, a) {
     var out = $('ai-out'); out.textContent = '';
-    var secs = (a.sections || []).map(function (s) { return String(s.text == null ? '' : s.text).trim() === '-' ? '' : String(s.text == null ? '' : s.text); });
+    var plan = F.answerPlan(a.sections || []);
+    var secs = [plan.intro].concat(plan.mids, [plan.outro]), names = ['intro'].concat(plan.mids.map(function (t, k) { return String(k + 1); }), ['outro']);
+    if (!(a.sections || []).length) secs = [];
     out.appendChild(el('h2', '', 'Gemini suggests (' + TASKS[task] + ')'));
-    
+
     out.appendChild(el('h2', '', 'Changed or cut'));
     var ch = a.changed || [];
     if (!ch.length) out.appendChild(el('div', 'small', 'Nothing was changed or cut.'));
@@ -362,28 +365,30 @@
     if (!secs.length) {
       out.appendChild(el('div', 'small bad', 'Gemini gave no new text, only the list above.'));
     } else {
-      out.appendChild(el('div', 'small', words + (allowed != null ? ' / ' + allowed : '') + ' words (now ' + F.budget(film).total.words + ')'));
+      var fits = allowed == null || words <= allowed;
+      out.appendChild(el('div', 'small' + (fits ? '' : ' bad'), words + (allowed != null ? ' / ' + allowed : '') + ' words (now ' + F.budget(film).total.words + ')'
+        + (fits ? '' : '. Still over the target by ' + (words - allowed) + ' words.')));
+      if (plan.dropped) out.appendChild(el('div', 'small', plan.dropped + (plan.dropped === 1 ? ' empty section is' : ' empty sections are') + ' left out.'));
       secs.forEach(function (t, i) {
-        var card = el('div', 'card'), id = a.sections[i].id;
-        card.appendChild(el('b', '', id ? String(id) : String(i)));
+        var card = el('div', 'card');
+        card.appendChild(el('b', '', names[i]));
         var p = el('div', 'newtext', t); p.style.whiteSpace = 'pre-wrap'; card.appendChild(p);
         out.appendChild(card);
       });
     }
     var bar = el('div', 'bar');
-    var acc = btn('Accept', '', function () { acceptAnswer(secs); });
+    var acc = btn('Accept', '', function () { acceptAnswer(plan); });
     acc.disabled = !secs.length;
     bar.appendChild(acc);
     bar.appendChild(btn('Reject', 'alt', function () { out.textContent = ''; aiMsg('Rejected. Your text is as it was.'); log('QF gemini rejected'); }));
     out.appendChild(bar);
   }
-  // Same number of sections: each text goes into its own section (its takes stay). Otherwise the sections are made again from the paragraphs.
-  function acceptAnswer(secs) {
+  // Same number of middle sections: each text goes into its own section (its takes and slide stay). Otherwise the middle
+  // sections are made again, one per answer section; empty ones are left out (film.js applyAnswer).
+  function acceptAnswer(plan) {
     try {
-      var same = secs.length === film.sections.length;
-      if (same) secs.forEach(function (t, i) { F.setText(film, i, t); });
-      else film.sections = F.split(secs.join('\n\n'), { intro: true, outro: true });
-      film.updated = new Date().toISOString();
+      var same = plan.mids.length === film.sections.length - 2;
+      F.applyAnswer(film, plan);
       touchDirty(); renderSections(); ok();
       $('ai-out').textContent = '';
       aiMsg(same ? 'Accepted. Your text now has the new words.' : 'Accepted. The sections were made again from the new text.');

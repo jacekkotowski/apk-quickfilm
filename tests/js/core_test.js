@@ -350,5 +350,36 @@ test('diagram lines "A -> B" are parsed, a bad line is reported', function () {
   assert.deepStrictEqual(r.bad.map(function (b) { return b.line; }), [3, 4, 5]);
 });
 
+// ---- 0.15: an AI answer put into the film ----
+function film3() { var f = F.newFilm('t', 60); f.sections = F.split('Hi.\n\nA.\n\nB.\n\nBye.', { intro: true, outro: true }); return f; }
+test('an AI answer with empty sections ("-" or blank) gives no empty section in the film', function () {
+  var f = film3();
+  var p = F.answerPlan([{ id: 'intro', text: 'Hi2.' }, { id: '1', text: '-' }, { id: '2', text: 'A2.' }, { id: '3', text: '  ' }, { id: '4', text: 'B2.' }, { id: 'outro', text: 'Bye2.' }]);
+  assert.strictEqual(p.dropped, 2);
+  F.applyAnswer(f, p);
+  assert.deepStrictEqual(f.sections.map(function (s) { return s.text; }), ['Hi2.', 'A2.', 'B2.', 'Bye2.']);
+});
+test('an AI answer with as many middle sections as the film keeps each section, its key and its slide', function () {
+  var f = film3(), k1 = f.sections[1].key; f.sections[1].slide = { kind: 'title', title: 'T', subtitle: '' };
+  F.applyAnswer(f, F.answerPlan([{ id: 'intro', text: 'Hi2.' }, { id: '1', text: 'A2.' }, { id: '2', text: 'B2.' }, { id: 'outro', text: 'Bye2.' }]));
+  assert.strictEqual(f.sections[1].key, k1); assert.strictEqual(f.sections[1].slide.kind, 'title');
+  assert.strictEqual(f.sections[1].text, 'A2.');
+});
+test('an empty AI intro stays the intro and does not pull the first section into its place', function () {
+  var f = film3();
+  F.applyAnswer(f, F.answerPlan([{ id: 'intro', text: '-' }, { id: '1', text: 'A2.' }, { id: '2', text: 'B2.' }, { id: '3', text: 'C2.' }, { id: 'outro', text: 'Bye2.' }]));
+  assert.deepStrictEqual(f.sections.map(function (s) { return s.kind + ':' + s.text; }), ['intro:', 'middle:A2.', 'middle:B2.', 'middle:C2.', 'outro:Bye2.']);
+});
+test('an AI section with blank lines inside stays one section', function () {
+  var f = film3();
+  F.applyAnswer(f, F.answerPlan([{ id: 'intro', text: 'Hi.' }, { id: '1', text: 'A1.\n\nA2.' }, { id: 'outro', text: 'Bye.' }]));
+  assert.deepStrictEqual(f.sections.map(function (s) { return s.text; }), ['Hi.', 'A1.\nA2.', 'Bye.']);
+});
+test('an AI answer whose middle sections are all empty keeps one empty middle section', function () {
+  var f = film3();
+  F.applyAnswer(f, F.answerPlan([{ id: 'intro', text: 'Hi.' }, { id: '1', text: '-' }, { id: 'outro', text: 'Bye.' }]));
+  assert.deepStrictEqual(f.sections.map(function (s) { return s.kind + ':' + s.text; }), ['intro:Hi.', 'middle:', 'outro:Bye.']);
+});
+
 console.log('js: ' + pass + ' passed, ' + fail + ' failed');
 if (fail > 0) process.exit(1);

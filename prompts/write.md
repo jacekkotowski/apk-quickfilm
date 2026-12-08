@@ -22,16 +22,26 @@ The viewer must learn something new from every sentence.
 
 ## Write for the ear
 
-- Every sentence is understood the first time it is heard, by anyone.
+- Every sentence is understood the first time it is heard, by anyone:
+  informative, but never cryptic and never ambiguous. Each section opens with
+  its point, said outright.
 - Plain words; a technical term only with a few plain words saying what it is.
+  No cryptic jargon, effect sizes or specialist names in the speech (rejected:
+  "behavioural activation", "if-then plans produced a medium-to-large gain",
+  "striatal neurons").
+- Explain as a good teacher on video does: first a concrete case the viewer can
+  picture (one number, one object, one step), then the general rule it shows.
+  Concrete comparisons a listener can picture.
 - Mostly 12–25 words a sentence, varied. No semicolons, colons, brackets;
-  at most one inserted clause. Join facts with "and", "but", "so".
+  at most one inserted clause; a verb, not an abstract noun. Join facts with
+  "and", "but", "so". Not dense, and not chopped into tiny sentences either.
 - No chaff: no verdicts ("this is remarkable"), summaries, bridges, morals,
   "in this video", rhetorical questions, sentences that only name the next thing.
 - Explain how, not who judged: replace "X found / warned / confirmed" with what
   was actually measured or done.
 - Each paragraph describes ITS picture; no point made twice; two pictures of the
-  same thing get different texts. A picture with nothing to say gets `-`.
+  same thing get different texts. Every section has words; never answer a
+  section with `-` or empty text.
 - The closing is recorded last and plays last. Don't repeat the intro in it.
 - Language: the language of his notes, unless he names one. Keep his spelling
   of names and his letters (ą ę ł ń ó ś ź ż ä ö ü ß).

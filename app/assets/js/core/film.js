@@ -115,6 +115,33 @@
     film.rate = r; return touch(film);
   }
 
+  // An AI answer's sections ({id, text}) -> intro, middles, outro. A text of "-" or only spaces is empty; an empty middle
+  // section is dropped (counted in `dropped`); blank lines inside one section are made single, so it stays one section.
+  function answerPlan(list) {
+    list = list || [];
+    var norm = function (t) { t = clean(t == null ? '' : String(t)).trim(); return t === NO_WORDS ? '' : t.replace(/\n[ \t]*\n+/g, '\n'); };
+    var intro = '', outro = '', mids = [], dropped = 0, hasIntro = false, hasOutro = false;
+    list.forEach(function (s) {
+      var id = String(s && s.id != null ? s.id : '').toLowerCase(), t = norm(s && s.text);
+      if (id === 'intro' && !hasIntro) { intro = t; hasIntro = true; return; }
+      if (id === 'outro' && !hasOutro) { outro = t; hasOutro = true; return; }
+      if (t) mids.push(t); else dropped++;
+    });
+    return { intro: intro, mids: mids, outro: outro, dropped: dropped };
+  }
+  // Puts a plan into the film. As many middles as the film has: each text into its own section (key, slide, takes kept).
+  // Otherwise the middle sections are made again, one per answer section, never an empty one (at least one stays).
+  function applyAnswer(film, plan) {
+    var n = film.sections.length, hisMid = n - 2;
+    film.sections[0].text = clean(plan.intro); film.sections[n - 1].text = clean(plan.outro);
+    if (plan.mids.length === hisMid) plan.mids.forEach(function (t, k) { film.sections[k + 1].text = clean(t); });
+    else {
+      var mids = plan.mids.length ? plan.mids : [''];
+      film.sections = [film.sections[0]].concat(mids.map(function (t) { return section('middle', t); }), [film.sections[n - 1]]);
+    }
+    return touch(film);
+  }
+
   // A new empty middle section at index `at` (1 .. sections.length-1); default: just before the outro.
   function addSection(film, at, text) {
     var n = film.sections.length;
@@ -339,7 +366,7 @@
   var api = { MODEL_VERSION: MODEL_VERSION, RATE: RATE, LENGTHS: LENGTHS, SHARE: SHARE, FILES: FILES, NO_WORDS: NO_WORDS,
     clean: clean, wordsOf: wordsOf, countWords: countWords, paragraphs: paragraphs,
     newFilm: newFilm, split: split, fromText: fromText, setText: setText, setTitle: setTitle, setLength: setLength, setRate: setRate,
-    addSection: addSection, removeSection: removeSection, moveSection: moveSection, label: label, ensureKeys: ensureKeys,
+    answerPlan: answerPlan, applyAnswer: applyAnswer, addSection: addSection, removeSection: removeSection, moveSection: moveSection, label: label, ensureKeys: ensureKeys,
     SLIDE_KINDS: SLIDE_KINDS, CODE_MAX: CODE_MAX, parseChart: parseChart, parseDiagram: parseDiagram, setSlide: setSlide,
     longCodeLines: longCodeLines, slideProblems: slideProblems, allowance: allowance, budget: budget, toJSON: toJSON, fromJSON: fromJSON,
     folderName: folderName, slug: slug, exportFiles: exportFiles, utf8: utf8 };

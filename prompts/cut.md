@@ -1,36 +1,53 @@
-# cut — a script over its budget → cut what is said twice, never the words
+# cut — a script over its target time → shorten it to that time
 
-The author wrote or recorded this script; it is over its length. You propose
-cuts. **You do not rewrite.** He decides.
+The author wrote or recorded this script; it is longer than the time he chose.
+You shorten it so that it fits that time. He sees every change and decides.
 
-## How to cut
+## How to shorten
 
-1. Cut only **whole sentences** (and whole sections). Never shorten a sentence,
-   never split one, never reword to save words. Need two seconds? Pick a
-   different sentence.
-2. Candidates, cheapest first:
-   - a section with no words (a picture marked `-`): shorten its hold, not text;
-   - a sentence said twice: the intro and the closing often make the same point,
-     and two pictures of the same thing often describe the same thing;
-   - then the weakest link in the argument — say plainly that this one is a
-     judgement.
-3. Never cut one of his practical points or tips to keep background or a study.
-4. Aim a little under the target (for 3:00, aim at about 172 s).
+1. The result MUST fit: the total words of all sections at most the TARGET
+   words. Count them. If it does not fit yet, cut more before you answer.
+2. Cheapest first:
+   - a sentence said twice: the intro and the closing often make the same
+     point, and two pictures of the same thing often describe the same thing.
+     Cut the whole sentence.
+   - then whole sentences that are background, not his point or tip.
+   - only if it still does not fit: shorten sentences. Keep his words and
+     order; drop filler, asides and repeated phrases; never change a fact,
+     a number or a name.
+3. Never drop one of his practical points or tips while background stays.
+4. Keep his sections: the same ids in the same order ([intro], [1] … [n],
+   [outro]). Never add a section, never split one, never answer a section with
+   no words. A section whose words were all cut keeps its id with the text "-".
+5. Aim a little under the target (about 95 % of the TARGET words).
+
+## A shortened sentence is still written for the ear
+
+- It is understood the first time it is heard, by anyone: informative, never
+  cryptic, never ambiguous. No shorthand, no dropped subject or verb, no
+  telegraph style, no abbreviation he did not use.
+- A term he explained keeps its few plain words; cut a whole sentence before
+  you cut the explanation of a term the next sentences need.
+- Mostly 12–25 words a sentence. No semicolons, colons, brackets. Do not chop
+  one sentence into tiny ones.
 
 ## Length
 
-Use the words allowed or the target seconds in INPUT, at the rate given
-(default 1.47 words/s; 3:00 = 265 words).
+Use the TARGET words, at the rate given (default 1.47 words/s; 1:00 = 88
+words, 3:00 = 265 words).
 
 ## Answer
 
 `FORMAT: json` → only the JSON of `answer.schema.json`, task `"cut"`:
-every cut sentence in `changed` (`what: "cut"`, `was` = the sentence word for
-word, `why`, `seconds_saved`); `sections` = the script with the cuts applied,
-every kept sentence unchanged.
-`FORMAT: text` → one table: section | sentence cut (word for word) | seconds
-saved | why. Then the total that remains, and which cut is a judgement.
-Then the script with the cuts applied. Nothing else.
+every change in `changed`: a cut sentence as `what: "cut"`, `was` = the
+sentence word for word; a shortened sentence as `what: "changed"`, `was` = the
+sentence word for word, `now` = the shorter one; each with `why` and
+`seconds_saved`, `judgement: true` when it is a matter of taste.
+`sections` = the whole script after the changes, every section of the INPUT
+in order, each with its `words`. `total_words` = their sum.
+`FORMAT: text` → one table: section | was | now (empty for a cut) | seconds
+saved | why. Then the total words and seconds. Then the script after the
+changes. Nothing else.
 
 ## INPUT
 

@@ -198,7 +198,7 @@ async function main() {
   await tap('\u2622\ufe0f Cut');
   await sleep(400);
   const call = await js('window.__st.calls[window.__st.calls.length-1]');
-  check('the cut request is task cut with the word budget and his text', call[0] === 'cut' && /TARGET: 88 words/.test(call[1]) && /\[1\]\nZdanie jeden\. Zdanie jeden jeszcze raz\. Zdanie trzy\./.test(call[1]) && /\[outro\]\nKoniec stary\./.test(call[1]), call);
+  check('the cut request is task cut with the word budget and his text', call[0] === 'cut' && /TARGET: 60 seconds = 88 words/.test(call[1]) && /\[1\]\nZdanie jeden\. Zdanie jeden jeszcze raz\. Zdanie trzy\./.test(call[1]) && /\[outro\]\nKoniec stary\./.test(call[1]), call);
   const shown = await txt('#ai-out');
   check('the answer shows the changed list first, then the new text', /Changed or cut/.test(shown) && /Zdanie jeden jeszcze raz\./.test(shown) && shown.indexOf('Changed or cut') < shown.indexOf('New text'), shown);
   check('his text is untouched before Accept', (await val('#sec-1')) === 'Zdanie jeden. Zdanie jeden jeszcze raz. Zdanie trzy.', await val('#sec-1'));
@@ -217,6 +217,13 @@ async function main() {
   check('an empty changed list says nothing was changed', /Nothing was changed or cut/.test(await txt('#ai-out')), await txt('#ai-out'));
   await tap('Accept');
   check('a different number of sections makes the sections again', (await js('document.querySelectorAll("#sections textarea").length')) === 4 && (await val('#sec-2')) === 'C.', await js('document.querySelectorAll("#sections textarea").length'));
+  await js('window.__st.next = { t: "done", task: "write", answer: JSON.stringify({ task: "write", changed: [], sections: [{ id: "intro", text: "-" }, { id: "1", text: "X." }, { id: "2", text: "-" }, { id: "3", text: "" }, { id: "4", text: "Y." }, { id: "outro", text: "Z." }] }) }');
+  await tap('\u2622\ufe0f Write'); await sleep(400);
+  const wcall = await js('window.__st.calls[window.__st.calls.length-1]');
+  check('the write request asks for one section per section of his draft, none empty', /one per section of my draft, \[1\] to \[2\]/.test(wcall[1]) && /never a section with no words/.test(wcall[1]), wcall[1]);
+  check('the answer says how many empty sections are left out', /2 empty sections are left out/.test(await txt('#ai-out')), await txt('#ai-out'));
+  await tap('Accept');
+  check('Accept makes no empty middle section and keeps the empty intro as the intro', (await js('document.querySelectorAll("#sections textarea").length')) === 4 && (await val('#sec-0')) === '' && (await val('#sec-1')) === 'X.' && (await val('#sec-2')) === 'Y.' && (await val('#sec-3')) === 'Z.', await js('[...document.querySelectorAll("#sections textarea")].map(function(t){return t.value})'));
   // ---- 0.14: slide fields on a voice section (camera None) ----
   await tap('Save');
   const pickKind = function (i, k) { return js('(function(){var s=document.getElementById("slide-' + i + '");s.value=' + JSON.stringify(k) + ';s.dispatchEvent(new Event("change"))})()'); };
