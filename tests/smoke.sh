@@ -8,7 +8,7 @@ adb shell am start -n pl.quickfilm/.MainActivity
 sleep 20
 adb exec-out screencap -p > smoke.png
 SIZE=$(adb shell wm size | grep -o '[0-9]*x[0-9]*' | tail -1)
-H=${SIZE#*x}
+H=${SIZE#*x}; W=${SIZE%x*}
 
 # Centre of the on-screen element with this text, as "x y"; empty when it is not visible.
 find_text() {
@@ -29,7 +29,7 @@ tap_text() {
   for i in $(seq 1 10); do
     P=$(find_text "$1")
     if [ -n "$P" ]; then adb shell input tap $P; return 0; fi
-    if [ "$i" -gt 2 ]; then adb shell input swipe 500 $(( H * 7 / 10 )) 500 $(( H * 3 / 10 )) 300; fi # below the screen: scroll
+    if [ "$i" -gt 2 ]; then adb shell input swipe $(( W / 2 )) $(( H * 7 / 10 )) $(( W / 2 )) $(( H * 3 / 10 )) 300; fi # below the screen: scroll
     sleep 3
   done
   echo "Could not find the button: $1. On screen (text, bounds):"
