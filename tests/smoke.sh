@@ -1,5 +1,5 @@
 #!/bin/bash
-# Runs inside the emulator job: installs the APK, starts it, opens on Films, taps New film, then Record Intro.
+# Runs inside the emulator job: installs the APK, opens Films, New film, records every section, plays every take, makes the film.
 # Pictures: smoke.png (start), smoke_films.png, smoke_write.png, smoke_record.png. logcat.txt is the log.
 cd "$(dirname "$0")/.."
 adb install -r QuickFilm.apk || exit 1
@@ -29,6 +29,7 @@ tap_text() {
   for i in $(seq 1 10); do
     P=$(find_text "$1")
     if [ -n "$P" ]; then adb shell input tap $P; return 0; fi
+    if [ "$i" -gt 2 ]; then adb shell input swipe 500 $(( H * 7 / 10 )) 500 $(( H * 3 / 10 )) 300; fi # below the screen: scroll
     sleep 3
   done
   echo "Could not find the button: $1"; return 1
@@ -51,18 +52,62 @@ if find_text "New film" > /dev/null || tap_text "New film" > /dev/null; then
     adb exec-out screencap -p > smoke_write.png
   else rc=1; fi
 else rc=1; fi
-# Step 2: the record page opens on the emulator without a crash (its camera is not a real one, so no take is checked;
-# the page itself is tested in tests/js/record_test.js). Permissions are granted first so no dialog covers the page.
+# Steps 2 and 3, the whole chain: a take of every kind is recorded, each one is played in the app's own player
+# (the page logs "QF play ok" or "QF play error"), the film is made, played in the app, and checked with ffprobe and a
+# full ffmpeg decode. The emulator's cameras are virtual and its microphone is silent, but files and players are real.
 adb shell pm grant pl.quickfilm android.permission.RECORD_AUDIO
 adb shell pm grant pl.quickfilm android.permission.CAMERA
-if tap_text "Record Intro"; then
-  sleep 6
-  adb exec-out screencap -p > smoke_record.png
-  adb shell input keyevent KEYCODE_BACK
+# take <name to log> <file the player should get>: start, 4 s, stop, wait for "saved", play it.
+take() {
+  local n=$(adb logcat -d | grep -c "QF rec saved")
+  sleep 3
+  tap_text "Start take" || return 1
+  sleep 4
+  tap_text "Stop take" || return 1
+  for i in $(seq 1 10); do [ "$(adb logcat -d | grep -c "QF rec saved")" -gt "$n" ] && break; sleep 2; done
   sleep 2
-else echo "Record Intro was not found on the write screen (not counted as a failure; the crash check below still runs)"; fi
+  local c=$(adb logcat -d | grep -c "QF play [a-z]* $2")
+  tap_text "Play ${2%%.*}" || return 1
+  for i in $(seq 1 15); do [ "$(adb logcat -d | grep -c "QF play [a-z]* $2")" -gt "$c" ] && break; sleep 2; done
+  local said=$(adb logcat -d | grep "QF play [a-z]* $2" | tail -1)
+  echo "$1: ${said:-the player said nothing about $2}"
+  case "$said" in *"QF play ok"*) ;; *) return 1 ;; esac
+  tap_text "Close player"; return 0
+}
+back() { adb shell input keyevent KEYCODE_BACK; sleep 4; }
+if tap_text "Record Intro"; then
+  sleep 6; adb exec-out screencap -p > smoke_record.png
+  take Intro take1.mp4 || rc=1; back
+else echo "Record Intro was not found"; rc=1; fi
+if tap_text "Record 1"; then
+  sleep 6
+  take "Section 1 voice" take1.wav || rc=1
+  if tap_text "Back camera"; then sleep 6; take "Section 1 back camera" take2.mp4 || rc=1; else rc=1; fi
+  tap_text "Use take1" || rc=1   # the film gets the voice card and the camera sections
+  sleep 2; back
+else echo "Record 1 was not found"; rc=1; fi
+if tap_text "Record Outro"; then sleep 6; take Outro take1.mp4 || rc=1; back; else echo "Record Outro was not found"; rc=1; fi
+if tap_text "Make film"; then
+  if wait_log "QF film made\|QF film make failed" 300; then
+    adb logcat -d | grep "QF film made\|QF film make failed" | tail -1
+    adb logcat -d | grep -q "QF film make failed" && { echo "The film was not made"; rc=1; }
+  else echo "Make film did not finish in 300 s"; rc=1; fi
+  if wait_log "QF play [a-z]* film" 30; then adb logcat -d | grep "QF play [a-z]* film" | tail -1; else echo "The app's player said nothing about the film"; rc=1; fi
+  adb logcat -d | grep -q "QF play error film" && { echo "The film does not play in the app"; rc=1; }
+  adb exec-out screencap -p > smoke_film.png
+  F=$(adb shell ls /sdcard/Movies/QuickFilm/ | tr -d '\r' | head -1)
+  if [ -n "$F" ] && adb pull "/sdcard/Movies/QuickFilm/$F" film.mp4 > /dev/null; then
+    ls -l film.mp4
+    ffprobe -v error -show_entries stream=codec_name,width,height,r_frame_rate,sample_rate,duration:format=duration -of compact film.mp4 || rc=1
+    ffprobe -v error -show_entries stream_side_data=rotation -of compact film.mp4
+    ERR=$(ffmpeg -v error -i film.mp4 -f null - 2>&1 | head -5)
+    if [ -n "$ERR" ]; then echo "ffmpeg cannot decode the film: $ERR"; rc=1; else echo "ffmpeg decodes the whole film without an error"; fi
+    [ "$(ffprobe -v error -select_streams v -show_entries stream=codec_name -of csv=p=0 film.mp4)" = "h264" ] || { echo "no H.264 picture"; rc=1; }
+    [ "$(ffprobe -v error -select_streams a -show_entries stream=codec_name -of csv=p=0 film.mp4)" = "aac" ] || { echo "no AAC sound"; rc=1; }
+  else echo "No film in Movies/QuickFilm"; rc=1; fi
+else echo "Make film was not found"; rc=1; fi
 adb logcat -d > logcat.txt
-grep "QF " logcat.txt | head -20
+grep "QF " logcat.txt | head -60
 if grep -q "FATAL EXCEPTION" logcat.txt; then echo "The app crashed (FATAL EXCEPTION in logcat)"; rc=1; fi
 if [ -z "$(adb shell pidof pl.quickfilm | tr -d '\r')" ]; then echo "The app process is gone"; rc=1; fi
 exit $rc

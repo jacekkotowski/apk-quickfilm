@@ -167,6 +167,12 @@
   function play(file, video) {
     var box = $('player-box'); box.textContent = '';
     var m = el(video ? 'video' : 'audio'); m.controls = true; m.autoplay = true; m.setAttribute('playsinline', '');
+    // What the player says goes to the log (the emulator test reads it) and a failure to the page, with its code.
+    m.addEventListener('loadedmetadata', function () { log('QF play ok ' + file + ' ' + m.duration + ' s' + (video ? ' ' + m.videoWidth + 'x' + m.videoHeight : '')); });
+    m.addEventListener('error', function () {
+      var c = m.error ? m.error.code : 0, why = m.error && m.error.message ? m.error.message : '';
+      log('QF play error ' + file + ' ' + c + ' ' + why); fail(file + ' does not play (error ' + c + (why ? ': ' + why : '') + ')');
+    });
     m.src = 'takes/' + encodeURIComponent(film.id) + '/' + encodeURIComponent(sec.key) + '/' + file;
     box.appendChild(m); $('player').style.display = 'flex';
   }

@@ -36,7 +36,7 @@ jobs:
   smoke:
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -46,6 +46,8 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+      - name: ffmpeg (checks the made film)
+        run: command -v ffprobe || (sudo apt-get update -q && sudo apt-get install -y -q ffmpeg)
       - name: Emulator run 1
         id: run1
         continue-on-error: true
@@ -55,6 +57,7 @@ jobs:
           arch: x86_64
           target: google_apis
           disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -camera-back virtualscene -camera-front emulated
           script: bash tests/smoke.sh
       - name: Emulator run 2 (retry once)
         if: steps.run1.outcome == 'failure'
@@ -64,6 +67,7 @@ jobs:
           arch: x86_64
           target: google_apis
           disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -camera-back virtualscene -camera-front emulated
           script: bash tests/smoke.sh
       - uses: actions/upload-artifact@v4
         if: always()
@@ -74,6 +78,8 @@ jobs:
             smoke_films.png
             smoke_write.png
             smoke_record.png
+            smoke_film.png
+            film.mp4
             logcat.txt
           if-no-files-found: warn
 

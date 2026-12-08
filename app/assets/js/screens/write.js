@@ -182,7 +182,14 @@
     $('b-make').disabled = false;
     if (e.t === 'error') { makeMsg('The film was not made: ' + e.message, 'bad'); return; }
     var out = makeMsg('Made: ' + e.seconds + ' s, ' + (e.bytes / 1e6).toFixed(1) + ' MB, in ' + Math.round(e.ms / 1000) + ' s. Saved to ' + e.where + '.', 'ok');
-    var v = el('video'); v.controls = true; v.setAttribute('playsinline', ''); v.src = e.file + '?t=' + Date.now();
+    var v = el('video'); v.controls = true; v.setAttribute('playsinline', ''); v.preload = 'metadata';
+    // What the player says goes to the log (the emulator test reads it) and a failure under the film, with its code.
+    v.addEventListener('loadedmetadata', function () { log('QF play ok film ' + v.duration + ' s ' + v.videoWidth + 'x' + v.videoHeight); });
+    v.addEventListener('error', function () {
+      var c = v.error ? v.error.code : 0, why = v.error && v.error.message ? v.error.message : '';
+      log('QF play error film ' + c + ' ' + why); out.appendChild(el('div', 'small bad', 'The film does not play here (error ' + c + (why ? ': ' + why : '') + ')'));
+    });
+    v.src = e.file + '?t=' + Date.now();
     v.style.width = '100%'; v.style.maxHeight = '70vh'; v.style.background = '#000';
     out.appendChild(v);
     out.appendChild(btn('Share film', '', function () { var r = String(window.Android.filmShare()); if (r.indexOf('error:') === 0) fail(r.slice(6)); }));
