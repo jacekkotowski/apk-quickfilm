@@ -56,16 +56,21 @@ if find_text "New film" > /dev/null || tap_text "New film" > /dev/null; then
     adb exec-out screencap -p > smoke_write.png
   else rc=1; fi
 else rc=1; fi
-# A script of three paragraphs (intro, section 1, outro), typed into Paste and split: the film gets captions.
-if tap_text "Paste and split" && tap_text "Paste text"; then
-  adb shell input text "Hello.%sThis%sis%sthe%sintro%sof%sthe%stest%sfilm.%sIt%shas%sthree%ssentences."
-  adb shell input keyevent 66 66
-  adb shell input text "The%smiddle%ssection%sis%sread%sby%svoice."
-  adb shell input keyevent 66 66
-  adb shell input text "And%sthis%sis%sthe%soutro.%sThank%syou%sfor%swatching."
-  adb shell input keyevent 4; sleep 2
-  tap_text "Split into sections" || rc=1; sleep 2
-else echo "Paste and split was not found"; rc=1; fi
+# A script for the intro and the outro, typed into their fields (2nd and 4th text field): the film gets captions.
+# The field is looked for on screen, scrolling down; afterwards the page is scrolled back to the top.
+type_into() {
+  for i in $(seq 1 6); do
+    P=$(find_edit "$1")
+    if [ -n "$P" ]; then adb shell input tap $P; sleep 1; adb shell input text "$2"; adb shell input keyevent 4; sleep 2; return 0; fi
+    adb shell input swipe $(( W / 2 )) $(( H * 7 / 10 )) $(( W / 2 )) $(( H * 4 / 10 )) 300; sleep 2
+  done
+  echo "Text field $1 was not found"; return 1
+}
+to_top() { for i in 1 2 3 4 5; do adb shell input swipe $(( W / 2 )) $(( H * 3 / 10 )) $(( W / 2 )) $(( H * 8 / 10 )) 200; done; sleep 2; }
+type_into 2 "Hello.%sThis%sis%sthe%sintro%sof%sthe%stest%sfilm.%sIt%shas%sthree%ssentences." || rc=1
+to_top
+type_into 4 "And%sthis%sis%sthe%soutro.%sThank%syou%sfor%swatching." || rc=1
+to_top
 # Steps 2 and 3, the whole chain: a take of every kind is recorded, each one is played in the app's own player
 # (the page logs "QF play ok" or "QF play error"), the film is made, played in the app, and checked with ffprobe and a
 # full ffmpeg decode. The emulator's cameras are virtual and its microphone is silent, but files and players are real.
