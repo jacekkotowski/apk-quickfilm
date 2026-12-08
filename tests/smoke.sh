@@ -73,8 +73,8 @@ take() {
   for i in $(seq 1 15); do [ "$(adb logcat -d | grep -c "QF play [a-z]* $2")" -gt "$c" ] && break; sleep 2; done
   local said=$(adb logcat -d | grep "QF play [a-z]* $2" | tail -1)
   echo "$1: ${said:-the player said nothing about $2}"
-  case "$said" in *"QF play ok"*) ;; *) return 1 ;; esac
-  tap_text "Close player"; return 0
+  tap_text "Close player"
+  case "$said" in *"QF play ok"*) return 0 ;; *) return 1 ;; esac
 }
 back() { adb shell input keyevent KEYCODE_BACK; sleep 4; }
 if tap_text "Record Intro"; then

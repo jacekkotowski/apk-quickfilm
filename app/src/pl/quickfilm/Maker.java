@@ -25,6 +25,7 @@ import android.os.HandlerThread;
 import android.text.Layout;
 import android.text.StaticLayout;
 import android.text.TextPaint;
+import android.util.Log;
 import android.view.Surface;
 
 import java.io.File;
@@ -237,7 +238,8 @@ final class Maker {
             String s = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION); deg = s == null ? 0 : Integer.parseInt(s);
             dw = Integer.parseInt(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH));
             dh = Integer.parseInt(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT));
-        } catch (Exception e) { return false; } finally { try { r.release(); } catch (Exception ignored) {} }
+        } catch (Exception e) { Log.w("QuickFilm", "QF make " + p.label + ": the take's picture cannot be read (" + e + "), shown as a card"); return false; }
+        finally { try { r.release(); } catch (Exception ignored) {} }
         MediaExtractor ex = new MediaExtractor();
         int track = -1; MediaFormat f = null;
         try {
@@ -246,8 +248,9 @@ final class Maker {
                 String m = ex.getTrackFormat(i).getString(MediaFormat.KEY_MIME);
                 if (m != null && m.startsWith("video/")) { track = i; f = ex.getTrackFormat(i); break; }
             }
-        } catch (IOException e) { ex.release(); return false; }
-        if (track < 0) { ex.release(); return false; }
+        } catch (IOException e) { Log.w("QuickFilm", "QF make " + p.label + ": the take cannot be opened (" + e + "), shown as a card"); ex.release(); return false; }
+        if (track < 0) { Log.w("QuickFilm", "QF make " + p.label + ": the take has no picture track, shown as a card"); ex.release(); return false; }
+        Log.i("QuickFilm", "QF make " + p.label + ": picture " + dw + "x" + dh + " rotation " + deg + ", " + p.frames + " frames");
         ex.selectTrack(track);
 
         float[] uvs = new float[8];
