@@ -73,7 +73,9 @@ type_into 4 "And%sthis%sis%sthe%soutro.%sThank%syou%sfor%swatching." || rc=1
 to_top
 # 0.14: section 1 (a voice take) gets a Points slide of three points, typed into its field (now the 4th; the outro is
 # the 5th), one line each. Make film draws it (manim-web), Maker shows its steps; tests/slide_seen.py checks the pixels.
-if tap_text "Slide: None" && sleep 2 && tap_text "Slide: Points"; then
+# The WebView shows the <select> by its aria-label ("Slide of section 1", 0.14's run: "Slide: None" was never on
+# screen); tapping it opens Android's list of the options, where "Slide: Points" is tapped.
+if tap_text "Slide of section 1" && sleep 2 && tap_text "Slide: Points"; then
   sleep 2
   P=""; for i in $(seq 1 6); do P=$(find_edit 4); [ -n "$P" ] && break; adb shell input swipe $(( W / 2 )) $(( H * 7 / 10 )) $(( W / 2 )) $(( H * 4 / 10 )) 300; sleep 2; done
   if [ -n "$P" ]; then
