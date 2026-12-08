@@ -1,0 +1,190 @@
+package pl.quickfilm;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * Writing help from Google's Gemini API (free tier, the user's own key). No Android imports.
+ * Copied from Stash Reader's Gemini.java (apk-news-reader) and cut down to what QuickFilm needs: the model is now chosen
+ * by the user (Settings), the request is one of the prompts pack (prompts/*.md) with the INPUT filled, and the answer
+ * is JSON shaped by prompts/answer.schema.json. Only the model, the address and the header name below would change
+ * if Google changes the API.
+ */
+final class Gemini {
+    private Gemini() {}
+
+    /** The model Stash Reader uses. */
+    static final String DEFAULT_MODEL = "gemini-3.5-flash-lite";
+    static final String BASE = "https://generativelanguage.googleapis.com/v1beta/models/";
+    static final String KEY_HEADER = "x-goog-api-key";
+    /** Characters of the prompt plus input sent at most. */
+    static final int MAX_TEXT = 60000;
+
+    static class GeminiException extends Exception { GeminiException(String m) { super(m); } }
+    /** HTTP 429 or RESOURCE_EXHAUSTED: the free limit is used up for now. */
+    static final class Limit extends GeminiException { Limit(String m) { super(m); } }
+
+    /** The model name as it may go into the address: letters, digits, dot, dash, underscore; else the default. */
+    static String cleanModel(String model) {
+        String m = model == null ? "" : model.trim();
+        if (m.startsWith("models/")) m = m.substring(7);
+        return m.matches("[A-Za-z0-9._-]{1,80}") ? m : DEFAULT_MODEL;
+    }
+
+    static String endpoint(String base, String model) { return base + cleanModel(model) + ":generateContent"; }
+
+    /** The key for display: first 4 and last 4 characters, the rest as dots. Short keys show only dots. */
+    static String mask(String key) {
+        if (key == null || key.isEmpty()) return "";
+        if (key.length() <= 12) return "••••••••";
+        return key.substring(0, 4) + "••••••••" + key.substring(key.length() - 4);
+    }
+
+    /** What to store when the page sends a key: nothing new (empty, or the masked text it was shown) keeps the old one. */
+    static String keyToStore(String sent, String current) {
+        String s = sent == null ? "" : sent.trim();
+        if (s.isEmpty() || s.indexOf('•') >= 0) return current == null ? "" : current;
+        return s;
+    }
+
+    /** JSON string contents: quotes, backslashes and control characters escaped. */
+    static String esc(String s) {
+        StringBuilder b = new StringBuilder(s.length() + 16);
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            switch (c) {
+                case '"': b.append("\\\""); break;
+                case '\\': b.append("\\\\"); break;
+                case '\n': b.append("\\n"); break;
+                case '\r': b.append("\\r"); break;
+                case '\t': b.append("\\t"); break;
+                default: if (c < 0x20) b.append(String.format("\\u%04x", (int) c)); else b.append(c);
+            }
+        }
+        return b.toString();
+    }
+
+    private static final Pattern TYPE = Pattern.compile("(\"type\"\\s*:\\s*\")([A-Za-z]+)(\")");
+
+    /** Gemini's schema dialect writes the types in capitals (OBJECT, STRING); the pack's file uses JSON Schema's lower case. */
+    static String schemaForGemini(String schema) {
+        Matcher m = TYPE.matcher(schema);
+        StringBuffer b = new StringBuffer();
+        while (m.find()) m.appendReplacement(b, Matcher.quoteReplacement(m.group(1) + m.group(2).toUpperCase(java.util.Locale.ROOT) + m.group(3)));
+        m.appendTail(b);
+        return b.toString();
+    }
+
+    /** A tiny request to check that the key is accepted. */
+    static String pingRequest() { return "{\"contents\":[{\"parts\":[{\"text\":\"Reply with the single word OK.\"}]}]}"; }
+
+    /**
+     * One task of the prompts pack. promptText is the prompt file (his version if he saved one); input is the filled INPUT block,
+     * written by the page. The answer comes back as JSON shaped by schema (answer.schema.json).
+     */
+    static String taskRequest(String promptText, String input, String schema) {
+        String t = promptText + "\n\n## INPUT (filled in; answer as FORMAT: json)\n\n" + input;
+        if (t.length() > MAX_TEXT) throw new IllegalArgumentException("too long");
+        return "{\"contents\":[{\"parts\":[{\"text\":\"" + esc(t) + "\"}]}],\"generationConfig\":{\"responseMimeType\":\"application/json\",\"responseSchema\":"
+                + schemaForGemini(schema) + "}}";
+    }
+
+    /** The model's text from a generateContent answer, or a GeminiException with a short message. */
+    static String replyText(int code, String body, String model) throws GeminiException {
+        Object root = parseOrNull(body == null ? "" : body);
+        Map<String, Object> o = Json.obj(root);
+        if (code != 200 || (o != null && o.get("error") != null)) {
+            Map<String, Object> e = o == null ? null : Json.obj(o.get("error"));
+            if (code == 429 || Json.str(e, "status").equals("RESOURCE_EXHAUSTED")) throw new Limit(errorMessage(code, body, model));
+            throw new GeminiException(errorMessage(code, body, model));
+        }
+        if (o == null) throw new GeminiException("Gemini's answer could not be read");
+        List<Object> cands = Json.list(o.get("candidates"));
+        StringBuilder out = new StringBuilder();
+        if (cands != null && !cands.isEmpty()) {
+            Map<String, Object> c0 = Json.obj(cands.get(0));
+            Map<String, Object> content = c0 == null ? null : Json.obj(c0.get("content"));
+            List<Object> parts = content == null ? null : Json.list(content.get("parts"));
+            if (parts != null) for (Object p : parts) { String t = Json.str(Json.obj(p), "text"); if (!t.isEmpty()) out.append(t); }
+        }
+        if (out.length() == 0) {
+            Map<String, Object> fb = Json.obj(o.get("promptFeedback"));
+            String block = Json.str(fb, "blockReason");
+            throw new GeminiException(block.isEmpty() ? "Gemini returned no text" : "Gemini declined to read this (" + block + ")");
+        }
+        return out.toString();
+    }
+
+    private static Object parseOrNull(String t) {
+        try { return Json.parse(t); } catch (RuntimeException e) { return null; }
+    }
+
+    static String stripFences(String t) {
+        String s = t.trim();
+        if (s.startsWith("```")) {
+            int nl = s.indexOf('\n');
+            s = nl < 0 ? "" : s.substring(nl + 1);
+            if (s.endsWith("```")) s = s.substring(0, s.length() - 3);
+        }
+        return s.trim();
+    }
+
+    /** The answer's JSON text (fences removed) when it is an object with a "changed" list; the page reads it. */
+    static String parseAnswer(String text) throws GeminiException {
+        String s = stripFences(text == null ? "" : text);
+        Map<String, Object> o = Json.obj(parseOrNull(s));
+        if (o == null) throw new GeminiException("Gemini's answer could not be read");
+        if (Json.list(o.get("changed")) == null) throw new GeminiException("Gemini's answer has no list of what it changed");
+        return s;
+    }
+
+    /** A short sentence for a failed call. */
+    static String errorMessage(int code, String body, String model) {
+        String msg = "", status = "";
+        Map<String, Object> o = Json.obj(parseOrNull(body == null ? "" : body));
+        Map<String, Object> e = o == null ? null : Json.obj(o.get("error"));
+        if (e != null) { msg = Json.str(e, "message"); status = Json.str(e, "status"); }
+        if (msg.length() > 200) msg = msg.substring(0, 200);
+        if (code == 429 || status.equals("RESOURCE_EXHAUSTED")) return "Gemini's free limit is reached for now. Try again later.";
+        if (code == 401 || code == 403 || msg.toLowerCase(java.util.Locale.ROOT).contains("api key")) return "Gemini did not accept the key" + (msg.isEmpty() ? "" : ": " + msg);
+        if (code == 404) return "Gemini does not know the model " + cleanModel(model) + ". Check the model name in Settings.";
+        return "Gemini answered HTTP " + code + (msg.isEmpty() ? "" : ": " + msg);
+    }
+
+    /** Sends one request and returns the model's text. The key goes in a header, never in the address. */
+    static String ask(String key, String model, String requestJson, String agent) throws IOException, GeminiException {
+        return ask(BASE, key, model, requestJson, agent);
+    }
+
+    /** As ask, with the address's start given (the PC tests use a local server). */
+    static String ask(String base, String key, String model, String requestJson, String agent) throws IOException, GeminiException {
+        HttpURLConnection h = (HttpURLConnection) new URL(endpoint(base, model)).openConnection();
+        try {
+            h.setConnectTimeout(15000); h.setReadTimeout(120000);
+            h.setRequestMethod("POST"); h.setDoOutput(true);
+            h.setRequestProperty("User-Agent", agent);
+            h.setRequestProperty("Content-Type", "application/json");
+            h.setRequestProperty(KEY_HEADER, key);
+            try (OutputStream out = h.getOutputStream()) { out.write(requestJson.getBytes(StandardCharsets.UTF_8)); }
+            int code = h.getResponseCode();
+            InputStream in = code >= 400 ? h.getErrorStream() : h.getInputStream();
+            ByteArrayOutputStream buf = new ByteArrayOutputStream();
+            if (in != null) {
+                try (InputStream i = in) {
+                    byte[] b = new byte[8192];
+                    for (int n; (n = i.read(b)) > 0; ) { buf.write(b, 0, n); if (buf.size() > 2000000) throw new IOException("Gemini's answer is too large"); }
+                }
+            }
+            return replyText(code, new String(buf.toByteArray(), StandardCharsets.UTF_8), model);
+        } finally { h.disconnect(); }
+    }
+}

@@ -53,6 +53,7 @@ public class MainActivity extends Activity {
     private final ExecutorService downloads = Executors.newFixedThreadPool(2);
     private volatile Thread making;      // step 3: the film being made
     private volatile Uri madeUri;        // the last film made, in Movies/QuickFilm
+    private volatile Thread asking;       // step 4: the Gemini call in flight
     private volatile Recorder rec;        // the record page's camera and microphone (step 2)
     private static final int ASK_RECORD = 7;
 
@@ -133,6 +134,22 @@ public class MainActivity extends Activity {
         downloads.shutdownNow();
         super.onDestroy();
     }
+
+    // ---- settings, prompts and Gemini (step 4) ----
+
+    private android.content.SharedPreferences prefs() { return getSharedPreferences("quickfilm", MODE_PRIVATE); }
+
+    /** A file of the APK's prompts pack (assets/prompts/). */
+    private String apkPrompt(String name) throws IOException {
+        try (InputStream in = getAssets().open("prompts/" + name)) {
+            java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream();
+            byte[] b = new byte[8192]; int n;
+            while ((n = in.read(b)) > 0) o.write(b, 0, n);
+            return new String(o.toByteArray(), StandardCharsets.UTF_8);
+        }
+    }
+
+    private void geminiEvent(JSONObject o) { js("window.onGemini&&window.onGemini(" + o.toString() + ")"); }
 
     private void js(String code) { runOnUiThread(() -> web.evaluateJavascript(code, null)); }
 
@@ -347,6 +364,69 @@ public class MainActivity extends Activity {
         }
         @JavascriptInterface public String takeList(String filmId, String key) { return Takes.list(getFilesDir(), filmId, key); }
         @JavascriptInterface public String takePick(String filmId, String key, String take) { return Takes.pick(getFilesDir(), filmId, key, take); }
+
+        // Settings, prompts, Gemini (step 4). The key stays in the app's private preferences: never logged, never sent to the page
+        // (it only gets a masked copy). The answer comes back as window.onGemini({t: done|error, task, answer|message}).
+        @JavascriptInterface public String settingsGet() {
+            try {
+                JSONObject o = new JSONObject();
+                String key = prefs().getString("geminiKey", "");
+                o.put("keySet", !key.isEmpty());
+                o.put("keyMasked", Gemini.mask(key));
+                o.put("model", Gemini.cleanModel(prefs().getString("geminiModel", Gemini.DEFAULT_MODEL)));
+                o.put("defaultModel", Gemini.DEFAULT_MODEL);
+                JSONArray ps = new JSONArray();
+                for (String n : Prompts.NAMES) { JSONObject p = new JSONObject(); p.put("name", n); p.put("mine", Prompts.overridden(getFilesDir(), n)); ps.put(p); }
+                o.put("prompts", ps);
+                return o.toString();
+            } catch (JSONException e) { return "error:" + e.getMessage(); }
+        }
+        @JavascriptInterface public String settingsSave(String key, String model) {
+            String cur = prefs().getString("geminiKey", "");
+            prefs().edit().putString("geminiKey", Gemini.keyToStore(key, cur)).putString("geminiModel", Gemini.cleanModel(model)).apply();
+            Log.i(TAG, "QF settings saved");
+            return "ok";
+        }
+        @JavascriptInterface public String settingsClearKey() {
+            prefs().edit().remove("geminiKey").apply();
+            Log.i(TAG, "QF key removed");
+            return "ok";
+        }
+        @JavascriptInterface public String promptGet(String name) {
+            try { return Prompts.get(getFilesDir(), name, MainActivity.this::apkPrompt); } catch (IOException e) { return "error:" + e.getMessage(); }
+        }
+        @JavascriptInterface public String promptSave(String name, String text) {
+            try { Prompts.save(getFilesDir(), name, text); return "ok"; } catch (IOException e) { return "error:" + e.getMessage(); }
+        }
+        @JavascriptInterface public String promptReset(String name) {
+            try { Prompts.reset(getFilesDir(), name); return "ok"; } catch (IOException e) { return "error:" + e.getMessage(); }
+        }
+        @JavascriptInterface public String geminiAsk(String task, String input) {
+            final String name = Prompts.fileName(task);
+            if (name == null) return "error:unknown task " + task;
+            final String key = prefs().getString("geminiKey", "");
+            if (key.isEmpty()) return "error:No Gemini key yet. Open Settings and paste your key.";
+            if (asking != null && asking.isAlive()) return "error:Gemini is still answering the last request.";
+            final String model = Gemini.cleanModel(prefs().getString("geminiModel", Gemini.DEFAULT_MODEL));
+            final String in = input == null ? "" : input;
+            Thread th = new Thread(() -> {
+                JSONObject ev = new JSONObject();
+                try {
+                    ev.put("task", task);
+                    try {
+                        String req = Gemini.taskRequest(Prompts.get(getFilesDir(), name, MainActivity.this::apkPrompt), in, apkPrompt(Prompts.SCHEMA));
+                        String answer = Gemini.parseAnswer(Gemini.ask(key, model, req, UA));
+                        ev.put("t", "done"); ev.put("answer", answer);
+                        Log.i(TAG, "QF gemini done " + task);
+                    } catch (Gemini.GeminiException e) { ev.put("t", "error"); ev.put("message", e.getMessage()); Log.i(TAG, "QF gemini error " + task);
+                    } catch (IllegalArgumentException e) { ev.put("t", "error"); ev.put("message", "The text is too long to send to Gemini."); Log.i(TAG, "QF gemini error " + task);
+                    } catch (IOException e) { ev.put("t", "error"); ev.put("message", "No internet: Gemini could not be reached."); Log.i(TAG, "QF gemini offline " + task); }
+                    geminiEvent(ev);
+                } catch (JSONException e) { Log.i(TAG, "QF gemini json " + e.getMessage()); }
+            });
+            asking = th; th.start();
+            return "ok";
+        }
 
         @JavascriptInterface public String log(String text) {
             Log.i(TAG, String.valueOf(text));

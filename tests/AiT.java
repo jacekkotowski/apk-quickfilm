@@ -1,0 +1,120 @@
+package pl.quickfilm;
+
+import com.sun.net.httpserver.HttpServer;
+import java.io.File;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+
+/** PC tests for Gemini (request, answer, 429) and Prompts (his version wins). Never touches the internet: a local server on 127.0.0.1. */
+public class AiT {
+    static int pass = 0, fail = 0;
+    static void eq(String name, Object want, Object got) {
+        if (String.valueOf(want).equals(String.valueOf(got))) pass++; else { fail++; System.out.println("FAIL " + name + ": want " + want + " got " + got); }
+    }
+    static void yes(String name, boolean c) { eq(name, true, c); }
+
+    static final String SCHEMA = "{\"type\":\"object\",\"properties\":{\"task\":{\"type\":\"string\",\"enum\":[\"write\"]},\"changed\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"properties\":{\"type\":{\"type\":\"string\"}}}}},\"required\":[\"task\",\"changed\"]}";
+
+    static String thrown(java.util.concurrent.Callable<Object> c) {
+        try { c.call(); return "none"; } catch (Gemini.Limit e) { return "Limit:" + e.getMessage(); } catch (Exception e) { return e.getClass().getSimpleName() + ":" + e.getMessage(); }
+    }
+
+    public static void main(String[] a) throws Exception {
+        // ---- request building ----
+        String req = Gemini.taskRequest("PROMPT \"A\"\nline", "FORMAT: json\nTARGET: 88 words\nżółć", SCHEMA);
+        yes("request asks for JSON", req.contains("\"responseMimeType\":\"application/json\""));
+        yes("request carries the schema with types in capitals", req.contains("\"responseSchema\":{\"type\":\"OBJECT\"") && req.contains("\"changed\":{\"type\":\"ARRAY\"") && !req.contains("\"type\":\"object\""));
+        yes("a property called type keeps its name, its type is capitals", req.contains("\"type\":{\"type\":\"STRING\"}"));
+        yes("enum values are not changed", req.contains("\"enum\":[\"write\"]"));
+        yes("prompt quotes and line breaks are escaped", req.contains("PROMPT \\\"A\\\"\\nline"));
+        yes("his text and the INPUT block are in the request, Polish letters kept", req.contains("TARGET: 88 words\\nżółć") && req.contains("## INPUT"));
+        yes("the request is valid JSON", Json.obj(Json.parse(req)) != null);
+        eq("the request text is prompt, INPUT heading, input", "PROMPT \"A\"\nline\n\n## INPUT (filled in; answer as FORMAT: json)\n\nFORMAT: json\nTARGET: 88 words\nżółć", partText(req));
+        eq("a text that is too long is refused", "IllegalArgumentException:too long", thrown(() -> Gemini.taskRequest(new String(new char[Gemini.MAX_TEXT]).replace('\0', 'x'), "y", SCHEMA)));
+        eq("the model name goes into the address", "https://h/m/x-1.5:generateContent", Gemini.endpoint("https://h/m/", "x-1.5"));
+        eq("a model name with models/ in front is accepted", "gemini-x", Gemini.cleanModel(" models/gemini-x "));
+        eq("a model name that would change the address falls back to the default", Gemini.DEFAULT_MODEL, Gemini.cleanModel("a/b?key=1"));
+        eq("an empty model name falls back to the default", Gemini.DEFAULT_MODEL, Gemini.cleanModel(""));
+
+        // ---- the key: masked to the page, kept when the page sends the mask back ----
+        String k = "AIzaSyABCDEFGHIJKLMNOPQRSTUVWXYZ012345";
+        yes("the masked key hides the middle", !Gemini.mask(k).contains("BCDEFGH") && Gemini.mask(k).startsWith("AIza") && Gemini.mask(k).endsWith("2345"));
+        yes("a short key is masked completely", !Gemini.mask("abc123").contains("abc"));
+        eq("no key, no mask", "", Gemini.mask(""));
+        eq("the mask sent back keeps the stored key", k, Gemini.keyToStore(Gemini.mask(k), k));
+        eq("an empty field keeps the stored key", k, Gemini.keyToStore("  ", k));
+        eq("a new key replaces it (spaces trimmed)", "NEWKEY", Gemini.keyToStore(" NEWKEY ", k));
+
+        // ---- reading answers ----
+        String good = "{\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"{\\\"task\\\":\\\"write\\\",\\\"changed\\\":[]}\"}]}}]}";
+        eq("the model's text is taken from the answer", "{\"task\":\"write\",\"changed\":[]}", Gemini.replyText(200, good, "m"));
+        eq("the answer JSON is accepted", "{\"task\":\"write\",\"changed\":[]}", Gemini.parseAnswer("{\"task\":\"write\",\"changed\":[]}"));
+        eq("fences around the JSON are removed", "{\"changed\":[]}", Gemini.parseAnswer("```json\n{\"changed\":[]}\n```"));
+        eq("text that is not JSON is refused", "GeminiException:Gemini's answer could not be read", thrown(() -> Gemini.parseAnswer("Sure, here you go")));
+        eq("JSON without the changed list is refused", "GeminiException:Gemini's answer has no list of what it changed", thrown(() -> Gemini.parseAnswer("{\"task\":\"write\"}")));
+        eq("HTTP 429 is the free limit", "Limit:Gemini's free limit is reached for now. Try again later.", thrown(() -> Gemini.replyText(429, "{\"error\":{\"message\":\"quota\",\"status\":\"RESOURCE_EXHAUSTED\"}}", "m")));
+        eq("RESOURCE_EXHAUSTED without 429 is the free limit too", "Limit:Gemini's free limit is reached for now. Try again later.", thrown(() -> Gemini.replyText(200, "{\"error\":{\"status\":\"RESOURCE_EXHAUSTED\"}}", "m")));
+        eq("HTTP 403 says the key was not accepted", "GeminiException:Gemini did not accept the key: bad", thrown(() -> Gemini.replyText(403, "{\"error\":{\"message\":\"bad\"}}", "m")));
+        eq("HTTP 404 names the model", "GeminiException:Gemini does not know the model zzz. Check the model name in Settings.", thrown(() -> Gemini.replyText(404, "{}", "zzz")));
+        eq("an answer with no text says so", "GeminiException:Gemini returned no text", thrown(() -> Gemini.replyText(200, "{\"candidates\":[]}", "m")));
+        eq("a blocked prompt says why", "GeminiException:Gemini declined to read this (SAFETY)", thrown(() -> Gemini.replyText(200, "{\"promptFeedback\":{\"blockReason\":\"SAFETY\"}}", "m")));
+
+        // ---- the call itself, against a local server ----
+        final String[] seen = new String[4]; // header key, path, query, body
+        final int[] status = {200}; final String[] reply = {good};
+        HttpServer srv = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        srv.createContext("/", ex -> {
+            seen[0] = ex.getRequestHeaders().getFirst("x-goog-api-key"); seen[1] = ex.getRequestURI().getPath(); seen[2] = ex.getRequestURI().getQuery();
+            seen[3] = new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+            byte[] b = reply[0].getBytes(StandardCharsets.UTF_8);
+            ex.sendResponseHeaders(status[0], b.length); try (OutputStream o = ex.getResponseBody()) { o.write(b); }
+        });
+        srv.start();
+        String base = "http://127.0.0.1:" + srv.getAddress().getPort() + "/v1beta/models/";
+        try {
+            eq("ask returns the model's text", "{\"task\":\"write\",\"changed\":[]}", Gemini.ask(base, "SECRETKEY", "my-model", req, "QuickFilmTest"));
+            eq("the key travels in the x-goog-api-key header", "SECRETKEY", seen[0]);
+            eq("the address has the model and no key", "/v1beta/models/my-model:generateContent null", seen[1] + " " + seen[2]);
+            yes("the body is the request", req.equals(seen[3]));
+            status[0] = 429; reply[0] = "{\"error\":{\"code\":429,\"message\":\"Quota\",\"status\":\"RESOURCE_EXHAUSTED\"}}";
+            eq("a 429 from the server becomes the free-limit message", "Limit:Gemini's free limit is reached for now. Try again later.", thrown(() -> Gemini.ask(base, "K", "m", req, "t")));
+            status[0] = 403; reply[0] = "{\"error\":{\"message\":\"API key not valid\"}}";
+            eq("a 403 from the server says the key was not accepted", "GeminiException:Gemini did not accept the key: API key not valid", thrown(() -> Gemini.ask(base, "K", "m", req, "t")));
+        } finally { srv.stop(0); }
+        eq("no server: an IOException, the app says it is offline", "IOException", thrown(() -> Gemini.ask("http://127.0.0.1:1/", "K", "m", req, "t")).split(":")[0].replace("ConnectException", "IOException"));
+
+        // ---- prompts: his version wins, restoring brings the APK's back ----
+        File dir = Files.createTempDirectory("qf-prompts").toFile();
+        Prompts.Apk apk = n -> "APK copy of " + n;
+        eq("with no version of his, the APK's copy", "APK copy of write.md", Prompts.get(dir, "write.md", apk));
+        eq("not overridden at first", false, Prompts.overridden(dir, "write.md"));
+        Prompts.save(dir, "write.md", "My own write prompt, zażółć\nline 2");
+        eq("his saved version wins", "My own write prompt, zażółć\nline 2", Prompts.get(dir, "write.md", apk));
+        eq("it is marked as his", true, Prompts.overridden(dir, "write.md"));
+        eq("the other prompts are still the APK's", "APK copy of cut.md", Prompts.get(dir, "cut.md", apk));
+        eq("his version is stored in filesDir/prompts/<name>", true, new File(new File(dir, "prompts"), "write.md").isFile());
+        Prompts.save(dir, "write.md", "Second version");
+        eq("saving again replaces it", "Second version", Prompts.get(dir, "write.md", apk));
+        Prompts.reset(dir, "write.md");
+        eq("Restore original brings the APK's copy back", "APK copy of write.md", Prompts.get(dir, "write.md", apk));
+        eq("and deletes his file", false, new File(new File(dir, "prompts"), "write.md").exists());
+        Prompts.reset(dir, "write.md");
+        eq("restoring twice is harmless", "APK copy of write.md", Prompts.get(dir, "write.md", apk));
+        eq("an empty prompt is refused and nothing is stored", "IOException:the prompt is empty; use Restore original instead", thrown(() -> { Prompts.save(dir, "cut.md", "  \n"); return null; }));
+        eq("so the APK's copy stays", "APK copy of cut.md", Prompts.get(dir, "cut.md", apk));
+        eq("a name outside the five is refused", "IOException:no such prompt: ../x.md", thrown(() -> { Prompts.save(dir, "../x.md", "a"); return null; }));
+        eq("task names map to files", "write.md cut.md null null", Prompts.fileName("write") + " " + Prompts.fileName("cut.md") + " " + Prompts.fileName("../x") + " " + Prompts.fileName(null));
+        eq("the five prompts", "write.md,cut.md,evidence.md,columns.md,youtube.md", String.join(",", Prompts.NAMES));
+
+        System.out.println("AiT: " + pass + " passed, " + fail + " failed");
+        if (fail > 0) System.exit(1);
+    }
+
+    static String partText(String req) {
+        Object c = Json.obj(Json.parse(req)).get("contents");
+        return Json.str(Json.obj(Json.list(Json.obj(Json.list(c).get(0)).get("parts")).get(0)), "text");
+    }
+}

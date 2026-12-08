@@ -1,31 +1,19 @@
-## QuickFilm 0.12: the intro upright on phones whose decoder turns the picture itself
-
-**What is fixed**
-- On your phone the intro was still turned 90 degrees and stretched in 0.11 (0.10's fix worked only on the emulator). Cause, reasoned from your report: your phone's decoder turns the take's picture by its rotation flag even when told not to, and the app turned it again. The app now looks at the first decoded picture: if the decoder has already turned it, the app only crops it. It writes which case it found in its log ("QF make Intro: decoder ...").
-
-**Try on the phone**
-1. Install over 0.11 (same key).
-2. Make the film again. Is the intro upright and not stretched?
-
-**Known limits**
-- Not tested on your phone. On the CI emulator the decoder does not turn the picture, so the new branch runs only on phones like yours.
-
-## Earlier: QuickFilm 0.11: captions
+## QuickFilm 0.13: Settings, your own prompts, and Write / Cut with AI
 
 **What is new**
-- Camera sections (intro, outro, any section filmed) get captions from your script, word for word: one line per sentence, a sentence over 7 words split evenly. The lines are laid on your speech in the take: the app finds where you speak by the sound level and gives each line a share of the speaking time by its length, so your pauses are gaps between captions. No speech model, offline.
-- Look as on the desktop: white bold type with a soft shadow, centred, 4.2 % of the height, at most 84 % of the width, ending 10 % above the bottom; fades in and out over 0.4 s; held at most 4.5 s past the words, at least 1.2 s.
-- Voice sections keep their card with the whole text, no captions over it (until the slide templates replace the card).
-
-**Tested now (CI emulator, every release)**
-- Everything from 0.10, plus: a three-paragraph script is typed and split, the film is made, the app logs where each caption went, and the film's pixels show a caption in the middle of the intro's first one.
-- PC tests: splitting (Polish letters kept), speech found in a test sound, two lines on two runs of speech with the pause as a gap.
+- A "Settings" button on the Films screen. There you keep your Gemini API key (stored only on this phone, in the app's private storage; the page only ever sees a masked copy) and the model name (starts as the one Stash Reader uses).
+- The five prompts (write, cut, evidence, columns, youtube) are listed in Settings. Tap one to edit it. "Save prompt" keeps your version on the phone; "Restore original" brings back the one that came with the app.
+- On the Write screen: "Write with AI" and "Cut with AI". They send your text and the word budget to Gemini with your write or cut prompt. You first see what was changed or cut, then the new text. Your text changes only when you tap Accept; Reject leaves it as it was. No key or no internet gives one clear line.
 
 **Try on the phone**
-1. Install over 0.10 (same key).
-2. Make the film again and watch the intro and outro: is each caption on your words? Too early, too late?
+1. Install over 0.12 (same key).
+2. Settings: paste your Gemini key, Save settings. Open write.md, add a word, Save prompt, then Restore original.
+3. Open a film with some text and a 1 min or 3 min target. Tap "Cut with AI". Read the list, then Accept or Reject.
+
+**Tested now**
+- On the PC: the Gemini request (key in the header, answer shaped by the pack's schema), reading the answer, the "free limit reached" message for HTTP 429 (against a local server, never the real Gemini), the rule that your prompt wins over the app's copy and Restore brings the app's back, and the Settings and Write screens in a browser with a stand-in phone.
 
 **Known limits**
-- Not tested on your phone. The emulator's microphone is virtual, so the placement on real speech is untested; if no speech is found the lines are spread over the whole section.
-- A sentence you skipped or changed while recording shifts the lines after it.
-- Still: no music, slide templates or photo moves yet.
+- Not tested on your phone. The real Gemini call needs your key, and the CI cannot test it: whether Gemini accepts the answer schema and the model name is untested until you try.
+- If Gemini returns a different number of sections than the film has, Accept makes the sections again from the new text (takes recorded for the old sections stay on the phone but are no longer shown on them).
+- Still: no slide templates, no music, no photo moves yet.

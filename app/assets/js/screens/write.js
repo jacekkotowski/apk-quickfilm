@@ -195,6 +195,90 @@
     out.appendChild(btn('Share film', '', function () { var r = String(window.Android.filmShare()); if (r.indexOf('error:') === 0) fail(r.slice(6)); }));
   };
 
+  // ---- Gemini (step 4): "Write with AI" and "Cut with AI". The answer is only shown; his text changes on Accept and not before. ----
+  var asking = null;   // the task in flight
+  var TASKS = { write: 'Write', cut: 'Cut' };
+  function aiMsg(text, cls) { var m = $('ai-msg'); m.textContent = text; m.className = 'small ' + (cls || ''); }
+  function marker(i) { var k = film.sections[i].kind; return k === 'intro' ? 'intro' : k === 'outro' ? 'outro' : String(i); }
+  // His whole text, each section under its marker ([intro], [1] ... [outro]), exactly as he wrote it.
+  function scriptText() { return film.sections.map(function (s, i) { return '[' + marker(i) + ']\n' + s.text; }).join('\n\n'); }
+  function aiInput(task) {
+    var allowed = F.budget(film).total.allowed, rate = film.rate || F.RATE;
+    if (task === 'cut') return 'FORMAT: json\nTARGET: ' + allowed + ' words\nRATE (words/s, if known): ' + rate + '\nSCRIPT ([intro] [1] \u2026 [outro]):\n' + scriptText();
+    return 'FORMAT: json\nLENGTH: ' + (allowed == null ? 'none' : allowed + ' words') + '\nRATE (words/s, if known): ' + rate
+      + '\nPURPOSE AND AUDIENCE: (not given)\nPICTURES (in order, a few words each; or "decide"): decide\nNOTES / DRAFT:\n' + scriptText();
+  }
+  function askAi(task) {
+    $('ai-out').textContent = '';
+    if (!window.Android || !window.Android.geminiAsk) { aiMsg('AI help needs the phone.', 'bad'); return; }
+    if (!hasWords()) { aiMsg('Write something first: the AI works on your text.', 'bad'); return; }
+    if (task === 'cut' && F.budget(film).total.allowed == null) { aiMsg('Choose a target length (1 min or 3 min) first: there is nothing to cut to.', 'bad'); return; }
+    var r = String(window.Android.geminiAsk(task, aiInput(task)));
+    if (r.indexOf('error:') === 0) { aiMsg(r.slice(6), 'bad'); return; }
+    asking = task; aiMsg('Asking Gemini (' + TASKS[task] + ')... this can take a minute.');
+    $('b-ai-write').disabled = true; $('b-ai-cut').disabled = true; log('QF gemini ask ' + task);
+  }
+  $('b-ai-write').addEventListener('click', function () { askAi('write'); });
+  $('b-ai-cut').addEventListener('click', function () { askAi('cut'); });
+
+  function oneLine(t) { t = String(t == null ? '' : t); return t.length > 400 ? t.slice(0, 400) + '...' : t; }
+  function showAnswer(task, a) {
+    var out = $('ai-out'); out.textContent = '';
+    var secs = (a.sections || []).map(function (s) { return String(s.text == null ? '' : s.text).trim() === '-' ? '' : String(s.text == null ? '' : s.text); });
+    out.appendChild(el('h2', '', 'Gemini suggests (' + TASKS[task] + ')'));
+    out.appendChild(el('div', 'small', 'Nothing in your text has changed. Read the list and the new text, then Accept or Reject.'));
+    out.appendChild(el('h2', '', 'Changed or cut'));
+    var ch = a.changed || [];
+    if (!ch.length) out.appendChild(el('div', 'small', 'Nothing was changed or cut.'));
+    ch.forEach(function (c) {
+      var card = el('div', 'card');
+      card.appendChild(el('b', '', (c.where ? c.where + ': ' : '') + (c.what || 'changed')));
+      if (c.was) card.appendChild(el('div', 'small', 'Was: ' + oneLine(c.was)));
+      if (c.now) card.appendChild(el('div', 'small', 'Now: ' + oneLine(c.now)));
+      if (c.why) card.appendChild(el('div', 'small', 'Why: ' + oneLine(c.why)));
+      out.appendChild(card);
+    });
+    out.appendChild(el('h2', '', 'New text'));
+    var words = secs.reduce(function (n, t) { return n + F.countWords(t); }, 0), allowed = F.budget(film).total.allowed;
+    if (!secs.length) {
+      out.appendChild(el('div', 'small bad', 'Gemini gave no new text, only the list above.'));
+    } else {
+      out.appendChild(el('div', 'small', words + (allowed != null ? ' / ' + allowed : '') + ' words (now ' + F.budget(film).total.words + ')'));
+      secs.forEach(function (t, i) {
+        var card = el('div', 'card'), id = a.sections[i].id;
+        card.appendChild(el('b', '', id ? String(id) : String(i)));
+        var p = el('div', 'newtext', t); p.style.whiteSpace = 'pre-wrap'; card.appendChild(p);
+        out.appendChild(card);
+      });
+    }
+    var bar = el('div', 'bar');
+    var acc = btn('Accept', '', function () { acceptAnswer(secs); });
+    acc.disabled = !secs.length;
+    bar.appendChild(acc);
+    bar.appendChild(btn('Reject', 'alt', function () { out.textContent = ''; aiMsg('Rejected. Your text is as it was.'); log('QF gemini rejected'); }));
+    out.appendChild(bar);
+  }
+  // Same number of sections: each text goes into its own section (its takes stay). Otherwise the sections are made again from the paragraphs.
+  function acceptAnswer(secs) {
+    try {
+      var same = secs.length === film.sections.length;
+      if (same) secs.forEach(function (t, i) { F.setText(film, i, t); });
+      else film.sections = F.split(secs.join('\n\n'), { intro: true, outro: true });
+      film.updated = new Date().toISOString();
+      touchDirty(); renderSections(); ok();
+      $('ai-out').textContent = '';
+      aiMsg(same ? 'Accepted. Your text now has the new words.' : 'Accepted. The sections were made again from the new text.');
+      log('QF gemini accepted');
+    } catch (e) { fail(e); }
+  }
+  window.onGemini = function (e) {
+    asking = null; $('b-ai-write').disabled = false; $('b-ai-cut').disabled = false;
+    if (e.t === 'error') { aiMsg(e.message, 'bad'); return; }
+    var a;
+    try { a = JSON.parse(e.answer); } catch (x) { aiMsg('Gemini\'s answer could not be read.', 'bad'); return; }
+    aiMsg(''); showAnswer(e.task, a);
+  };
+
   // Keep the words if the page is left with unsaved changes.
   function flush() { if (dirty) { try { save(); } catch (e) {} } }
   document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') flush(); });

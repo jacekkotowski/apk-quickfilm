@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>QuickFilm settings</title>
+<link rel="stylesheet" href="css/screens.css">
+</head>
+<body>
+<div class="wrap">
+  <h1>Settings</h1>
+  <div class="bar"><a class="btn alt" id="b-back" href="films.html">All films</a></div>
+  <div class="small bad" id="err"></div>
+
+  <h2>Gemini</h2>
+  <div class="small">The key stays on this phone, in the app's private storage. It is only sent to Google, in a header, when you tap a "with AI" button.</div>
+  <label for="key">API key</label>
+  <input type="text" id="key" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste your Gemini API key">
+  <div class="small" id="key-state"></div>
+  <label for="model">Model name</label>
+  <input type="text" id="model" autocomplete="off" autocapitalize="off" spellcheck="false">
+  <div class="bar">
+    <button type="button" id="b-save-set">Save settings</button>
+    <button type="button" id="b-clear-key" class="alt">Remove key</button>
+  </div>
+  <div class="small" id="set-out"></div>
+
+  <h2>Prompts</h2>
+  <div class="small">The same words Claude and Gemini get. Tap one to edit it. Your version is kept on this phone; "Restore original" brings back the one that came with the app.</div>
+  <div class="bar" id="prompt-list"></div>
+  <div id="prompt-box" hidden>
+    <label for="prompt-text" id="prompt-label">Prompt</label>
+    <textarea id="prompt-text" style="min-height:320px"></textarea>
+    <div class="bar">
+      <button type="button" id="b-save-prompt">Save prompt</button>
+      <button type="button" id="b-restore" class="alt">Restore original</button>
+    </div>
+    <div class="small" id="prompt-out"></div>
+  </div>
+</div>
+<script src="js/screens/settings.js"></script>
+</body>
+</html>

@@ -13,3 +13,6 @@ Wav.java
 Takes.java
 Cut.java
 Captions.java
+Json.java
+Gemini.java
+Prompts.java

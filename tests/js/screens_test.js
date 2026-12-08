@@ -128,6 +128,97 @@ async function main() {
   await tap('Yes, delete 1');
   check('gone after Yes', /No films yet/.test(await txt('#list')));
 
+
+  // ---- Step 4: Settings, and Write/Cut with AI (a stub bridge; the real Gemini call needs his key and is not tested here) ----
+  await go('films.html');
+  check('Films has a Settings button', (await texts()).indexOf('Settings') >= 0);
+  await tap('Settings');
+  check('Settings opens', /settings\.html/.test(await js('location.href')));
+  check('Settings without the phone says so and disables the buttons', /need the phone/.test(await txt('#err')) && (await js('document.querySelector("#b-save-set").disabled')) === true, await txt('#err'));
+  // A stub phone, installed before the page's script runs.
+  const STUB = `(function(){
+    var st = { key: '', model: 'gemini-test', mine: {}, orig: 'ORIGINAL ', calls: [] };
+    window.__st = st;
+    var names = ['write.md','cut.md','evidence.md','columns.md','youtube.md'];
+    window.Android = {
+      log: function(){ return 'ok'; },
+      settingsGet: function(){ return JSON.stringify({ keySet: !!st.key, keyMasked: st.key ? 'AIza\u2022\u2022\u2022\u2022' + st.key.slice(-4) : '', model: st.model, defaultModel: 'gemini-test',
+        prompts: names.map(function(n){ return { name: n, mine: n in st.mine }; }) }); },
+      settingsSave: function(k, m){ if (k && k.indexOf('\u2022') < 0) st.key = k; st.model = m; return 'ok'; },
+      settingsClearKey: function(){ st.key = ''; return 'ok'; },
+      promptGet: function(n){ return n in st.mine ? st.mine[n] : st.orig + n; },
+      promptSave: function(n, t){ if (!t.trim()) return 'error:the prompt is empty'; st.mine[n] = t; return 'ok'; },
+      promptReset: function(n){ delete st.mine[n]; return 'ok'; },
+      geminiAsk: function(task, input){
+        st.calls.push([task, input]);
+        if (!st.key) return 'error:No Gemini key yet. Open Settings and paste your key.';
+        setTimeout(function(){ window.onGemini(st.next); }, 50);
+        return 'ok';
+      }
+    };
+  })()`;
+  const added = await send('Page.addScriptToEvaluateOnNewDocument', { source: STUB });
+  await go('settings.html');
+  check('Settings with the phone shows the model', (await val('#model')) === 'gemini-test', await val('#model'));
+  check('five prompts are listed', (await js('document.querySelectorAll("#prompt-list button").length')) === 5);
+  await tap('write.md');
+  check('a prompt opens in the textarea with the original', (await val('#prompt-text')) === 'ORIGINAL write.md', await val('#prompt-text'));
+  await type('#prompt-text', 'My own write prompt zażółć');
+  await tap('Save prompt');
+  check('the saved prompt is his', (await js('window.__st.mine["write.md"]')) === 'My own write prompt zażółć');
+  check('the list marks it as his', /yours/.test(await txt('#prompt-list')), await txt('#prompt-list'));
+  await tap('cut.md'); await tap('write.md');
+  check('opening it again shows his version', (await val('#prompt-text')) === 'My own write prompt zażółć', await val('#prompt-text'));
+  await tap('Restore original');
+  check('Restore original deletes his version and shows the original', (await js('"write.md" in window.__st.mine')) === false && (await val('#prompt-text')) === 'ORIGINAL write.md', await val('#prompt-text'));
+  await type('#key', 'AIzaSECRET-KEY-1234');
+  await tap('Save settings');
+  check('the page gets the key only masked', !/SECRET/.test(await js('document.body.innerText + document.querySelector("#key").value')) && /1234/.test(await val('#key')), await val('#key'));
+  check('the stub phone has the real key', (await js('window.__st.key')) === 'AIzaSECRET-KEY-1234');
+  await tap('Save settings');
+  check('saving again with the masked key keeps the key', (await js('window.__st.key')) === 'AIzaSECRET-KEY-1234');
+
+  await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: added.result.identifier });
+  // Write screen: AI. A new film with text, 1 min target.
+  await go('films.html'); await tap('New film');
+  const id2 = /id=([^&]+)/.exec(await js('location.href'))[1];
+  await js(STUB); // the phone appears after the page (and its store) loaded, so the film is still kept in the browser
+  await type('#sec-0', 'Wstęp stary.'); await type('#sec-1', 'Zdanie jeden. Zdanie jeden jeszcze raz. Zdanie trzy.'); await type('#sec-2', 'Koniec stary.');
+  await tap('Save');
+  await js('window.__st.key = ""');
+  await tap('No limit');
+  await tap('Cut with AI');
+  check('Cut with AI with no target length says so in one line', /target length/.test(await txt('#ai-msg')), await txt('#ai-msg'));
+  await tap('1 min');
+  await tap('Cut with AI');
+  check('no key: a clear one-line message and nothing changes', /No Gemini key/.test(await txt('#ai-msg')) && (await val('#sec-1')) === 'Zdanie jeden. Zdanie jeden jeszcze raz. Zdanie trzy.', await txt('#ai-msg'));
+  await js('window.__st.key = "K"');
+  await js('window.__st.next = { t: "done", task: "cut", answer: JSON.stringify({ task: "cut", changed: [{ where: "1", what: "cut", was: "Zdanie jeden jeszcze raz.", why: "says it twice", seconds_saved: 2 }],'
+    + ' sections: [{ id: "intro", text: "Wstęp stary.", words: 2 }, { id: "1", text: "Zdanie jeden. Zdanie trzy.", words: 4 }, { id: "outro", text: "Koniec stary.", words: 2 }] }) }');
+  await tap('Cut with AI');
+  await sleep(400);
+  const call = await js('window.__st.calls[window.__st.calls.length-1]');
+  check('the cut request is task cut with the word budget and his text', call[0] === 'cut' && /TARGET: 88 words/.test(call[1]) && /\[1\]\nZdanie jeden\. Zdanie jeden jeszcze raz\. Zdanie trzy\./.test(call[1]) && /\[outro\]\nKoniec stary\./.test(call[1]), call);
+  const shown = await txt('#ai-out');
+  check('the answer shows the changed list first, then the new text', /Changed or cut/.test(shown) && /Zdanie jeden jeszcze raz\./.test(shown) && shown.indexOf('Changed or cut') < shown.indexOf('New text'), shown);
+  check('his text is untouched before Accept', (await val('#sec-1')) === 'Zdanie jeden. Zdanie jeden jeszcze raz. Zdanie trzy.', await val('#sec-1'));
+  await tap('Reject');
+  check('Reject leaves his text and clears the answer', (await val('#sec-1')) === 'Zdanie jeden. Zdanie jeden jeszcze raz. Zdanie trzy.' && (await txt('#ai-out')) === '', await txt('#ai-out'));
+  await tap('Cut with AI'); await sleep(400);
+  await tap('Accept');
+  check('Accept puts the new text in', (await val('#sec-1')) === 'Zdanie jeden. Zdanie trzy.' && (await val('#sec-0')) === 'Wstęp stary.', await val('#sec-1'));
+  check('Accept marks the film as not saved', (await txt('#status')) === 'Not saved');
+  await js('window.__st.next = { t: "error", task: "write", message: "Gemini\'s free limit is reached for now. Try again later." }');
+  await tap('Write with AI'); await sleep(400);
+  check('the free-limit error is one line and the text stays', (await txt('#ai-msg')) === "Gemini's free limit is reached for now. Try again later." && (await val('#sec-1')) === 'Zdanie jeden. Zdanie trzy.', await txt('#ai-msg'));
+  check('the buttons work again after an error', (await js('document.querySelector("#b-ai-write").disabled')) === false);
+  await js('window.__st.next = { t: "done", task: "write", answer: JSON.stringify({ task: "write", changed: [], sections: [{ id: "intro", text: "A." }, { id: "1", text: "B." }, { id: "2", text: "C." }, { id: "outro", text: "D." }] }) }');
+  await tap('Write with AI'); await sleep(400);
+  check('an empty changed list says nothing was changed', /Nothing was changed or cut/.test(await txt('#ai-out')), await txt('#ai-out'));
+  await tap('Accept');
+  check('a different number of sections makes the sections again', (await js('document.querySelectorAll("#sections textarea").length')) === 4 && (await val('#sec-2')) === 'C.', await js('document.querySelectorAll("#sections textarea").length'));
+  await go('films.html'); await tap('Delete 1'); await tap('Yes, delete 1');
+
   ws.close(); proc.kill(); server.close();
   try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) {}
   console.log('screens_test: ' + (checks - fails) + ' of ' + checks + ' checks passed');
