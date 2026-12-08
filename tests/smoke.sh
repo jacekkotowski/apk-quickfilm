@@ -32,7 +32,9 @@ tap_text() {
     if [ "$i" -gt 2 ]; then adb shell input swipe 500 $(( H * 7 / 10 )) 500 $(( H * 3 / 10 )) 300; fi # below the screen: scroll
     sleep 3
   done
-  echo "Could not find the button: $1"; return 1
+  echo "Could not find the button: $1. On screen (text, bounds):"
+  adb shell cat /sdcard/ui.xml | sed 's/></>\n</g' | grep -o 'text="[^"]\+"[^>]*bounds="[^"]*"' | sed 's/ resource-id.*bounds=/ /' | head -40
+  return 1
 }
 # Waits until logcat holds this text (at most $2 seconds).
 wait_log() {
@@ -108,6 +110,6 @@ if tap_text "Make film"; then
 else echo "Make film was not found"; rc=1; fi
 adb logcat -d > logcat.txt
 grep "QF " logcat.txt | head -60
-if grep -q "FATAL EXCEPTION" logcat.txt; then echo "The app crashed (FATAL EXCEPTION in logcat)"; rc=1; fi
+if grep -q "FATAL EXCEPTION" logcat.txt; then echo "The app crashed (FATAL EXCEPTION in logcat):"; grep -A12 "FATAL EXCEPTION" logcat.txt | head -30; rc=1; fi
 if [ -z "$(adb shell pidof pl.quickfilm | tr -d '\r')" ]; then echo "The app process is gone"; rc=1; fi
 exit $rc
