@@ -21,7 +21,7 @@
   document.title = 'QuickFilm record ' + name;
 
   // ---- the words ----
-  var choiceKey = 'qf.rec.cam.' + film.id + '.' + sec.key, choice = 'none';
+  var choiceKey = P.cameraKey(film.id, sec.key), choice = 'none';
   try { choice = localStorage.getItem(choiceKey) || 'none'; } catch (e) {}
   var cam = P.cameraFor(sec.kind, choice);
   var wpm = P.WPM; try { wpm = Number(localStorage.getItem('qf.rec.wpm')) || P.WPM; } catch (e) {}
@@ -129,16 +129,14 @@
   // ---- camera choice (middle sections only) ----
   function modes() {
     var box = $('modes'); box.textContent = '';
-    if (sec.kind !== 'middle') { box.appendChild(el('span', 'small', 'Front camera, the words near the lens.')); return; }
-    [['none', 'Voice only'], ['back', 'Back camera']].forEach(function (m) {
-      var b = btn(m[1], cam === m[0] ? 'on' : 'alt', function () {
-        if (cam === m[0] || state === 'rec') return;
-        close(); choice = m[0]; cam = P.cameraFor(sec.kind, choice);
-        try { localStorage.setItem(choiceKey, choice); } catch (e) {}
-        layout(); modes(); open();
-      });
-      box.appendChild(b);
+    if (sec.kind !== 'middle') return;   // the intro and the outro are always the front camera
+    var b = btn('Camera: ' + P.CAMERA_NAME[cam], cam === 'none' ? 'alt' : 'on', function () {
+      if (state === 'rec') return;
+      close(); choice = P.nextCamera(cam); cam = P.cameraFor(sec.kind, choice);
+      try { localStorage.setItem(choiceKey, choice); } catch (e) {}
+      layout(); modes(); open();
     });
+    box.appendChild(b);
   }
 
   // ---- takes ----
@@ -147,8 +145,8 @@
     if (!A || !A.takeList) return;
     var t;
     try { t = JSON.parse(A.takeList(film.id, sec.key)); } catch (e) { fail(e); return; }
-    if (!t.takes.length) { box.appendChild(el('div', 'small', 'No takes yet. Every take is kept.')); return; }
-    box.appendChild(el('div', 'small', t.takes.length + (t.takes.length === 1 ? ' take' : ' takes') + ', every one kept. The film uses ' + t.pick + '.'));
+    if (!t.takes.length) { box.appendChild(el('div', 'small', 'No takes yet.')); return; }
+    box.appendChild(el('div', 'small', t.takes.length + (t.takes.length === 1 ? ' take' : ' takes') + ', using ' + t.pick));
     t.takes.forEach(function (k) {
       var row = el('div', 'take'), info = k.info || {};
       var video = k.files.indexOf(k.name + '.mp4') >= 0;

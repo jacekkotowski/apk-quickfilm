@@ -2,7 +2,7 @@
 // His words are never changed here: the page only passes the text to the core (which only normalises line ends
 // and Unicode form) and marks what is over the budget.
 (function () {
-  var F = window.QFFilm, store = window.QFStore.makeStore();
+  var F = window.QFFilm, P = window.QFPrompter, store = window.QFStore.makeStore();
   var $ = function (id) { return document.getElementById(id); };
   var film = null, dirty = false, areas = [], cards = [], counts = [], overs = [];
 
@@ -68,6 +68,7 @@
       card.appendChild(lab); card.appendChild(ta);
       var ov = el('div', 'overtext'); card.appendChild(ov);
       card.appendChild(recordRow(i));
+      if (i > 0 && i < n - 1) card.appendChild(slideBox(i));
       if (i > 0 && i < n - 1) {
         var bar = el('div', 'bar');
         var up = btn('Up ' + name, 'alt', function () { F.moveSection(film, i, i - 1); touchDirty(); renderSections(); });
@@ -96,13 +97,81 @@
       return t.takes.length + (t.takes.length === 1 ? ' take' : ' takes') + ', using ' + t.pick;
     } catch (e) { return ''; }
   }
+  // The camera of a middle section (the same stored choice as on the record page): None is voice only.
+  function cameraOf(s) { var c = 'none'; try { c = localStorage.getItem(P.cameraKey(film.id, s.key)) || 'none'; } catch (e) {} return P.cameraFor(s.kind, c); }
   function recordRow(i) {
     var s = film.sections[i], bar = el('div', 'bar');
     bar.appendChild(btn('Record ' + F.label(film, i), '', function () {
       try { save(); location.href = 'record.html?id=' + encodeURIComponent(film.id) + '&key=' + encodeURIComponent(s.key); } catch (e) { fail(e); }
     }));
+    if (s.kind === 'middle') {
+      bar.appendChild(btn('Camera ' + F.label(film, i) + ': ' + P.CAMERA_NAME[cameraOf(s)], cameraOf(s) === 'none' ? 'alt' : 'on', function () {
+        try { localStorage.setItem(P.cameraKey(film.id, s.key), P.nextCamera(cameraOf(s))); } catch (e) {}
+        renderSections();
+      }));
+    }
     bar.appendChild(el('span', 'count', takesText(s.key)));
     return bar;
+  }
+  // ---- slide (0.14): a voice section (camera None) may have a template instead of the text card. Only the fields: nothing is drawn yet. ----
+  var KIND_NAME = { none: 'None', title: 'Title', points: 'Points', number: 'Number', code: 'Code', chart: 'Chart', diagram: 'Diagram' };
+  function field(box, id, labelText, value, multi, onInput) {
+    var lab = el('label', '', labelText); lab.setAttribute('for', id);
+    var f = multi ? el('textarea') : el('input'); f.id = id; if (!multi) f.type = 'text';
+    f.value = value; if (multi) f.style.minHeight = '80px';
+    f.addEventListener('input', function () { onInput(f.value); });
+    box.appendChild(lab); box.appendChild(f); return f;
+  }
+  function slideBox(i) {
+    var s = film.sections[i], box = el('div', 'slidebox');
+    if (cameraOf(s) !== 'none') return box;   // a camera section shows its own picture
+    var sl = s.slide, kind = sl ? sl.kind : 'none';
+    var pick = el('select'); pick.id = 'slide-' + i; pick.setAttribute('aria-label', 'Slide of section ' + F.label(film, i));
+    Object.keys(KIND_NAME).forEach(function (k) { var o = el('option', '', 'Slide: ' + KIND_NAME[k]); o.value = k; if (k === kind) o.selected = true; pick.appendChild(o); });
+    box.appendChild(pick);
+    var fields = el('div'), problems = el('div', 'overtext slideprob');
+    // The fields are text boxes; what is parsed from them is saved in the film. A chart or diagram line that does not parse is named, and not saved.
+    function put(next) {
+      try { F.setSlide(film, i, next); touchDirty(); } catch (e) { fail(e); return; }
+      var cur = film.sections[i].slide, msg = F.slideProblems(cur);
+      if (cur && cur.kind === 'chart') msg = msg.concat(F.parseChart(chartText).bad.map(function (b) { return 'Line ' + b.line + ' is not "name: value": ' + b.text; }));
+      if (cur && cur.kind === 'diagram') msg = msg.concat(F.parseDiagram(diagramText).bad.map(function (b) { return 'Line ' + b.line + ' is not "A -> B": ' + b.text; }));
+      problems.textContent = msg.join(' ');
+    }
+    var chartText = sl && sl.kind === 'chart' ? sl.rows.map(function (r) { return r.label + ': ' + r.value; }).join('\n') : '';
+    var diagramText = sl && sl.kind === 'diagram' ? sl.edges.map(function (e) { return e.from + ' -> ' + e.to; }).join('\n') : '';
+    function build() {
+      fields.textContent = ''; var p = 'sl' + i + '-', cur = film.sections[i].slide || {};
+      if (kind === 'title') {
+        field(fields, p + 'title', 'Title', cur.title || '', false, function (v) { cur.title = v; put({ kind: 'title', title: cur.title || '', subtitle: cur.subtitle || '' }); });
+        field(fields, p + 'subtitle', 'Subtitle', cur.subtitle || '', false, function (v) { cur.subtitle = v; put({ kind: 'title', title: cur.title || '', subtitle: cur.subtitle || '' }); });
+      } else if (kind === 'points') {
+        field(fields, p + 'points', 'Points (one per line, 2 to 5)', (cur.points || []).join('\n'), true, function (v) { put({ kind: 'points', points: v.split('\n').filter(function (x) { return x.trim(); }) }); });
+      } else if (kind === 'number') {
+        field(fields, p + 'number', 'Number', cur.number || '', false, function (v) { cur.number = v; put({ kind: 'number', number: cur.number || '', caption: cur.caption || '' }); });
+        field(fields, p + 'caption', 'Caption', cur.caption || '', false, function (v) { cur.caption = v; put({ kind: 'number', number: cur.number || '', caption: cur.caption || '' }); });
+      } else if (kind === 'code') {
+        var upd = function () { put({ kind: 'code', a: cur.a || '', b: cur.b || '', cross: cur.cross || '' }); };
+        field(fields, p + 'a', 'Code A (lines up to ' + F.CODE_MAX + ' characters)', cur.a || '', true, function (v) { cur.a = v; upd(); });
+        field(fields, p + 'b', 'Code B', cur.b || '', true, function (v) { cur.b = v; upd(); });
+        field(fields, p + 'cross', 'Word where the view moves from A to B', cur.cross || '', false, function (v) { cur.cross = v; upd(); });
+      } else if (kind === 'chart') {
+        field(fields, p + 'rows', 'Lines "name: value"', chartText, true, function (v) { chartText = v; put({ kind: 'chart', rows: F.parseChart(v).rows }); });
+      } else if (kind === 'diagram') {
+        field(fields, p + 'edges', 'Lines "A -> B"', diagramText, true, function (v) { diagramText = v; put({ kind: 'diagram', edges: F.parseDiagram(v).edges }); });
+      }
+      var cs = film.sections[i].slide;
+      problems.textContent = F.slideProblems(cs).join(' ');
+    }
+    pick.addEventListener('change', function () {
+      kind = pick.value; var old = film.sections[i].slide;
+      if (kind === 'none') F.setSlide(film, i, null);
+      else if (!old || old.kind !== kind) F.setSlide(film, i, { kind: kind });
+      touchDirty(); build();
+    });
+    build();
+    box.appendChild(fields); box.appendChild(problems);
+    return box;
   }
   function doRemove(i) { try { F.removeSection(film, i); touchDirty(); renderSections(); ok(); } catch (e) { fail(e); } }
   function askRemove(i, bar) {
@@ -156,7 +225,7 @@
       out.appendChild(el('h2', '', 'Exported'));
       if (ex.where) { out.appendChild(el('div', 'small', 'Folder on the phone:')); out.appendChild(el('pre', '', ex.where)); }
       else {
-        out.appendChild(el('div', 'small', 'Desktop browser: download the files.'));
+        
         Object.keys(ex.files).forEach(function (name) { if (ex.files[name] != null) out.appendChild(download(name, ex.files[name])); });
       }
       var written = Object.keys(ex.files).filter(function (k) { return ex.files[k] != null; });
@@ -226,7 +295,7 @@
     var out = $('ai-out'); out.textContent = '';
     var secs = (a.sections || []).map(function (s) { return String(s.text == null ? '' : s.text).trim() === '-' ? '' : String(s.text == null ? '' : s.text); });
     out.appendChild(el('h2', '', 'Gemini suggests (' + TASKS[task] + ')'));
-    out.appendChild(el('div', 'small', 'Nothing in your text has changed. Read the list and the new text, then Accept or Reject.'));
+    
     out.appendChild(el('h2', '', 'Changed or cut'));
     var ch = a.changed || [];
     if (!ch.length) out.appendChild(el('div', 'small', 'Nothing was changed or cut.'));

@@ -101,7 +101,8 @@ else echo "Record Intro was not found"; rc=1; fi
 if tap_text "Record 1"; then
   sleep 6
   take "Section 1 voice" take1.wav || rc=1
-  if tap_text "Back camera"; then sleep 6; take "Section 1 back camera" take2.mp4 || rc=1; else rc=1; fi
+  # The one camera button cycles None -> Front -> Back (a second tap while the front camera opens is the back camera).
+  if tap_text "Camera: None" && sleep 5 && tap_text "Camera: Front"; then sleep 6; take "Section 1 back camera" take2.mp4 || rc=1; else rc=1; fi
   tap_text "Use take1" || rc=1   # the film gets the voice card and the camera sections
   sleep 2; back
 else echo "Record 1 was not found"; rc=1; fi

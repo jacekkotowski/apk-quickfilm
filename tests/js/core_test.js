@@ -292,5 +292,63 @@ test('a film saved before section keys gets them on loading, and a repeated key 
   assert.strictEqual(F.fromJSON(F.toJSON(g)).keysAdded, undefined);
 });
 
+// ---- slides (0.14) ----
+function slideFilm(slide) {
+  return { version: 1, id: 'sl1', title: 't', length: 60, sections: [{ kind: 'intro', text: '' }, { kind: 'middle', text: 'a', key: 'sa', slide: slide }, { kind: 'outro', text: '' }] };
+}
+test('a film without slides loads unchanged and has no slide field', function () {
+  var g = F.fromJSON(slideFilm(undefined));
+  assert.strictEqual(g.sections[1].slide, undefined);
+  assert.strictEqual(JSON.parse(F.toJSON(g)).sections[1].slide, undefined);
+});
+test('every slide kind survives a save and a load', function () {
+  var all = [{ kind: 'title', title: 'Zażółć', subtitle: 'gęślą' }, { kind: 'points', points: ['a', 'b', 'c'] }, { kind: 'number', number: '95%', caption: 'dokładność' },
+    { kind: 'code', a: 'x <- 1', b: 'x + 1', cross: 'plus' }, { kind: 'chart', rows: [{ label: 'A', value: 3 }, { label: 'B', value: 1.5 }] },
+    { kind: 'diagram', edges: [{ from: 'A', to: 'B' }, { from: 'B', to: 'C' }] }];
+  all.forEach(function (sl) {
+    var g = F.fromJSON(F.toJSON(F.fromJSON(slideFilm(sl))));
+    assert.deepStrictEqual(g.sections[1].slide, sl);
+  });
+});
+test('a slide of an unknown kind or with a field of the wrong type is refused', function () {
+  assert.throws(function () { F.fromJSON(slideFilm({ kind: 'video' })); }, /unknown slide kind/);
+  assert.throws(function () { F.fromJSON(slideFilm({ kind: 'points', points: 'a' })); }, /points must be a list/);
+  assert.throws(function () { F.fromJSON(slideFilm({ kind: 'chart', rows: [{ label: 'A', value: 'x' }] })); }, /chart row/);
+  assert.throws(function () { F.fromJSON(slideFilm('title')); }, /not an object/);
+});
+test('a half-written slide is saved and loaded, and slideProblems says what is missing', function () {
+  var f = F.fromJSON(slideFilm(undefined));
+  F.setSlide(f, 1, { kind: 'points', points: ['only one'] });
+  var g = F.fromJSON(F.toJSON(f));
+  assert.deepStrictEqual(g.sections[1].slide.points, ['only one']);
+  assert.ok(/2 to 5/.test(F.slideProblems(g.sections[1].slide)[0]));
+  F.setSlide(f, 1, { kind: 'points', points: ['a', 'b'] });
+  assert.deepStrictEqual(F.slideProblems(f.sections[1].slide), []);
+  F.setSlide(f, 1, { kind: 'points', points: ['1', '2', '3', '4', '5', '6'] });
+  assert.strictEqual(F.slideProblems(f.sections[1].slide).length, 1);
+});
+test('setSlide with null removes the slide, and the intro and outro cannot have one', function () {
+  var f = F.fromJSON(slideFilm({ kind: 'title', title: 'x', subtitle: '' }));
+  F.setSlide(f, 1, null);
+  assert.strictEqual('slide' in f.sections[1], false);
+  assert.throws(function () { F.setSlide(f, 0, { kind: 'title', title: 'x', subtitle: '' }); }, /only a middle/);
+});
+test('code lines over 18 characters are flagged, with side, line and length', function () {
+  var sl = { kind: 'code', a: 'x <- 1\nabcdefghijklmnopqrs', b: 'ok\n\nżółćżółćżółćżółćżółć', cross: '' };
+  assert.deepStrictEqual(F.longCodeLines(sl), [{ side: 'a', line: 2, length: 19 }, { side: 'b', line: 3, length: 20 }]);
+  assert.strictEqual(F.longCodeLines({ kind: 'code', a: 'abcdefghijklmnopqr', b: 'x', cross: '' }).length, 0);
+  assert.ok(F.slideProblems(sl).some(function (m) { return /A line 2 has 19/.test(m); }));
+});
+test('chart lines "name: value" are parsed, a bad line is reported with its number and not guessed', function () {
+  var r = F.parseChart('Ala: 3\n\nKot: 2,5\nbez wartości\nX: abc\nRatio 1:2: 7');
+  assert.deepStrictEqual(r.rows, [{ label: 'Ala', value: 3 }, { label: 'Kot', value: 2.5 }, { label: 'Ratio 1:2', value: 7 }]);
+  assert.deepStrictEqual(r.bad, [{ line: 4, text: 'bez wartości' }, { line: 5, text: 'X: abc' }]);
+});
+test('diagram lines "A -> B" are parsed, a bad line is reported', function () {
+  var r = F.parseDiagram('Dane -> Model\nModel->Wynik\nsam\nA -> B -> C\n -> X');
+  assert.deepStrictEqual(r.edges, [{ from: 'Dane', to: 'Model' }, { from: 'Model', to: 'Wynik' }]);
+  assert.deepStrictEqual(r.bad.map(function (b) { return b.line; }), [3, 4, 5]);
+});
+
 console.log('js: ' + pass + ' passed, ' + fail + ' failed');
 if (fail > 0) process.exit(1);

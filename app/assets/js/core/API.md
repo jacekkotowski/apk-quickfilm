@@ -26,6 +26,26 @@ with the section and names its takes' folder (`films/<id>/<key>/`). `fromJSON` g
 (and replaces a repeated one) and then sets the non-saved flag `film.keysAdded`, so the screen saves the film once.
 `ensureKeys(film)` does the same on any film.
 
+### Slides (0.14)
+
+A middle section may have `slide`, a picture made from templates instead of the text card (a film without it loads
+as before; the engine that draws it comes later). `fromJSON` checks the shape and throws for an unknown kind or a
+field of the wrong type; unfinished content is not an error (a draft must be saved), see `slideProblems`.
+
+| kind | fields |
+|---|---|
+| `title` | `title`, `subtitle` |
+| `points` | `points`: [strings], 2 to 5 when finished |
+| `number` | `number` (text, e.g. `"95%"`), `caption` |
+| `code` | `a`, `b` (text, lines of at most 18 characters), `cross` (the word where the view moves from A to B) |
+| `chart` | `rows`: [{`label`, `value`}] from lines `name: value` (`parseChart`) |
+| `diagram` | `edges`: [{`from`, `to`}] from lines `A -> B` (`parseDiagram`) |
+
+Functions: `setSlide(film, i, slide|null)` (null or kind `"none"` removes it), `parseChart(text)` and
+`parseDiagram(text)` -> `{rows|edges, bad: [{line, text}]}` (a bad line is reported, never guessed),
+`longCodeLines(slide)` -> `[{side, line, length}]` over 18 characters, `slideProblems(slide)` -> sentences ([] = ready).
+`SLIDE_KINDS`, `CODE_MAX` (18).
+
 Always: `sections[0]` is the intro, the last is the outro, at least one middle section
 between them. An intro or outro may be empty text. Text is NFC with `\n` line ends.
 

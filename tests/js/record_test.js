@@ -135,10 +135,16 @@ async function main() {
   check('a re-take keeps the first take and uses the newest', /2 takes/.test(await txt('#takes')) && /take2 \(in use\)/.test(await txt('#takes')), await txt('#takes'));
   await tap('Use take1');
   check('Use take1 chooses the first take', /take1 \(in use\)/.test(await txt('#takes')) && (await js('__calls.join(",")')).indexOf('pick take1') >= 0);
-  await tap('Back camera');
+  await tap('Camera: None');
+  check('the camera button of a voice section goes to the front camera first', (await js('__calls.slice(-3).join(",")')) === 'close,perm 1,open front' && (await txt('#modes')) === 'Camera: Front', await js('__calls.join(",")'));
+  await tap('Camera: Front');
   check('the back camera choice reopens with the camera and puts the words in a band at the top', (await js('__calls.slice(-3).join(",")')) === 'close,perm 1,open back' && (await js('document.getElementById("prompt").className')) === 'lens', await js('__calls.join(",")'));
+  check('the choice is kept under the same key as before, "back" for the back camera', (await js('localStorage.getItem("qf.rec.cam.frec1.sabc")')) === 'back');
   check('the page is see-through over the camera picture', (await js('getComputedStyle(document.body).backgroundColor')) === 'rgba(0, 0, 0, 0)');
   check('the back link goes to this film\'s write screen', /write\.html\?id=frec1$/.test(await js('document.getElementById("b-back").href')));
+
+  await tap('Camera: Back');
+  check('the third tap is voice only again', (await txt('#modes')) === 'Camera: None' && (await js('document.getElementById("prompt").className')) === 'full' && (await js('localStorage.getItem("qf.rec.cam.frec1.sabc")')) === 'none');
 
   await go('record.html?id=frec1&key=intro');
   check('the intro is filmed with the front camera, the words near the lens', (await js('__calls.join(",")')).indexOf('open front') >= 0 && (await js('document.getElementById("prompt").className')) === 'lens', await js('__calls.join(",")'));

@@ -7,7 +7,7 @@
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
   function btn(text, cls, fn) { var b = el('button', cls, text); b.type = 'button'; b.addEventListener('click', fn); return b; }
 
-  $('where').textContent = store.hasBridge ? 'Films are kept on this phone.' : 'No Android bridge (desktop browser): films are kept in this browser.';
+  $('where').textContent = store.hasBridge ? '' : 'No Android bridge (desktop browser): films are kept in this browser.';
 
   function lengthText(l) { return l === 60 ? '1 min' : l === 180 ? '3 min' : 'no length limit'; }
 

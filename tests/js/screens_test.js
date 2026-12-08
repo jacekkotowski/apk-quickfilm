@@ -129,7 +129,7 @@ async function main() {
   check('gone after Yes', /No films yet/.test(await txt('#list')));
 
 
-  // ---- Step 4: Settings, and Write/Cut with AI (a stub bridge; the real Gemini call needs his key and is not tested here) ----
+  // ---- Step 4: Settings, and Write and Cut (the radiation-sign buttons) (a stub bridge; the real Gemini call needs his key and is not tested here) ----
   await go('films.html');
   check('Films has a Settings button', (await texts()).indexOf('Settings') >= 0);
   await tap('Settings');
@@ -187,15 +187,15 @@ async function main() {
   await tap('Save');
   await js('window.__st.key = ""');
   await tap('No limit');
-  await tap('Cut with AI');
-  check('Cut with AI with no target length says so in one line', /target length/.test(await txt('#ai-msg')), await txt('#ai-msg'));
+  await tap('\u2622\ufe0f Cut');
+  check('\u2622\ufe0f Cut with no target length says so in one line', /target length/.test(await txt('#ai-msg')), await txt('#ai-msg'));
   await tap('1 min');
-  await tap('Cut with AI');
+  await tap('\u2622\ufe0f Cut');
   check('no key: a clear one-line message and nothing changes', /No Gemini key/.test(await txt('#ai-msg')) && (await val('#sec-1')) === 'Zdanie jeden. Zdanie jeden jeszcze raz. Zdanie trzy.', await txt('#ai-msg'));
   await js('window.__st.key = "K"');
   await js('window.__st.next = { t: "done", task: "cut", answer: JSON.stringify({ task: "cut", changed: [{ where: "1", what: "cut", was: "Zdanie jeden jeszcze raz.", why: "says it twice", seconds_saved: 2 }],'
     + ' sections: [{ id: "intro", text: "Wstęp stary.", words: 2 }, { id: "1", text: "Zdanie jeden. Zdanie trzy.", words: 4 }, { id: "outro", text: "Koniec stary.", words: 2 }] }) }');
-  await tap('Cut with AI');
+  await tap('\u2622\ufe0f Cut');
   await sleep(400);
   const call = await js('window.__st.calls[window.__st.calls.length-1]');
   check('the cut request is task cut with the word budget and his text', call[0] === 'cut' && /TARGET: 88 words/.test(call[1]) && /\[1\]\nZdanie jeden\. Zdanie jeden jeszcze raz\. Zdanie trzy\./.test(call[1]) && /\[outro\]\nKoniec stary\./.test(call[1]), call);
@@ -204,19 +204,43 @@ async function main() {
   check('his text is untouched before Accept', (await val('#sec-1')) === 'Zdanie jeden. Zdanie jeden jeszcze raz. Zdanie trzy.', await val('#sec-1'));
   await tap('Reject');
   check('Reject leaves his text and clears the answer', (await val('#sec-1')) === 'Zdanie jeden. Zdanie jeden jeszcze raz. Zdanie trzy.' && (await txt('#ai-out')) === '', await txt('#ai-out'));
-  await tap('Cut with AI'); await sleep(400);
+  await tap('\u2622\ufe0f Cut'); await sleep(400);
   await tap('Accept');
   check('Accept puts the new text in', (await val('#sec-1')) === 'Zdanie jeden. Zdanie trzy.' && (await val('#sec-0')) === 'Wstęp stary.', await val('#sec-1'));
   check('Accept marks the film as not saved', (await txt('#status')) === 'Not saved');
   await js('window.__st.next = { t: "error", task: "write", message: "Gemini\'s free limit is reached for now. Try again later." }');
-  await tap('Write with AI'); await sleep(400);
+  await tap('\u2622\ufe0f Write'); await sleep(400);
   check('the free-limit error is one line and the text stays', (await txt('#ai-msg')) === "Gemini's free limit is reached for now. Try again later." && (await val('#sec-1')) === 'Zdanie jeden. Zdanie trzy.', await txt('#ai-msg'));
   check('the buttons work again after an error', (await js('document.querySelector("#b-ai-write").disabled')) === false);
   await js('window.__st.next = { t: "done", task: "write", answer: JSON.stringify({ task: "write", changed: [], sections: [{ id: "intro", text: "A." }, { id: "1", text: "B." }, { id: "2", text: "C." }, { id: "outro", text: "D." }] }) }');
-  await tap('Write with AI'); await sleep(400);
+  await tap('\u2622\ufe0f Write'); await sleep(400);
   check('an empty changed list says nothing was changed', /Nothing was changed or cut/.test(await txt('#ai-out')), await txt('#ai-out'));
   await tap('Accept');
   check('a different number of sections makes the sections again', (await js('document.querySelectorAll("#sections textarea").length')) === 4 && (await val('#sec-2')) === 'C.', await js('document.querySelectorAll("#sections textarea").length'));
+  // ---- 0.14: slide fields on a voice section (camera None) ----
+  await tap('Save');
+  const pickKind = function (i, k) { return js('(function(){var s=document.getElementById("slide-' + i + '");s.value=' + JSON.stringify(k) + ';s.dispatchEvent(new Event("change"))})()'); };
+  const savedSlide = async function () { return JSON.parse(await js('localStorage.getItem("qf.film.' + id2 + '")')).sections[1].slide; };
+  check('a voice section offers the slide picker, starting at None', (await val('#slide-1')) === 'none' && (await savedSlide()) === undefined);
+  await pickKind(1, 'code');
+  await type('#sl1-a', 'x <- 1\nabcdefghijklmnopqrs');
+  await type('#sl1-b', 'x + 1');
+  check('a code line over 18 characters is named on the screen', /A line 2 has 19/.test(await txt('#sections .slideprob')), await txt('#sections .slideprob'));
+  await tap('Save');
+  check('the code slide is saved in the film', JSON.stringify(await savedSlide()) === JSON.stringify({ kind: 'code', a: 'x <- 1\nabcdefghijklmnopqrs', b: 'x + 1', cross: '' }), JSON.stringify(await savedSlide()));
+  await pickKind(1, 'chart');
+  await type('#sl1-rows', 'Ala: 3\nKot dwa\nPies: 2,5');
+  check('a bad chart line is reported and not saved', /Line 2 is not "name: value": Kot dwa/.test(await txt('#sections .slideprob')), await txt('#sections .slideprob'));
+  await tap('Save');
+  check('the good chart lines are saved as rows', JSON.stringify((await savedSlide()).rows) === JSON.stringify([{ label: 'Ala', value: 3 }, { label: 'Pies', value: 2.5 }]), JSON.stringify(await savedSlide()));
+  await go('write.html?id=' + id2);
+  check('the slide survives a reload and shows its fields', (await val('#slide-1')) === 'chart' && (await val('#sl1-rows')) === 'Ala: 3\nPies: 2.5', await val('#sl1-rows'));
+  await pickKind(1, 'none'); await tap('Save');
+  check('None removes the slide', (await savedSlide()) === undefined);
+  await tap('Camera 1: None');
+  check('the camera button of a section cycles to Front, and a camera section has no slide picker', (await js('!!document.getElementById("slide-1")')) === false && (await texts()).indexOf('Camera 1: Front') >= 0);
+  await tap('Camera 1: Front'); await tap('Camera 1: Back');
+  check('after Back comes None again and the picker returns', (await js('!!document.getElementById("slide-1")')) === true);
   await go('films.html'); await tap('Delete 1'); await tap('Yes, delete 1');
 
   ws.close(); proc.kill(); server.close();

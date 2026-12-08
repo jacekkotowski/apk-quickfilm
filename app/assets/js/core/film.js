@@ -188,9 +188,95 @@
     if (s.length < 3 || s[0].kind !== 'intro' || s[s.length - 1].kind !== 'outro') throw new Error('a film is intro, sections, outro');
     for (var i = 1; i < s.length - 1; i++) if (s[i].kind !== 'middle') throw new Error('section ' + i + ' is not a middle section');
     for (var j = 0; j < s.length; j++) if (typeof s[j].text !== 'string') throw new Error('section ' + j + ' has no text');
+    for (var k = 1; k < s.length - 1; k++) if (s[k].slide != null) s[k].slide = checkSlide(s[k].slide, 'section ' + k);
     o.length = checkLength(o.length);
     if (!(o.rate > 0)) o.rate = RATE;
     return ensureKeys(o);
+  }
+
+
+  // ---- slides (0.14): optional section.slide = {kind, ...}; a film without it loads as before ----
+  // Shapes (the engine draws them later): title {title, subtitle}, points {points: [2..5]}, number {number, caption},
+  // code {a, b, cross}, chart {rows: [{label, value}]}, diagram {edges: [{from, to}]}.
+  var SLIDE_KINDS = ['title', 'points', 'number', 'code', 'chart', 'diagram'];
+  var CODE_MAX = 18;   // characters per code line that still read on the phone (evidence-short skill)
+  function str(x) { return typeof x === 'string' ? clean(x) : ''; }
+  // "name: value" per line. The value is the text after the last colon, a number (comma or dot). Returns {rows, bad:[{line, text}]}.
+  function parseChart(text) {
+    var rows = [], bad = [];
+    clean(text).split('\n').forEach(function (raw, i) {
+      var t = raw.trim(); if (!t) return;
+      var k = t.lastIndexOf(':'), label = k > 0 ? t.slice(0, k).trim() : '', v = k > 0 ? t.slice(k + 1).trim().replace(',', '.') : '';
+      if (label && /^-?(\d+\.?\d*|\.\d+)$/.test(v)) rows.push({ label: label, value: Number(v) }); else bad.push({ line: i + 1, text: t });
+    });
+    return { rows: rows, bad: bad };
+  }
+  // "A -> B" per line. Returns {edges, bad}.
+  function parseDiagram(text) {
+    var edges = [], bad = [];
+    clean(text).split('\n').forEach(function (raw, i) {
+      var t = raw.trim(); if (!t) return;
+      var p = t.split('->').map(function (x) { return x.trim(); });
+      if (p.length === 2 && p[0] && p[1]) edges.push({ from: p[0], to: p[1] }); else bad.push({ line: i + 1, text: t });
+    });
+    return { edges: edges, bad: bad };
+  }
+  // A slide with the shape checked and the strings cleaned; throws only for a wrong shape (an unknown kind, a field of the wrong type).
+  // Content that is merely unfinished (one point, an empty title) is not an error here: see slideProblems.
+  function checkSlide(sl, where) {
+    var bad = function (m) { throw new Error(where + ': ' + m); };
+    if (!sl || typeof sl !== 'object' || Array.isArray(sl)) bad('slide is not an object');
+    if (SLIDE_KINDS.indexOf(sl.kind) < 0) bad('unknown slide kind ' + JSON.stringify(sl.kind));
+    function strs(a, f) { if (!Array.isArray(a) || a.some(function (x) { return typeof x !== 'string'; })) bad(f + ' must be a list of text'); return a.map(clean); }
+    switch (sl.kind) {
+      case 'title': return { kind: 'title', title: str(sl.title), subtitle: str(sl.subtitle) };
+      case 'points': return { kind: 'points', points: strs(sl.points == null ? [] : sl.points, 'points') };
+      case 'number': return { kind: 'number', number: typeof sl.number === 'number' ? String(sl.number) : str(sl.number), caption: str(sl.caption) };
+      case 'code': return { kind: 'code', a: str(sl.a), b: str(sl.b), cross: str(sl.cross) };
+      case 'chart':
+        if (sl.rows != null && !Array.isArray(sl.rows)) bad('rows must be a list');
+        return { kind: 'chart', rows: (sl.rows || []).map(function (r) {
+          if (!r || typeof r.label !== 'string' || typeof r.value !== 'number' || !isFinite(r.value)) bad('a chart row is {label, value}');
+          return { label: clean(r.label), value: r.value }; }) };
+      default:
+        if (sl.edges != null && !Array.isArray(sl.edges)) bad('edges must be a list');
+        return { kind: 'diagram', edges: (sl.edges || []).map(function (e) {
+          if (!e || typeof e.from !== 'string' || typeof e.to !== 'string') bad('a diagram edge is {from, to}');
+          return { from: clean(e.from), to: clean(e.to) }; }) };
+    }
+  }
+  // Code lines over CODE_MAX characters: [{side: 'a'|'b', line, length}] (line from 1).
+  function longCodeLines(sl) {
+    var out = [];
+    if (!sl || sl.kind !== 'code') return out;
+    ['a', 'b'].forEach(function (side) {
+      clean(sl[side]).split('\n').forEach(function (l, i) { var n = Array.from(l.replace(/\s+$/, '')).length; if (n > CODE_MAX) out.push({ side: side, line: i + 1, length: n }); });
+    });
+    return out;
+  }
+  // What is still wrong with a slide, as plain sentences for the screen ([] = ready to be drawn).
+  function slideProblems(sl) {
+    var p = [];
+    if (!sl) return p;
+    if (sl.kind === 'title' && !sl.title.trim()) p.push('The title is empty.');
+    if (sl.kind === 'points') {
+      var n = sl.points.filter(function (x) { return x.trim(); }).length;
+      if (n < 2 || n > 5) p.push('Points: 2 to 5 lines (now ' + n + ').');
+    }
+    if (sl.kind === 'number' && !sl.number.trim()) p.push('The number is empty.');
+    if (sl.kind === 'code') {
+      if (!sl.a.trim() || !sl.b.trim()) p.push('Code needs both A and B.');
+      longCodeLines(sl).forEach(function (l) { p.push('Code ' + l.side.toUpperCase() + ' line ' + l.line + ' has ' + l.length + ' characters (most ' + CODE_MAX + ').'); });
+    }
+    if (sl.kind === 'chart' && sl.rows.length < 2) p.push('Chart: at least 2 lines "name: value".');
+    if (sl.kind === 'diagram' && sl.edges.length < 1) p.push('Diagram: at least 1 line "A -> B".');
+    return p;
+  }
+  // Sets (or with null / kind "none" removes) the slide of a middle section.
+  function setSlide(film, i, slide) {
+    if (i < 1 || i > film.sections.length - 2) throw new Error('only a middle section has a slide');
+    if (!slide || slide.kind === 'none') delete film.sections[i].slide; else film.sections[i].slide = checkSlide(slide, 'section ' + i);
+    return touch(film);
   }
 
   // ---- export to the desktop ----
@@ -254,7 +340,8 @@
     clean: clean, wordsOf: wordsOf, countWords: countWords, paragraphs: paragraphs,
     newFilm: newFilm, split: split, fromText: fromText, setText: setText, setTitle: setTitle, setLength: setLength, setRate: setRate,
     addSection: addSection, removeSection: removeSection, moveSection: moveSection, label: label, ensureKeys: ensureKeys,
-    allowance: allowance, budget: budget, toJSON: toJSON, fromJSON: fromJSON,
+    SLIDE_KINDS: SLIDE_KINDS, CODE_MAX: CODE_MAX, parseChart: parseChart, parseDiagram: parseDiagram, setSlide: setSlide,
+    longCodeLines: longCodeLines, slideProblems: slideProblems, allowance: allowance, budget: budget, toJSON: toJSON, fromJSON: fromJSON,
     folderName: folderName, slug: slug, exportFiles: exportFiles, utf8: utf8 };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.QFFilm = api;
 })(typeof self !== 'undefined' ? self : this);

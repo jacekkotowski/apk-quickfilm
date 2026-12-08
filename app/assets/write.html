@@ -34,15 +34,15 @@
   <div class="small" id="allow"></div>
 
   <div class="bar">
-    <button type="button" id="b-ai-write" class="alt">Write with AI</button>
-    <button type="button" id="b-ai-cut" class="alt">Cut with AI</button>
+    <button type="button" id="b-ai-write" class="alt">☢️ Write</button>
+    <button type="button" id="b-ai-cut" class="alt">☢️ Cut</button>
   </div>
   <div class="small" id="ai-msg"></div>
   <div id="ai-out"></div>
 
   <details id="paste-box">
   <summary id="paste-sum">Paste and split</summary>
-  <label for="paste">Paste your whole text here (paragraphs are separated by a blank line)</label>
+  <label for="paste">Whole text (a blank line between paragraphs)</label>
   <textarea id="paste" placeholder="Paste text"></textarea>
   <label class="check"><input type="checkbox" id="o-intro" checked> First paragraph is the intro</label>
   <label class="check"><input type="checkbox" id="o-outro" checked> Last paragraph is the outro</label>
@@ -61,6 +61,7 @@
 </div>
 <script src="js/core/film.js"></script>
 <script src="js/core/store.js"></script>
+<script src="js/core/prompter.js"></script>
 <script src="js/screens/write.js"></script>
 </body>
 </html>
