@@ -137,6 +137,13 @@ public class T {
         eq("the export folder's name on disk keeps its Polish letters", "Żółw", new File(root, "export").list()[0]);
         eq("no .part file is left behind", false, new File(where, "narration.txt.part").exists());
 
+        eq("a decoder that only flips the picture upside down (the usual SurfaceTexture matrix) has not turned it", false,
+            Cut.decoderTurned(new float[] { 1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1, 0, 0, 1, 0, 1 }));
+        eq("a decoder that turned the picture 90 degrees is noticed (its matrix swaps the axes)", true,
+            Cut.decoderTurned(new float[] { 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 }));
+        eq("a decoder that turned the picture 270 degrees is noticed", true,
+            Cut.decoderTurned(new float[] { 0, -1, 0, 0, -1, 0, 0, 0, 0, 0, 1, 0, 1, 1, 0, 1 }));
+
         // Captions (plan §7): his words, word for word, laid on the speech in his take.
         eq("a script becomes one caption per sentence, a sentence over seven words split evenly",
             "[Hello there., This is a much longer sentence that, has more than seven words in it!, End]",

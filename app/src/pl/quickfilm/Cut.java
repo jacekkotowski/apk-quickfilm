@@ -56,6 +56,9 @@ final class Cut {
      * decoded frame, for a frame dw x dh shown turned clockwise by deg (the MP4's rotation flag). The shown picture
      * is cut to 9:16 around its centre, never stretched.
      */
+    /** True when a SurfaceTexture matrix (column-major 4x4) swaps the picture's axes: the decoder turned it 90 or 270 degrees. */
+    static boolean decoderTurned(float[] m) { return Math.abs(m[0]) < Math.abs(m[1]); }
+
     static float[] sourceUv(float u, float v, int dw, int dh, int deg) {
         boolean side = deg == 90 || deg == 270;
         double w = side ? dh : dw, h = side ? dw : dh, want = 9.0 / 16.0, a = w / h;

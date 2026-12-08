@@ -311,7 +311,16 @@ final class Maker {
                 dec.releaseOutputBuffer(o, true);
                 synchronized (got) { long until = System.currentTimeMillis() + 2500; while (!ready[0] && System.currentTimeMillis() < until) got.wait(100); }
                 if (!ready[0]) throw new IOException(p.label + ": a picture from the take did not arrive");
-                st.updateTexImage(); st.getTransformMatrix(m); have = true;
+                st.updateTexImage(); st.getTransformMatrix(m);
+                if (!have && Cut.decoderTurned(m)) {
+                    // Some decoders turn the picture by the flag even with KEY_ROTATION 0 (his phone, 0.10 and 0.11:
+                    // sideways and stretched). Then the picture is already upright: crop it only, do not turn it again.
+                    boolean side = deg == 90 || deg == 270;
+                    for (int i = 0; i < 4; i++) { float[] q = Cut.sourceUv(corners[i][0], corners[i][1], side ? dh : dw, side ? dw : dh, 0); uvs[2 * i] = q[0]; uvs[2 * i + 1] = q[1]; }
+                    uv = floats(uvs);
+                }
+                if (!have) Log.i("QuickFilm", "QF make " + p.label + ": decoder " + (Cut.decoderTurned(m) ? "turned the picture itself, cropped only" : "did not turn the picture, turned by " + deg) + ", matrix " + java.util.Arrays.toString(m));
+                have = true;
             }
         } finally {
             try { dec.stop(); } catch (Exception ignored) {}

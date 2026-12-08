@@ -1,4 +1,16 @@
-## QuickFilm 0.11: captions
+## QuickFilm 0.12: the intro upright on phones whose decoder turns the picture itself
+
+**What is fixed**
+- On your phone the intro was still turned 90 degrees and stretched in 0.11 (0.10's fix worked only on the emulator). Cause, reasoned from your report: your phone's decoder turns the take's picture by its rotation flag even when told not to, and the app turned it again. The app now looks at the first decoded picture: if the decoder has already turned it, the app only crops it. It writes which case it found in its log ("QF make Intro: decoder ...").
+
+**Try on the phone**
+1. Install over 0.11 (same key).
+2. Make the film again. Is the intro upright and not stretched?
+
+**Known limits**
+- Not tested on your phone. On the CI emulator the decoder does not turn the picture, so the new branch runs only on phones like yours.
+
+## Earlier: QuickFilm 0.11: captions
 
 **What is new**
 - Camera sections (intro, outro, any section filmed) get captions from your script, word for word: one line per sentence, a sentence over 7 words split evenly. The lines are laid on your speech in the take: the app finds where you speak by the sound level and gives each line a share of the speaking time by its length, so your pauses are gaps between captions. No speech model, offline.
