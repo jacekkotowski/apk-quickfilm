@@ -99,7 +99,10 @@ for f in $(find takes -name 'take*.mp4' -o -name 'take*.wav' | grep -v raw | sor
   case "$f" in *.mp4) echo "  boxes: $(python3 -c 'import sys,struct
 d=open(sys.argv[1],"rb").read(); i=0; o=[]
 while i+8<=len(d):
-  n,t=struct.unpack(">I4s",d[i:i+8]); o.append("%s@%d+%d"%(t.decode("latin1"),i,n))
+  n,t=struct.unpack(">I4s",d[i:i+8])
+  if n==1: n=struct.unpack(">Q",d[i+8:i+16])[0]
+  elif n==0: n=len(d)-i
+  o.append("%s@%d+%d"%(t.decode("latin1"),i,n))
   if n<8: o.append("BAD SIZE"); break
   i+=n
 o.append("end %d"%len(d)); print(" ".join(o))' "$f")";; esac
@@ -112,6 +115,7 @@ if tap_text "Make film"; then
   else echo "Make film did not finish in 300 s"; rc=1; fi
   if wait_log "QF play [a-z]* film" 30; then adb logcat -d | grep "QF play [a-z]* film" | tail -1; else echo "The app's player said nothing about the film"; rc=1; fi
   adb logcat -d | grep -q "QF play error film" && { echo "The film does not play in the app"; rc=1; }
+  adb logcat -d | grep "QF serve .*\.mp4" | grep -v "take[0-9]*\.mp4" | tail -10
   adb exec-out screencap -p > smoke_film.png
   F=$(adb shell ls /sdcard/Movies/QuickFilm/ | tr -d '\r' | head -1)
   if [ -n "$F" ] && adb pull "/sdcard/Movies/QuickFilm/$F" film.mp4 > /dev/null; then

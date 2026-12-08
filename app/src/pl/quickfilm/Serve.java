@@ -96,4 +96,25 @@ public final class Serve {
             return null;
         }
     }
+
+    /**
+     * The body of a range response: the file from its FIRST byte up to and including the range's last byte.
+     * Android WebView applies the request's Range itself to the stream it is given: it skips to the range's first
+     * byte before reading (Chromium bug 571186732, AndroidStreamReaderURLLoader). A body that already started at
+     * that byte was skipped twice, and an MP4 failed with "FFmpegDemuxer: data source error" whenever the player
+     * jumped ahead (QuickFilm 0.4 to 0.8). available() is what is left, so WebView's range check passes.
+     */
+    public static java.io.InputStream rangeBody(java.io.InputStream file, long[] rg) {
+        final java.io.InputStream in = file; final long[] left = { rg[1] + 1 };
+        return new java.io.InputStream() {
+            @Override public int read() throws java.io.IOException { if (left[0] <= 0) return -1; int b = in.read(); if (b >= 0) left[0]--; return b; }
+            @Override public int read(byte[] b, int o, int l) throws java.io.IOException {
+                if (left[0] <= 0) return -1;
+                int k = in.read(b, o, (int) Math.min(l, left[0])); if (k > 0) left[0] -= k; return k;
+            }
+            @Override public long skip(long n) throws java.io.IOException { long k = in.skip(Math.min(n, left[0])); if (k > 0) left[0] -= k; return Math.max(0, k); }
+            @Override public int available() { return (int) Math.min(Integer.MAX_VALUE, left[0]); }
+            @Override public void close() throws java.io.IOException { in.close(); }
+        };
+    }
 }

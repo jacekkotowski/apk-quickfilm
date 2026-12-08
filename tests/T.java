@@ -16,6 +16,15 @@ public class T {
         if (String.valueOf(want).equals(String.valueOf(got))) pass++; else { fail++; System.out.println("FAIL " + name + ": want " + want + " got " + got); }
     }
 
+    /** What Android WebView does with an intercepted range response: skip to the range start, then read to the end. */
+    static String webviewRead(byte[] file, long[] rg) throws Exception {
+        java.io.InputStream in = Serve.rangeBody(new java.io.ByteArrayInputStream(file), rg);
+        long left = rg[0]; while (left > 0) { long k = in.skip(left); if (k <= 0) break; left -= k; }
+        StringBuilder b = new StringBuilder(); int c;
+        while ((c = in.read()) >= 0) b.append(b.length() == 0 ? "" : ",").append(c);
+        return b.toString();
+    }
+
     public static void main(String[] a) throws Exception {
         eq("mime js", "text/javascript", Serve.mime("a/b.js"));
         eq("mime mjs", "text/javascript", Serve.mime("x.MJS"));
@@ -47,6 +56,14 @@ public class T {
         eq("range multi", null, join(Serve.range("bytes=0-1,5-6", 100)));
         eq("range junk", null, join(Serve.range("bytes=x-y", 100)));
         eq("range none", null, join(Serve.range(null, 100)));
+        // Android WebView applies the Range itself to the stream it is given (skips to its first byte; Chromium bug
+        // 571186732). So a range body starts at byte 0 of the file and stops after the range's last byte.
+        byte[] file = new byte[100]; for (int i = 0; i < 100; i++) file[i] = (byte) i;
+        eq("a range body read as WebView reads it (skip to the start, then read) gives exactly the asked bytes",
+            "40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59", webviewRead(file, Serve.range("bytes=40-59", 100)));
+        eq("a range to the end read as WebView reads it gives the file's end", "97,98,99", webviewRead(file, Serve.range("bytes=97-", 100)));
+        eq("a range body tells WebView how much it holds from its start (the range check uses it)", 60,
+            Serve.rangeBody(new java.io.ByteArrayInputStream(file), Serve.range("bytes=40-59", 100)).available());
         eq("hex", "00ff10", Download.hex(new byte[]{0, (byte) 255, 16}));
 
         final byte[] body = "hello quickfilm".getBytes(StandardCharsets.UTF_8);

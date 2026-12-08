@@ -206,25 +206,9 @@ public class MainActivity extends Activity {
             h.put("Content-Length", String.valueOf(len));
             return new WebResourceResponse(m, enc, 200, "OK", h, in);
         }
-        long skipped = 0;
-        while (skipped < rg[0]) { long k = in.skip(rg[0] - skipped); if (k <= 0) break; skipped += k; }
         h.put("Content-Range", "bytes " + rg[0] + "-" + rg[1] + "/" + len);
         h.put("Content-Length", String.valueOf(rg[1] - rg[0] + 1));
-        return new WebResourceResponse(m, enc, 206, "Partial Content", h, new LimitedStream(in, rg[1] - rg[0] + 1));
-    }
-
-    /** Reads at most n bytes of another stream. */
-    private static final class LimitedStream extends InputStream {
-        private final InputStream in; private long left;
-        LimitedStream(InputStream in, long n) { this.in = in; this.left = n; }
-        @Override public int read() throws IOException { if (left <= 0) return -1; int b = in.read(); if (b >= 0) left--; return b; }
-        @Override public int read(byte[] b, int o, int l) throws IOException {
-            if (left <= 0) return -1;
-            int k = in.read(b, o, (int) Math.min(l, left));
-            if (k > 0) left -= k;
-            return k;
-        }
-        @Override public void close() throws IOException { in.close(); }
+        return new WebResourceResponse(m, enc, 206, "Partial Content", h, Serve.rangeBody(in, rg)); // WebView skips to rg[0] itself
     }
 
     // ---- the bridge ----
