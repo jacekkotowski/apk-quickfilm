@@ -169,6 +169,45 @@ public class T {
             String.format(java.util.Locale.ROOT, "%.1f %.1f %.1f", Captions.alpha(cs.get(0), 22), Captions.alpha(cs.get(0), 38), Captions.alpha(cs.get(0), 54)));
         eq("no caption before the first words", null, Captions.at(cs, 10));
 
+        // Slides (0.14): step pictures saved by the page, shown by Maker on his speech.
+        File sroot = Files.createTempDirectory("qfslides").toFile();
+        eq("a slide step's name is a file in the section's slide folder",
+            new File(sroot, "films/f1/s1a/slide/step3.png").getPath(), String.valueOf(Slides.file(sroot, "films/f1/s1a/slide/step3.png")));
+        eq("slide.json is a slide file", true, Slides.file(sroot, "films/f1/intro/slide/slide.json") != null);
+        eq("a name leaving the films folder is refused", null, Slides.file(sroot, "films/../x/slide/step0.png"));
+        eq("a step past the last one allowed, a step with a leading zero and any other file are refused", "null null null null",
+            Slides.file(sroot, "films/f1/s1/slide/step12.png") + " " + Slides.file(sroot, "films/f1/s1/slide/step01.png") + " "
+            + Slides.file(sroot, "films/f1/s1/slide/take1.wav") + " " + Slides.file(sroot, "films/f1/s1/take1.png"));
+        byte[] png = { (byte) 0x89, 'P', 'N', 'G' };
+        for (int k = 0; k < 4; k++) Slides.save(sroot, "films/f1/s1/slide/step" + k + ".png", png);
+        String sj = Slides.save(sroot, "films/f1/s1/slide/slide.json", "{\"kind\":\"points\",\"steps\":4,\"texts\":[\"\",\"Jeden\",\"Dwa\",\"Trzy ąę\"]}".getBytes(StandardCharsets.UTF_8));
+        eq("a saved slide.json is in the section's slide folder", true, sj.endsWith("films" + File.separator + "f1" + File.separator + "s1" + File.separator + "slide" + File.separator + "slide.json"));
+        File sec = Takes.dir(sroot, "f1", "s1");
+        eq("a saved slide is read with its steps' texts, Polish letters kept", "points 4 steps [, Jeden, Dwa, Trzy ąę] 4", Slides.read(sec) + " " + Slides.read(sec).pngs.size());
+        Slides.save(sroot, "films/f1/s1/slide/slide.json", "{\"kind\":\"points\",\"steps\":2,\"texts\":[\"\",\"Jeden\"]}".getBytes(StandardCharsets.UTF_8));
+        eq("a slide saved again with fewer steps loses the older steps past its count", "false true",
+            new File(sec, "slide/step2.png").exists() + " " + new File(sec, "slide/step1.png").exists());
+        eq("a slide.json that is not {kind, steps, texts} is refused", true,
+            Slides.save(sroot, "films/f1/s1/slide/slide.json", "{\"steps\":3,\"texts\":[\"a\"]}".getBytes(StandardCharsets.UTF_8)).startsWith("error:"));
+        new File(sec, "slide/step1.png").delete();
+        eq("a slide with a step picture missing is not used (the section is a text card)", null, Slides.read(sec));
+        eq("an empty slide.json removes the slide", "removed false",
+            Slides.save(sroot, "films/f1/s1/slide/slide.json", new byte[0]) + " " + new File(sec, "slide").exists());
+        eq("a section without a slide folder has no slide", null, Slides.read(Takes.dir(sroot, "f1", "s9")));
+
+        List<String> st = new ArrayList<>(); st.add(""); st.add("aaaa"); st.add("bbbb");
+        eq("step 0 is at the section's start and each next step 0.1 s before its letters' share of the speech", "[0, 26, 60]",
+            java.util.Arrays.toString(Slides.starts(st, sp, 96)));
+        eq("with no speech found the steps share the whole section by letters", "[0, 10, 50]",
+            java.util.Arrays.toString(Slides.starts(st, null, 96)));
+        List<String> many = new ArrayList<>(); for (int k = 0; k < 6; k++) many.add("x");
+        eq("steps stay at least one crossfade apart and inside a short section", "[0, 10, 20, 23, 23, 23]",
+            java.util.Arrays.toString(Slides.starts(many, null, 24)));
+        int[] s3 = Slides.starts(st, sp, 96);
+        eq("the step shown is the last one that has started", "0 0 1 1 2", Slides.stepAt(s3, 0) + " " + Slides.stepAt(s3, 25) + " " + Slides.stepAt(s3, 26) + " " + Slides.stepAt(s3, 59) + " " + Slides.stepAt(s3, 95));
+        eq("a step fades in over 0.4 s and then stays", "1.0 0.1 0.5 1.0 1.0",
+            String.format(java.util.Locale.ROOT, "%.1f %.1f %.1f %.1f %.1f", Slides.alpha(s3, 0, 3), Slides.alpha(s3, 1, 26), Slides.alpha(s3, 1, 30), Slides.alpha(s3, 1, 35), Slides.alpha(s3, 2, 90)));
+
         System.out.println(pass + " passed, " + fail + " failed");
         if (fail > 0) System.exit(1);
     }

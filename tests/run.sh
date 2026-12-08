@@ -17,3 +17,4 @@ java -cp $O pl.quickfilm.AiT 2>&1 | grep -v "^Picked up"; [ "${PIPESTATUS[0]}" =
 node tests/js/core_test.js
 node tests/js/screens_test.js
 node tests/js/record_test.js
+node tests/js/slides_test.js

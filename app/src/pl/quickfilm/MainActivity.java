@@ -245,6 +245,8 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface public String saveResult(String name, String text) {
+            // A slide's slide.json (0.14, Slides.java): films/<film>/<key>/slide/slide.json; empty text removes the slide.
+            if (name != null && name.startsWith("films/")) return Slides.save(getFilesDir(), name, String.valueOf(text == null ? "" : text).getBytes(StandardCharsets.UTF_8));
             String n = Serve.safeName(name);
             if (n == null) return "error:bad name";
             try (FileOutputStream o = new FileOutputStream(new File(resultsDir(MainActivity.this), n))) {
@@ -254,6 +256,14 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface public String savePng(String name, String base64) {
+            // A slide's step picture (0.14, Slides.java): films/<film>/<key>/slide/stepN.png.
+            if (name != null && name.startsWith("films/")) {
+                String b = base64 == null ? "" : base64;
+                int comma = b.indexOf(',');
+                if (b.startsWith("data:") && comma >= 0) b = b.substring(comma + 1);
+                try { return Slides.save(getFilesDir(), name, Base64.decode(b, Base64.DEFAULT)); }
+                catch (IllegalArgumentException e) { return "error:" + e.getMessage(); }
+            }
             String n = Serve.safeName(name);
             if (n == null) return "error:bad name";
             try (FileOutputStream o = new FileOutputStream(new File(resultsDir(MainActivity.this), n))) {

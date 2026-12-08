@@ -113,7 +113,7 @@
     bar.appendChild(el('span', 'count', takesText(s.key)));
     return bar;
   }
-  // ---- slide (0.14): a voice section (camera None) may have a template instead of the text card. Only the fields: nothing is drawn yet. ----
+  // ---- slide (0.14): a voice section (camera None) may have a template instead of the text card. ----
   var KIND_NAME = { none: 'None', title: 'Title', points: 'Points', number: 'Number', code: 'Code', chart: 'Chart', diagram: 'Diagram' };
   function field(box, id, labelText, value, multi, onInput) {
     var lab = el('label', '', labelText); lab.setAttribute('for', id);
@@ -170,8 +170,55 @@
       touchDirty(); build();
     });
     build();
-    box.appendChild(fields); box.appendChild(problems);
+    var prev = el('div', 'slideprev'); prev.id = 'slideprev-' + i;
+    box.appendChild(fields); box.appendChild(problems); box.appendChild(prev);
+    showPreview(prev, s.key);
     return box;
+  }
+
+  // ---- drawing the slides (js/core/slides.js): on Save and before Make film. Each ready slide is drawn once per
+  // change, its steps saved to films/<film>/<key>/slide/ on the phone; a section without one gets the text card. ----
+  var S = window.QFSlides, drawn = {}, previews = {}, drawQueue = Promise.resolve();
+  function showPreview(box, key) {
+    box = box || null; if (!box) return;
+    box.textContent = '';
+    var r = previews[key];
+    if (!r) return;
+    var row = el('div', 'bar');
+    r.pngs.forEach(function (png, k) {
+      var im = el('img'); im.src = png; im.alt = 'Step ' + k; im.style.width = '64px'; im.style.height = '114px'; im.style.border = '1px solid #4a5868';
+      row.appendChild(im);
+    });
+    box.appendChild(row);
+    box.appendChild(el('div', 'small', r.steps + (r.steps === 1 ? ' step' : ' steps') + ', drawn with ' + r.engine + (r.why && r.engine === 'canvas' ? ' (' + r.why + ')' : '')));
+  }
+  function drawOne(i) {
+    var s = film.sections[i], sl = s.slide, br = window.Android && window.Android.savePng ? window.Android : null;
+    var ready = !!sl && S.KINDS.indexOf(sl.kind) >= 0 && !F.slideProblems(sl).length, sig = ready ? JSON.stringify(sl) : '';
+    if (drawn[s.key] === sig) return Promise.resolve();
+    if (!ready) {
+      if (br) S.remove(br, film.id, s.key);
+      delete previews[s.key]; drawn[s.key] = ''; showPreview($('slideprev-' + i), s.key);
+      return Promise.resolve();
+    }
+    return S.render(sl).then(function (r) {
+      if (br) S.save(br, film.id, s.key, r);
+      previews[s.key] = r; drawn[s.key] = sig; showPreview($('slideprev-' + i), s.key);
+      log('QF slide drawn ' + s.key + ' ' + r.kind + ' ' + r.steps + ' steps with ' + r.engine + (r.why ? ' (' + r.why + ')' : ''));
+    }, function (e) {
+      if (br) S.remove(br, film.id, s.key);
+      delete previews[s.key]; drawn[s.key] = '';
+      throw new Error('Section ' + F.label(film, i) + ': the slide was not drawn (' + (e && e.message || e) + '); the film shows the text card.');
+    });
+  }
+  // One drawing at a time, in section order.
+  function drawSlides() {
+    drawQueue = drawQueue.catch(function () {}).then(function () {
+      var p = Promise.resolve();
+      film.sections.forEach(function (s, i) { if (i > 0 && i < film.sections.length - 1) p = p.then(function () { return drawOne(i); }); });
+      return p;
+    });
+    return drawQueue;
   }
   function doRemove(i) { try { F.removeSection(film, i); touchDirty(); renderSections(); ok(); } catch (e) { fail(e); } }
   function askRemove(i, bar) {
@@ -208,7 +255,7 @@
     dirty = false; status('Saved', 'ok'); log('QF film saved ' + film.id);
     return where;
   }
-  $('b-save').addEventListener('click', function () { try { save(); ok(); } catch (e) { fail(e); } });
+  $('b-save').addEventListener('click', function () { try { save(); ok(); drawSlides().catch(fail); } catch (e) { fail(e); } });
 
   function download(name, text) {
     var a = el('a', 'btn alt', 'Download ' + name);
@@ -240,11 +287,14 @@
   $('b-make').addEventListener('click', function () {
     try { save(); } catch (e) { fail(e); return; }
     if (!window.Android || !window.Android.filmMake) { makeMsg('Making the film needs the phone.', 'bad'); return; }
-    var secs = film.sections.map(function (s, i) { return { kind: s.kind, key: s.key, label: F.label(film, i), text: s.text }; });
-    var r = String(window.Android.filmMake(film.id, film.title, JSON.stringify(secs)));
-    if (r.indexOf('error:') === 0) { makeMsg(r.slice(6), 'bad'); return; }
-    $('b-make').disabled = true; makeMsg('Making the film: 0%');
-    log('QF film make ' + film.id);
+    $('b-make').disabled = true; makeMsg('Drawing the slides');
+    drawSlides().then(function () {
+      var secs = film.sections.map(function (s, i) { return { kind: s.kind, key: s.key, label: F.label(film, i), text: s.text }; });
+      var r = String(window.Android.filmMake(film.id, film.title, JSON.stringify(secs)));
+      if (r.indexOf('error:') === 0) { $('b-make').disabled = false; makeMsg(r.slice(6), 'bad'); return; }
+      makeMsg('Making the film: 0%');
+      log('QF film make ' + film.id);
+    }, function (e) { $('b-make').disabled = false; makeMsg(String(e && e.message || e), 'bad'); log('QF error ' + (e && e.message || e)); });
   });
   window.onMake = function (e) {
     if (e.t === 'progress') { makeMsg('Making the film: ' + Math.round(e.done * 100) + '% (' + e.what + ')'); return; }

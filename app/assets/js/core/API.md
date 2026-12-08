@@ -29,7 +29,7 @@ with the section and names its takes' folder (`films/<id>/<key>/`). `fromJSON` g
 ### Slides (0.14)
 
 A middle section may have `slide`, a picture made from templates instead of the text card (a film without it loads
-as before; the engine that draws it comes later). `fromJSON` checks the shape and throws for an unknown kind or a
+as before; `title`, `points` and `number` are drawn by `slides.js`, below; the others come later). `fromJSON` checks the shape and throws for an unknown kind or a
 field of the wrong type; unfinished content is not an error (a draft must be saved), see `slideProblems`.
 
 | kind | fields |
@@ -48,6 +48,31 @@ Functions: `setSlide(film, i, slide|null)` (null or kind `"none"` removes it), `
 
 Always: `sections[0]` is the intro, the last is the outro, at least one middle section
 between them. An intro or outro may be empty text. Text is NFC with `\n` line ends.
+
+## QFSlides (slides.js, 0.14)
+
+`<script src="js/core/slides.js"></script>` (window.QFSlides; node: `require`). A slide as one 1080x1920 PNG per step:
+
+| kind | steps (each step's text, for the timing) |
+|---|---|
+| `title` | title; + subtitle (if any) |
+| `points` | empty frame (`""`); + point 1; + point 2; ... (blank lines skipped) |
+| `number` | number; + caption (if any) |
+
+- `render(slide, {engine})` -> Promise of `{engine: 'manim-web'|'canvas', why, kind, steps, texts, pngs: [data URL], bounds}`.
+  Drawn with the vendored manim-web (one `Text` per block in a 5.625 x 10 unit scene, 192 px per unit, placed on whole
+  pixels: then as sharp as Canvas 2D, measured in `tests/js/slides_test.js`). If manim-web or WebGL fails, the same
+  layout is drawn with Canvas 2D and `why` says what failed; `{engine: 'canvas'}` asks for Canvas 2D. Dark frame
+  `#14202e`, text `#e8edf3`, serif (Maker's text card). Text is shrunk in 4 px steps until it fits x 90-990, y 200-1720,
+  and the drawn bounds are checked again (throws if outside).
+- `layout(slide, measure)` -> `{kind, steps, texts, items}` (no DOM; `measure(text, px)` = line width).
+- `save(Android, filmId, key, result)`: `savePng("films/<film>/<key>/slide/stepN.png", dataUrl)` for each step, then
+  `saveResult(".../slide/slide.json", {kind, steps, texts, engine})`; Java (`Slides.java`) removes older steps past
+  `steps`. `remove(Android, filmId, key)`: an empty slide.json removes the folder (the film shows the text card).
+
+The Write screen draws every ready slide on Save and before Make film (once per change) and shows the steps small.
+Maker (`Slides.java`) shows step 0 from the section's start and each next step with a 0.4 s crossfade where its share
+of the speech in the take begins (Captions: speech by level, shared by letters).
 
 ## QFFilm (film.js)
 

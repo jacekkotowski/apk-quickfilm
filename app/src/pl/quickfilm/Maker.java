@@ -1,6 +1,7 @@
 package pl.quickfilm;
 
 import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.SurfaceTexture;
@@ -41,7 +42,7 @@ import java.util.List;
 /**
  * Step 3: makes the film's MP4 from its cut (Cut.java): H.264 1080x1920 at 24 fps and AAC 48 kHz mono.
  * Camera sections show their take's picture (turned upright by its rotation flag, cut to 9:16); voice sections show
- * a card with their words (a stand-in until the slide templates). The sound is each take's voice (takeN.wav), in order.
+ * their slide (0.14: the page's step pictures, Slides.java) or, without one, a card with their words. The sound is each take's voice (takeN.wav), in order.
  * The picture follows the sound: a section is as long as its voice; a short picture holds its last frame.
  */
 final class Maker {
@@ -85,6 +86,7 @@ final class Maker {
             for (Cut.Part p : parts) {
                 boolean shown = false;
                 if (p.mp4 != null) shown = video(p);
+                if (!shown) shown = slide(p);
                 if (!shown) card(p);
             }
             venc.signalEndOfInputStream();
@@ -225,6 +227,51 @@ final class Maker {
         for (int i = 0; i < p.frames; i++) emit(false, ID, CARD_UV);
     }
 
+    /**
+     * A voice section with a slide (Slides.java): step 0 from its start, each next step crossfading in over 0.4 s
+     * where its share of the speech in the take begins. The step before stays underneath (tex2d) while the new one is
+     * laid over it with the caption's blend (texCap, opacity capA). False when the section has no usable slide.
+     */
+    private boolean slide(Cut.Part p) {
+        Slides.Info in = Slides.read(p.wav.getParentFile());
+        if (in == null) return false;
+        boolean[] speech = speechOf(p);
+        int[] st = Slides.starts(in.texts, speech, p.frames);
+        Log.i("QuickFilm", "QF slide " + p.label + ": " + in.kind + ", " + in.steps + " steps at frames " + java.util.Arrays.toString(st)
+            + " of " + p.frames + ", film frame " + frame + (speech == null ? ", NO SPEECH FOUND: shared over the section" : ", on the speech"));
+        noCaption();
+        int shown = -1;
+        for (int i = 0; i < p.frames; i++) {
+            int k = Slides.stepAt(st, i);
+            if (k != shown) {
+                boolean ok = upload(tex2d, in.pngs.get(Math.max(0, k - 1))) && (k == 0 || upload(texCap, in.pngs.get(k)));
+                if (!ok) {
+                    if (i == 0) { Log.w("QuickFilm", "QF slide " + p.label + ": step pictures cannot be read, shown as a card"); return false; }
+                    Log.w("QuickFilm", "QF slide " + p.label + ": step " + k + " cannot be read, the step before stays");
+                    st = java.util.Arrays.copyOf(st, k); // no further steps
+                    k = shown;
+                }
+                shown = k;
+            }
+            capA = k == 0 ? 0 : Slides.alpha(st, k, i);
+            emit(false, ID, CARD_UV);
+        }
+        noCaption();
+        return true;
+    }
+
+    /** Uploads a step picture into a texture. False when the file cannot be decoded. */
+    private static boolean upload(int tex, File png) {
+        BitmapFactory.Options o = new BitmapFactory.Options();
+        o.inPreferredConfig = Bitmap.Config.ARGB_8888; o.inScaled = false;
+        Bitmap b = BitmapFactory.decodeFile(png.getPath(), o);
+        if (b == null) return false;
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, tex);
+        GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, b, 0);
+        b.recycle();
+        return true;
+    }
+
     static Bitmap cardBitmap(String text) {
         Bitmap b = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(b);
@@ -336,16 +383,20 @@ final class Maker {
     private List<Captions.Cap> captionsFor(Cut.Part p) {
         List<String> lines = Captions.lines(p.text);
         if (lines.isEmpty()) { Log.i("QuickFilm", "QF captions " + p.label + ": no script, no captions"); return new ArrayList<>(); }
-        boolean[] speech = null;
+        boolean[] speech = speechOf(p);
+        List<Captions.Cap> c = Captions.place(lines, speech, p.frames);
+        Log.i("QuickFilm", "QF captions " + p.label + ": " + c.size() + " lines" + (speech == null ? ", NO SPEECH FOUND: spread over the section" : " on the speech") + " " + c);
+        return c;
+    }
+
+    /** The speech in the section's take (Captions.speech), or null when none stands out or the file cannot be read. */
+    private static boolean[] speechOf(Cut.Part p) {
         try {
             byte[] b = java.nio.file.Files.readAllBytes(p.wav.toPath());
             short[] pcm = new short[Math.max(0, (b.length - 44) / 2)];
             java.nio.ByteBuffer.wrap(b, 44, pcm.length * 2).order(java.nio.ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(pcm);
-            speech = Captions.speech(pcm, FS);
-        } catch (Exception e) { Log.w("QuickFilm", "QF captions " + p.label + ": the take's sound cannot be read (" + e + ")"); }
-        List<Captions.Cap> c = Captions.place(lines, speech, p.frames);
-        Log.i("QuickFilm", "QF captions " + p.label + ": " + c.size() + " lines" + (speech == null ? ", NO SPEECH FOUND: spread over the section" : " on the speech") + " " + c);
-        return c;
+            return Captions.speech(pcm, FS);
+        } catch (Exception e) { Log.w("QuickFilm", "QF speech " + p.label + ": the take's sound cannot be read (" + e + ")"); return null; }
     }
 
     private void noCaption() { caps = new ArrayList<>(); capShown = null; capA = 0; }

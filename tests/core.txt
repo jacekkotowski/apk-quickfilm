@@ -16,3 +16,4 @@ Captions.java
 Json.java
 Gemini.java
 Prompts.java
+Slides.java

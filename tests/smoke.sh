@@ -71,6 +71,19 @@ type_into 2 "Hello.%sThis%sis%sthe%sintro%sof%sthe%stest%sfilm.%sIt%shas%sthree%
 to_top
 type_into 4 "And%sthis%sis%sthe%soutro.%sThank%syou%sfor%swatching." || rc=1
 to_top
+# 0.14: section 1 (a voice take) gets a Points slide of three points, typed into its field (now the 4th; the outro is
+# the 5th), one line each. Make film draws it (manim-web), Maker shows its steps; tests/slide_seen.py checks the pixels.
+if tap_text "Slide: None" && sleep 2 && tap_text "Slide: Points"; then
+  sleep 2
+  P=""; for i in $(seq 1 6); do P=$(find_edit 4); [ -n "$P" ] && break; adb shell input swipe $(( W / 2 )) $(( H * 7 / 10 )) $(( W / 2 )) $(( H * 4 / 10 )) 300; sleep 2; done
+  if [ -n "$P" ]; then
+    adb shell input tap $P; sleep 1
+    adb shell input text "First%spoint"; adb shell input keyevent 66
+    adb shell input text "Second%spoint"; adb shell input keyevent 66
+    adb shell input text "Third%spoint"; adb shell input keyevent 4; sleep 2
+  else echo "The points field was not found"; rc=1; fi
+else echo "The slide picker was not found"; rc=1; fi
+to_top
 # Steps 2 and 3, the whole chain: a take of every kind is recorded, each one is played in the app's own player
 # (the page logs "QF play ok" or "QF play error"), the film is made, played in the app, and checked with ffprobe and a
 # full ffmpeg decode. The emulator's cameras are virtual and its microphone is silent, but files and players are real.
@@ -151,6 +164,16 @@ if tap_text "Make film"; then
     adb logcat -d | grep -q "QF captions Intro: [1-9]" || { echo "The intro got no captions"; rc=1; }
     MID=$(adb logcat -d | grep "QF captions Intro: " | tail -1 | grep -o '\[[0-9]*-[0-9]*' | head -1 | tr -d '[' | awk -F- '{printf "%.2f", ($1 + $2) / 2 / 24}')
     if [ -n "$MID" ]; then python3 tests/caption_seen.py "$(find takes -path '*/intro/take1.mp4' | head -1)" film.mp4 "$MID" || rc=1; fi
+    # The slide: where Maker put its steps (its log), and the film's pixels in the middle of each step against the
+    # step pictures the page saved.
+    adb logcat -d | grep "QF slide" | sed 's/.*QF slide/QF slide/'
+    SL=$(adb logcat -d | grep "QF slide 1: " | tail -1)
+    rm -rf slides; adb pull /data/data/pl.quickfilm/files/films slides > /dev/null 2>&1
+    SD=$(dirname "$(find slides -path '*/slide/step0.png' | head -1)")
+    if [ -n "$SL" ] && [ -f "$SD/step0.png" ]; then
+      cat "$SD/slide.json"; echo
+      python3 tests/slide_seen.py film.mp4 "$SD" "$SL" || rc=1
+    else echo "The film has no slide (Maker's log: ${SL:-nothing}; step pictures: ${SD:-none})"; rc=1; fi
   else echo "No film in Movies/QuickFilm"; rc=1; fi
 else echo "Make film was not found"; rc=1; fi
 adb logcat -d > logcat.txt

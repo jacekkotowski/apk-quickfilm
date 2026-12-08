@@ -86,20 +86,8 @@ final class Captions {
         List<Cap> out = new ArrayList<>();
         if (lines.isEmpty() || sectionFrames <= 0) return out;
         double secs = sectionFrames / (double) Cut.FPS;
-        // the speaking moments, in 20 ms steps
-        List<Integer> said = new ArrayList<>();
-        int steps = (int) Math.round(secs * 1000 / MS);
-        for (int f = 0; f < steps; f++) if (speech == null || (f < speech.length && speech[f])) said.add(f);
-        if (said.isEmpty()) for (int f = 0; f < steps; f++) said.add(f);
-        long total = 0; for (String l : lines) total += l.length() + 1;
-        double[] start = new double[lines.size()], end = new double[lines.size()];
-        long c = 0;
-        for (int i = 0; i < lines.size(); i++) {
-            int a = (int) (said.size() * c / total); c += lines.get(i).length() + 1;
-            int b = (int) Math.max(a + 1, said.size() * c / total);
-            start[i] = said.get(Math.min(a, said.size() - 1)) * MS / 1000.0;
-            end[i] = (said.get(Math.min(b, said.size()) - 1) + 1) * MS / 1000.0;
-        }
+        double[][] sh = share(lines, speech, sectionFrames);
+        double[] start = sh[0], end = sh[1];
         for (int i = 0; i < lines.size(); i++) {
             double s = Math.max(0, start[i] - LEAD);
             double next = i + 1 < lines.size() ? Math.max(0, start[i + 1] - LEAD) : secs;
@@ -110,6 +98,31 @@ final class Captions {
             if (to > from) out.add(new Cap(lines.get(i), from, to));
         }
         return out;
+    }
+
+    /**
+     * The share rule: the speaking moments of the section (all of it when speech is null or holds none) are shared by
+     * the parts in order, each by its length in letters + 1. Returns {start, end} in seconds from the section's start.
+     * Used by the captions and by the slide steps (Slides.java).
+     */
+    static double[][] share(List<String> parts, boolean[] speech, int sectionFrames) {
+        double secs = sectionFrames / (double) Cut.FPS;
+        // the speaking moments, in 20 ms steps
+        List<Integer> said = new ArrayList<>();
+        int steps = (int) Math.round(secs * 1000 / MS);
+        for (int f = 0; f < steps; f++) if (speech == null || (f < speech.length && speech[f])) said.add(f);
+        if (said.isEmpty()) for (int f = 0; f < steps; f++) said.add(f);
+        if (said.isEmpty()) said.add(0);
+        long total = 0; for (String l : parts) total += l.length() + 1;
+        double[] start = new double[parts.size()], end = new double[parts.size()];
+        long c = 0;
+        for (int i = 0; i < parts.size(); i++) {
+            int a = (int) (said.size() * c / total); c += parts.get(i).length() + 1;
+            int b = (int) Math.max(a + 1, said.size() * c / total);
+            start[i] = said.get(Math.min(a, said.size() - 1)) * MS / 1000.0;
+            end[i] = (said.get(Math.min(b, said.size()) - 1) + 1) * MS / 1000.0;
+        }
+        return new double[][] { start, end };
     }
 
     /** The caption on frame i of the section and its opacity (fade in and out), or null. */
