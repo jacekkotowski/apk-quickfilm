@@ -198,6 +198,8 @@ public class MainActivity extends Activity {
         String rh = null;
         if (req != null) for (Map.Entry<String, String> e : req.entrySet()) if (e.getKey().equalsIgnoreCase("Range")) rh = e.getValue();
         long[] rg = Serve.range(rh, len);
+        if (m.startsWith("video/") || m.startsWith("audio/"))
+            Log.i("QuickFilm", "QF serve " + f.getName() + " Range " + rh + " -> " + (rg == null ? "200 all" : "206 " + rg[0] + "-" + rg[1]) + " of " + len);
         Map<String, String> h = headers(true);
         FileInputStream in = new FileInputStream(f);
         if (rg == null) {

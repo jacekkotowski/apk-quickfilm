@@ -2,6 +2,8 @@
 # Runs inside the emulator job: installs the APK, opens Films, New film, records every section, plays every take, makes the film.
 # Pictures: smoke.png (start), smoke_films.png, smoke_write.png, smoke_record.png. logcat.txt is the log.
 cd "$(dirname "$0")/.."
+ADB=$(command -v adb); adb() { timeout 90 "$ADB" "$@"; }   # a dead emulator must not hang the job
+adb root > /dev/null 2>&1; sleep 3; adb wait-for-device   # google_apis images allow root: the takes can be pulled
 adb install -r QuickFilm.apk || exit 1
 adb logcat -c
 adb shell am start -n pl.quickfilm/.MainActivity
@@ -89,6 +91,20 @@ if tap_text "Record 1"; then
   sleep 2; back
 else echo "Record 1 was not found"; rc=1; fi
 if tap_text "Record Outro"; then sleep 6; take Outro take1.mp4 || rc=1; back; else echo "Record Outro was not found"; rc=1; fi
+# Every take as the app stored it, checked outside the app (is the file sound, or is it the app's player?).
+rm -rf takes; adb pull /data/data/pl.quickfilm/files/films takes > /dev/null 2>&1
+for f in $(find takes -name 'take*.mp4' -o -name 'take*.wav' | grep -v raw | sort); do
+  E=$(ffmpeg -v error -i "$f" -f null - 2>&1 | head -3)
+  echo "$f: $(stat -c %s "$f") B, $(ffprobe -v error -show_entries format=duration:stream=codec_name -of csv=p=0 "$f" | tr '\n' ' ') ${E:+DECODE ERROR: $E}"
+  case "$f" in *.mp4) echo "  boxes: $(python3 -c 'import sys,struct
+d=open(sys.argv[1],"rb").read(); i=0; o=[]
+while i+8<=len(d):
+  n,t=struct.unpack(">I4s",d[i:i+8]); o.append("%s@%d+%d"%(t.decode("latin1"),i,n))
+  if n<8: o.append("BAD SIZE"); break
+  i+=n
+o.append("end %d"%len(d)); print(" ".join(o))' "$f")";; esac
+done
+grep "QF serve" <(adb logcat -d) | tail -30
 if tap_text "Make film"; then
   if wait_log "QF film made\|QF film make failed" 300; then
     adb logcat -d | grep "QF film made\|QF film make failed" | tail -1
