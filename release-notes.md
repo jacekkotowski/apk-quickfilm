@@ -1,21 +1,18 @@
-## QuickFilm 0.15: ☢️ Cut shortens to your chosen length, ☢️ Write makes no empty sections
+## QuickFilm 0.16: long pauses cut, music under your voice, the desktop's voice character
 
 **What is new**
-- ☢️ Cut now shortens the script to the length you chose (1 min or 3 min). Gemini first cuts whole sentences that say something twice, then background sentences, and only then makes sentences shorter. Every cut and every shortened sentence is listed with what it was. Your text changes only when you tap Accept.
-- The answer says whether the new text fits: "… / 88 words", in red with "Still over the target by N words" when it does not.
-- ☢️ Write and ☢️ Cut keep your sections: Gemini is asked for one section per section you have, in your order, none empty. If it still sends an empty section, the app leaves it out and says how many it left out. An empty intro stays the intro, so it no longer pulls your first section into its place.
-- The prompts ask for text that is informative but never cryptic or ambiguous: understood the first time it is heard, a concrete case before the general rule, no jargon, not dense and not chopped. A shortened sentence must stay as clear.
-
-**Also in this version (from 0.14)**
-- Slides for voice sections (Title, Points, Number), a leaner screen, one camera button per section.
+- Long pauses are cut, as on the desktop: in a voice section (no camera), a pause of 0.6 s or more inside the take is shortened to 0.4 s, with a 5 ms fade at each join. Pauses at the very start or end, short breaths and camera sections are left alone. Your take is never changed: the film uses a shorter copy (tight-takeN.wav).
+- Music: Write has a "Music" row. "Pick music" opens the phone's file picker (mp3, m4a, ogg, wav...); the track is kept with the film. "Make film" puts it under your voice with the desktop's numbers: brought to your voice's loudness, its quiet start and end cut off, repeated with a 5 s crossfade if the film is longer (at most 12 times), volume 0.6, 2 s fade in and out, and ducked while you speak (music_duck 0.5). "No music" removes it.
+- Voice character: every new take gets the desktop's three filters after both gates: chest +2 dB (shelf at 180 Hz), consonants +2 dB at 3200 Hz, softer top -2.5 dB (shelf at 9000 Hz). Takes recorded with 0.15 or earlier keep their sound.
 
 **Try on the phone**
-1. Install over 0.14 or 0.13 (same key). In Settings, paste your Gemini key.
-2. Open a film that is over 1 min, choose "1 min", tap ☢️ Cut. Does the new text fit, and is every sentence still clear?
-3. Tap ☢️ Write on a film with several sections. After Accept, is any section empty?
+1. Install over 0.15 (same key).
+2. Record a voice section with two long pauses (count to three in silence). Make film: are the pauses short, and do the joins sound clean?
+3. Pick a music file, Make film: is the music audible in the pauses, lower while you speak, and not too loud or too quiet?
+4. Record a new take and compare it with an old one: warmer, clearer consonants, softer top?
 
 **Tested now**
-- On the PC: an answer with "-" or blank sections gives no empty section; as many sections as yours keeps each section, its takes and its slide; an empty intro stays the intro; blank lines inside one section keep it one section. In headless Chrome with a stub phone: the Cut request names the seconds and the words, the Write request asks for one section per section, the empty sections are counted and left out on Accept.
+- On the PC (tests/MixT.java, 36 checks): a 1.5 s pause becomes 0.4 s; 0.5 s pauses, pauses at the start or end, and takes with under 12 dB between room and voice are kept; joins fade to silence; camera sections untouched; the take unchanged. Loudness: a -20 dBFS 1 kHz sine reads -23.0 LUFS. The ducking matches ffmpeg's sidechaincompress on the same signals (10.0 dB measured with ffmpeg, 10.05 dB here). The three voice filters measured at +2.0 / +2.0 / -2.5 dB. In headless Chrome: the Music row with a stub phone.
 
 **Not tested**
-- No real call to Gemini was made: whether Gemini keeps to the length and to your sections on your phone is not known yet.
+- On a phone: the file picker, decoding your music file, the sound of the mix and of the new voice character. The emulator's microphone is silent, so the CI cannot hear any of it. Whether the phone's own treble and consonant lifts plus the new +2 dB at 3200 Hz are too much together is not measured.

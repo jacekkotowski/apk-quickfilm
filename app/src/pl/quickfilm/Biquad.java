@@ -21,6 +21,20 @@ final class Biquad {
         return new Biquad(1 + al * A, -2 * c, 1 - al * A, 1 + al / A, -2 * c, 1 - al / A);
     }
 
+    /** Low shelf: gainDb below hz; as ffmpeg's lowshelf=f=..:g=.. (its default width: Q 0.5). */
+    static Biquad lowShelf(int fs, double hz, double gainDb) { return shelf(fs, hz, gainDb, false); }
+
+    /** High shelf: gainDb above hz; as ffmpeg's highshelf=f=..:g=.. (its default width: Q 0.5). */
+    static Biquad highShelf(int fs, double hz, double gainDb) { return shelf(fs, hz, gainDb, true); }
+
+    private static Biquad shelf(int fs, double hz, double gainDb, boolean high) {
+        double A = Math.pow(10, gainDb / 40), w = 2 * Math.PI * hz / fs, c = Math.cos(w), al = Math.sin(w) / (2 * 0.5), sq = 2 * Math.sqrt(A) * al;
+        if (!high) return new Biquad(A * ((A + 1) - (A - 1) * c + sq), 2 * A * ((A - 1) - (A + 1) * c), A * ((A + 1) - (A - 1) * c - sq),
+            (A + 1) + (A - 1) * c + sq, -2 * ((A - 1) + (A + 1) * c), (A + 1) + (A - 1) * c - sq);
+        return new Biquad(A * ((A + 1) + (A - 1) * c + sq), -2 * A * ((A - 1) + (A + 1) * c), A * ((A + 1) + (A - 1) * c - sq),
+            (A + 1) - (A - 1) * c + sq, 2 * ((A - 1) - (A + 1) * c), (A + 1) - (A - 1) * c - sq);
+    }
+
     double process(double x) {
         double y = b0 * x + z1;
         z1 = b1 * x - a1 * y + z2;

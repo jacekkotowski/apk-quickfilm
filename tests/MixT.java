@@ -1,0 +1,185 @@
+package pl.quickfilm;
+
+import java.io.File;
+import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.List;
+
+/** PC tests for 0.16: pauses shortened (Tighten), the music bed under the voice (Music), the desktop's voice character
+ *  (VoiceChain.character), the film's music file (Films). Synthetic signals only. Each test's name is a sentence that must be true. */
+public class MixT {
+    static int pass = 0, fail = 0;
+    static void ok(String sentence, boolean cond, Object detail) {
+        if (cond) pass++; else { fail++; System.out.println("FAIL " + sentence + " -> " + detail); }
+    }
+    static final int FS = 48000;
+
+    static double db(double r) { return 20 * Math.log10(r); }
+    static double rms(short[] a, int from, int to) { double s = 0; for (int i = from; i < to; i++) s += (double) a[i] * a[i]; return Math.sqrt(s / Math.max(1, to - from)); }
+    static double rms(float[] a, int from, int to) { double s = 0; for (int i = from; i < to; i++) s += (double) a[i] * a[i]; return Math.sqrt(s / Math.max(1, to - from)); }
+
+    /** Speech-like sound at amp for `on` seconds, then a room at roomAmp for `off` seconds, as a list of (on, off) pairs. */
+    static short[] talk(double amp, double roomAmp, double... onOff) {
+        double total = 0; for (double d : onOff) total += d;
+        short[] x = new short[(int) Math.round(total * FS)];
+        java.util.Random r = new java.util.Random(7);
+        int at = 0;
+        for (int k = 0; k < onOff.length; k++) {
+            int n = (int) Math.round(onOff[k] * FS);
+            for (int i = 0; i < n && at + i < x.length; i++) {
+                double v = (k % 2 == 0) ? amp * Math.sin(2 * Math.PI * 180 * (at + i) / FS) : 0;
+                v += roomAmp * r.nextGaussian();
+                x[at + i] = (short) Math.max(-32768, Math.min(32767, Math.round(v)));
+            }
+            at += n;
+        }
+        return x;
+    }
+
+    static short[] sine(double hz, double amp, double seconds) {
+        short[] x = new short[(int) Math.round(seconds * FS)];
+        for (int i = 0; i < x.length; i++) x[i] = (short) Math.round(amp * Math.sin(2 * Math.PI * hz * i / FS));
+        return x;
+    }
+
+    static double gainAt(Biquad[] fs, double hz) {
+        int n = FS * 2; double si = 0, so = 0;
+        for (int i = 0; i < n; i++) {
+            double x = 1000 * Math.sin(2 * Math.PI * hz * i / FS), y = x;
+            for (Biquad f : fs) y = f.process(y);
+            if (i >= FS) { si += x * x; so += y * y; }
+        }
+        return 10 * Math.log10(so / si);
+    }
+
+    static File wav(File dir, String name, short[] x) throws Exception {
+        File f = new File(dir, name); Tighten.write(f, x, FS); return f;
+    }
+
+    public static void main(String[] a) throws Exception {
+        // ---------------------------------------------------------------- pauses (Tighten, the desktop's tighten.py)
+        short[] x = talk(8000, 30, 2.0, 1.5, 2.0);
+        List<double[]> q = Tighten.quiet(Tighten.levels(x, FS), Tighten.OVER);
+        List<double[]> c = Tighten.cuts(q, x.length / (double) FS);
+        short[] y = Tighten.splice(x, FS, c);
+        double pause = 1.5 - (x.length - y.length) / (double) FS;
+        ok("a 1.5 s pause between two sentences is shortened to 0.4 s (within one 50 ms window)", c.size() == 1 && Math.abs(pause - 0.4) <= 0.05, c.size() + " cuts, pause now " + pause);
+        ok("the sentences either side of the pause are kept whole", Math.abs(rms(y, 0, 2 * FS - 2400) - rms(x, 0, 2 * FS - 2400)) < 1, rms(y, 0, 2 * FS) + " vs " + rms(x, 0, 2 * FS));
+
+        short[] s2 = talk(8000, 30, 2.0, 0.5, 2.0);
+        ok("a pause of 0.5 s (a breath, under 0.6 s) is kept", Tighten.cuts(Tighten.quiet(Tighten.levels(s2, FS), Tighten.OVER), s2.length / (double) FS).isEmpty(), "cut");
+
+        short[] lead = talk(8000, 30, 0.0, 1.0, 2.0, 1.5);   // 1 s of room, 2 s of voice, 1.5 s of room
+        ok("a pause at the take's start or end is kept (the desktop cuts only pauses inside)", Tighten.cuts(Tighten.quiet(Tighten.levels(lead, FS), Tighten.OVER), lead.length / (double) FS).isEmpty(),
+            Tighten.quiet(Tighten.levels(lead, FS), Tighten.OVER).size() + " quiet spans");
+
+        short[] flat = talk(400, 200, 2.0, 1.5, 2.0);
+        ok("nothing is cut when voice and room are under 12 dB apart", Tighten.quiet(Tighten.levels(flat, FS), Tighten.OVER).isEmpty(), "quiet found");
+
+        short[] loud = talk(8000, 800, 2.0, 1.5, 2.0);   // a noisy room, still 17 dB under the voice
+        short[] ly = Tighten.splice(loud, FS, Tighten.cuts(Tighten.quiet(Tighten.levels(loud, FS), Tighten.OVER), loud.length / (double) FS));
+        List<double[]> lc = Tighten.cuts(Tighten.quiet(Tighten.levels(loud, FS), Tighten.OVER), loud.length / (double) FS);
+        int join = lc.isEmpty() ? 0 : (int) Math.round(lc.get(0)[0] * FS);
+        ok("each join fades to silence over 5 ms, so the cut makes no click", join > 0 && ly.length < loud.length && Math.abs(ly[join - 1]) <= 1 && Math.abs(ly[join]) <= 1,
+            ly[join - 1] + " / " + ly[join]);
+
+        File root = Files.createTempDirectory("mixt").toFile();
+        File d = new File(root, "s1"); d.mkdirs();
+        File take = wav(d, "take1.wav", x);
+        long before = take.length();
+        File cam = wav(d, "take2.wav", x);
+        Cut.Part voice = new Cut.Part(); voice.label = "1"; voice.take = "take1"; voice.wav = take; voice.samples = x.length; voice.frames = Cut.frames(x.length);
+        Cut.Part camera = new Cut.Part(); camera.label = "Intro"; camera.take = "take2"; camera.wav = cam; camera.mp4 = new File(d, "take2.mp4"); camera.samples = x.length; camera.frames = Cut.frames(x.length);
+        List<Cut.Part> parts = new ArrayList<>(); parts.add(camera); parts.add(voice);
+        List<String> said = Tighten.apply(parts);
+        ok("a voice section is shortened into tight-take1.wav and the film uses that copy", voice.wav.getName().equals("tight-take1.wav") && voice.samples == Cut.wavSamples(voice.wav) && voice.samples < x.length, voice.wav + " " + voice.samples);
+        ok("the take itself is never changed", take.length() == before, take.length() + " vs " + before);
+        ok("a camera section is left alone (a cut there would jump the face)", camera.wav == cam && camera.samples == x.length, camera.wav);
+        ok("the shortening is reported in one line per section", said.size() == 1 && said.get(0).startsWith("1: 1 pause(s) shortened, 1.1 s"), said);
+
+        // ---------------------------------------------------------------- music (Music, the desktop's audio.py)
+        double l = Music.lufs(sine(1000, 32768 * 0.1, 5), FS);
+        ok("a 1 kHz sine at -20 dBFS reads -23.0 LUFS (EBU R128, one channel), within 0.2", Math.abs(l + 23.0) <= 0.2, l);
+        ok("silence has no loudness", Double.isNaN(Music.lufs(new short[FS * 3], FS)), "not NaN");
+        ok("the music is brought to the voice's loudness", Math.abs(Music.gainDb(-30, -18) - 12) < 1e-9, Music.gainDb(-30, -18));
+        ok("the lift is at most 30 dB and the cut at most 20 dB", Music.gainDb(-80, -10) == 30 && Music.gainDb(0, -40) == -20, Music.gainDb(-80, -10) + " " + Music.gainDb(0, -40));
+
+        short[] track = new short[FS * 10];
+        short[] tone = sine(440, 8000, 8);
+        System.arraycopy(tone, 0, track, FS, tone.length);   // 1 s of silence, 8 s of music, 1 s of silence
+        int[] span = Music.audible(track, FS, Music.lufs(track, FS));
+        ok("the track's quiet head and tail are cut off", Math.abs(span[0] - FS) <= FS / 20 && Math.abs(span[1] - 9 * FS) <= FS / 20, span[0] + ".." + span[1]);
+
+        short[] steady = sine(440, 8000, 10);
+        float[] bed = Music.bed(steady, new int[] { 0, steady.length }, FS * 25, FS);
+        double r0 = rms(bed, FS, 2 * FS), r1 = rms(bed, (int) (6.5 * FS), (int) (7.5 * FS));
+        ok("a 10 s track is repeated to fill a 25 s film, with no hole at the 5 s crossfade", rms(bed, 23 * FS, 24 * FS) > 0.5 * r0 && Math.abs(db(r1 / r0)) < 3.5, db(r1 / r0) + " dB in the crossfade");
+        float[] longBed = Music.bed(sine(440, 8000, 15), new int[] { 0, 15 * FS }, FS * 200, FS);
+        ok("after 12 repeats the music stops (as the desktop's MUSIC_MAX_REPEATS)", rms(longBed, 190 * FS, 199 * FS) == 0 && rms(longBed, 100 * FS, 101 * FS) > 0, rms(longBed, 190 * FS, 199 * FS));
+
+        double key = -12;
+        double thr = Music.threshold(Music.DUCK, key);
+        ok("music_duck 0.5 puts the duck threshold 10.67 dB under the voice, as the desktop's duck_threshold (8 dB down at ratio 4)", Math.abs(db(thr) - (key - 8 / 0.75)) < 1e-6, db(thr));
+        short[] v = new short[FS * 8];
+        short[] spk = sine(200, 32768 * Math.pow(10, key / 20) * Math.sqrt(2), 3);
+        System.arraycopy(spk, 0, v, 4 * FS, spk.length);   // silent 0-4 s, talking 4-7 s, silent 7-8 s
+        float[] mbed = new float[v.length]; for (int i = 0; i < v.length; i++) mbed[i] = (float) (0.05 * Math.sin(2 * Math.PI * 3000.0 * i / FS));
+        short[] mixed = v.clone();
+        Music.mix(mixed, mbed, FS, 0, key);
+        short[] musicOnly = new short[v.length]; for (int i = 0; i < v.length; i++) musicOnly[i] = (short) (mixed[i] - v[i]);
+        double quietPart = rms(musicOnly, (int) (2.5 * FS), (int) (3.5 * FS)), talkPart = rms(musicOnly, (int) (5 * FS), (int) (6 * FS));
+        // Reference measured with ffmpeg 6.1.1 on the same signals (sidechaincompress threshold=10^((-12-10.667)/20):ratio=4:
+        // attack=5:release=350:makeup=1, volumedetect 2.5-3.5 s and 5-6 s): -41.1 and -51.1 dB, so 10.0 dB.
+        ok("while he talks the music ducks as ffmpeg's sidechaincompress does: 10.0 dB lower (within 0.5 dB)", Math.abs(db(talkPart / quietPart) + 10.0) < 0.5, db(talkPart / quietPart));
+        ok("the music is at music_volume 0.6 of its level in a pause", Math.abs(quietPart / 32768 / (0.05 / Math.sqrt(2)) - 0.6) < 0.02, quietPart / 32768 / (0.05 / Math.sqrt(2)));
+        ok("the music fades in over 2 s (silent at the first sample, half at 1 s)", Math.abs(musicOnly[0]) <= 1 && Math.abs(rms(musicOnly, FS - 2400, FS + 2400) / quietPart - 0.5) < 0.05,
+            rms(musicOnly, FS - 2400, FS + 2400) / quietPart);
+        ok("the voice's key level is its 90th percentile window", Math.abs(Music.keyDb(sine(200, 32768 * 0.25 * Math.sqrt(2), 3), FS) - db(0.25)) < 0.1, Music.keyDb(sine(200, 32768 * 0.25 * Math.sqrt(2), 3), FS));
+
+        short[] st = new short[44100 * 2 * 2];
+        for (int i = 0; i < 44100 * 2; i++) { st[2 * i] = 1000; st[2 * i + 1] = 3000; }
+        short[] mono = Music.toMono48k(st, 2, 44100);
+        ok("stereo 44.1 kHz becomes mono 48 kHz: two channels averaged, 2 s still 2 s", mono.length == 2 * FS && mono[FS] == 2000, mono.length + " " + mono[FS]);
+
+        File d2 = new File(root, "s2"); d2.mkdirs();
+        Cut.Part p1 = new Cut.Part(); p1.wav = wav(d2, "take1.wav", sine(200, 5000, 1.0)); p1.samples = FS;
+        Cut.Part p2 = new Cut.Part(); p2.wav = wav(d2, "take2.wav", sine(200, 5000, 0.5)); p2.samples = FS;   // a short file: silence after
+        List<Cut.Part> two = new ArrayList<>(); two.add(p1); two.add(p2);
+        short[] all = Music.voices(two);
+        ok("the voices are joined in order, each as long as its section", all.length == 2 * FS && all[FS + FS / 4 + 7] != 0 && all[FS + FS * 3 / 4] == 0, all.length);
+        File out = new File(d2, "sound.wav");
+        Cut.Part sound = Music.under(two, sine(440, 8000, 4), out);
+        ok("the film's sound with music is one WAV exactly as long as all sections", sound.wav.equals(out) && Cut.wavSamples(out) == 2 * FS && sound.samples == 2 * FS, Cut.wavSamples(out));
+        short[] back = Tighten.read(out);
+        ok("the music is in the film's sound under the voice", rms(back, FS / 2, FS) > rms(all, FS / 2, FS) * 1.001 || rms(back, FS + FS * 3 / 4, 2 * FS - 100) > 0, rms(back, FS + FS * 3 / 4, 2 * FS - 100));
+
+        // ---------------------------------------------------------------- the desktop's VOICE_CHARACTER (audio.py:192)
+        Biquad[] ch = VoiceChain.character(FS);
+        ok("the voice character lifts the chest by 2 dB (lowshelf 180 Hz, measured at 40 Hz, within 0.3)", Math.abs(gainAt(ch, 40) - 2) < 0.3, gainAt(ch, 40));
+        ok("the voice character lifts consonants by 2 dB at 3200 Hz (within 0.3)", Math.abs(gainAt(ch, 3200) - 2) < 0.3, gainAt(ch, 3200));
+        ok("the voice character softens the top by 2.5 dB (highshelf 9000 Hz, measured at 20 kHz, within 0.3)", Math.abs(gainAt(ch, 20000) + 2.5) < 0.3, gainAt(ch, 20000));
+        ok("the voice character leaves 1 kHz almost alone (within 0.6 dB)", Math.abs(gainAt(ch, 1000)) < 0.6, gainAt(ch, 1000));
+        VoiceChain with = VoiceChain.forFilm(), without = VoiceChain.forFilm(); without.characterOn = false;
+        double[] bands = new double[2];
+        for (int run = 0; run < 2; run++) {
+            VoiceChain vc = run == 0 ? with : without;
+            short[] sig = sine(3200, 3000, 3);
+            for (int f = 0; f + VoiceChain.FRAME <= sig.length; f += VoiceChain.FRAME) { short[] fr = java.util.Arrays.copyOfRange(sig, f, f + VoiceChain.FRAME); vc.process(fr); System.arraycopy(fr, 0, sig, f, fr.length); }
+            bands[run] = rms(sig, 2 * FS, 3 * FS);
+        }
+        ok("the film chain applies the character (3200 Hz comes out louder with it than without)", bands[0] > bands[1] * 1.05, db(bands[0] / bands[1]) + " dB");
+
+        // ---------------------------------------------------------------- the film's music file (Films)
+        File mf = Films.musicFile(root, "abc");
+        ok("a film's music is kept at films/<id>/music/track", mf != null && mf.getPath().endsWith("films" + File.separator + "abc" + File.separator + "music" + File.separator + "track"), mf);
+        ok("a bad film id has no music file", Films.musicFile(root, "../x") == null, "not null");
+        ok("a film without music has an empty music name", Films.musicName(root, "abc").isEmpty(), Films.musicName(root, "abc"));
+        mf.getParentFile().mkdirs(); Files.write(mf.toPath(), new byte[] { 1, 2, 3 });
+        Films.musicSetName(root, "abc", "Lato – Vivaldi.mp3");
+        ok("the music's name is kept as he picked it", Films.musicName(root, "abc").equals("Lato – Vivaldi.mp3"), Films.musicName(root, "abc"));
+        ok("removing the music deletes the track and its name", Films.musicRemove(root, "abc").equals("ok") && !mf.exists() && Films.musicName(root, "abc").isEmpty(), mf.exists());
+
+        System.out.println("MixT: " + pass + " passed, " + fail + " failed");
+        if (fail > 0) System.exit(1);
+    }
+}

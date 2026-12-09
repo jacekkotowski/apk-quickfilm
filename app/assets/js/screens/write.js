@@ -403,6 +403,30 @@
     aiMsg(''); showAnswer(e.task, a);
   };
 
+  // ---- music (0.16): one track under the voices, ducked while he talks (Music.java). The phone keeps it with the film. ----
+  function musicShow(name, cls) {
+    var m = $('music-name'), has = !!(window.Android && window.Android.musicName);
+    m.textContent = !has ? 'Music needs the phone.' : name != null ? name : (String(window.Android.musicName(film.id)) || 'none');
+    m.className = 'count ' + (cls || '');
+    $('b-music').disabled = !has; $('b-music-off').disabled = !has || m.textContent === 'none';
+  }
+  $('b-music').addEventListener('click', function () {
+    var r = String(window.Android.musicPick(film.id));
+    if (r.indexOf('error:') === 0) { musicShow(r.slice(6), 'bad'); return; }
+    $('b-music').disabled = true; $('music-name').textContent = 'Choosing…';
+  });
+  $('b-music-off').addEventListener('click', function () {
+    var r = String(window.Android.musicRemove(film.id));
+    if (r.indexOf('error:') === 0) { musicShow(r.slice(6), 'bad'); return; }
+    log('QF music removed'); musicShow();
+  });
+  window.onMusic = function (e) {
+    if (e.t === 'error') { musicShow('The music was not kept: ' + e.message, 'bad'); $('b-music').disabled = false; return; }
+    if (e.t === 'set') log('QF music ' + e.name);
+    musicShow();
+  };
+  musicShow();
+
   // Keep the words if the page is left with unsaved changes.
   function flush() { if (dirty) { try { save(); } catch (e) {} } }
   document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') flush(); });

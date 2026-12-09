@@ -9,7 +9,10 @@ package pl.quickfilm;
  * Added from the desktop chain (ai-film-lab-v2 film/ffilm/audio.py), which FlatRaster lacks:
  *  - the low cut at 80 Hz (VOICE_FLOOR_HZ, line 165) instead of FlatRaster's 180 Hz default;
  *  - warmth, +2.5 dB at 110 Hz, Q 0.7, right after the low cut (VOICE_WARMTH_HZ/DB, lines 172-173; voice_tone, line 205);
- *  - the second gate after the evener (SecondGate), listening to the voice before the automatic level.
+ *  - the second gate after the evener (SecondGate), listening to the voice before the automatic level;
+ *  - 0.16: the voice character after both gates, where the desktop measured it (VOICE_CHARACTER, audio.py:192):
+ *    lowshelf 180 Hz +2 dB (chest), equalizer 3200 Hz Q 1 +2 dB (consonants), highshelf 9000 Hz -2.5 dB (softer top).
+ *    The phone's own treble and consonant lifts stay in front of it, so they add up (not measured on a real take).
  * -14 LUFS is set later, on the whole film (step 3). Also gives the 400 ms level the prompter follows.
  * No Android imports.
  */
@@ -24,6 +27,9 @@ final class VoiceChain {
     final Denoiser den; final Vad vad; final SecondGate gate2; final double ceiling;
     private final int n, fs; private final double[] x; private final double trebleK, shelfA, scale, autoPeak, maxAutoGain;
     private final Biquad lowCut, warmth;
+    private final Biquad[] character;
+    /** The desktop's voice character on (0.16); off only to compare in tests. */
+    boolean characterOn = true;
     private final double hfA, maxLift;
     private final double gateUp, gateDown, envUp, envDown, floorDown, floorRise, ratioRate, liftUp, liftDown;
     private double lpHf, envH, envL, floorH = -1, liftG, avgRatio = -1;
@@ -38,6 +44,17 @@ final class VoiceChain {
     private final double[] msRing; private int msW, msN; private double msSum;
     /** dBFS over the last 400 ms of the input after the low cut; -120 until 400 ms have been heard. */
     double momentaryDb = -120;
+
+    /** The desktop's VOICE_CHARACTER (audio.py:192), in its order: chest, consonants, softer top. */
+    static Biquad[] character(int fs) {
+        return new Biquad[] { Biquad.lowShelf(fs, 180, 2), Biquad.peak(fs, 3200, 1.0, 2.0), Biquad.highShelf(fs, 9000, -2.5) };
+    }
+
+    private double character(double y) {
+        if (!characterOn) return y;
+        for (Biquad b : character) y = b.process(y);
+        return y;
+    }
 
     /** A step tuned per sample at 8 kHz, for this sample rate. */
     private double per(double a8) { return 1 - Math.pow(1 - a8, 8000.0 / fs); }
@@ -63,6 +80,7 @@ final class VoiceChain {
         shelfA = Math.exp(-2 * Math.PI * 1500 / fs);
         lowCut = Biquad.highPass(fs, Math.max(40, lowCutHz));
         warmth = Biquad.peak(fs, WARMTH_HZ, WARMTH_Q, WARMTH_DB);
+        character = character(fs);
         hfA = Math.exp(-2 * Math.PI * 2000 / fs);
         maxLift = Math.pow(10, liftDb / 20) - 1;
         gateUp = per(0.012); gateDown = per(0.0012); envUp = per(0.3); envDown = per(0.015); floorDown = per(0.01);
@@ -113,7 +131,7 @@ final class VoiceChain {
         double outPk = 0, step = (target - gain) / n;
         for (int i = 0; i < n; i++) {
             gain += step; // ramp within the frame so the level never jumps
-            double y = limiter.process(gate2.process(comp.process(x[i] * gain), x[i]));
+            double y = limiter.process(character(gate2.process(comp.process(x[i] * gain), x[i])));
             pcm[i] = (short) Math.round(y);
             outPk = Math.max(outPk, Math.abs(y));
         }

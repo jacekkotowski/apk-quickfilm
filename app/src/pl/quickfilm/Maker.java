@@ -63,10 +63,13 @@ final class Maker {
     Maker(Progress p) { progress = p; }
 
     /** Makes out from parts. Throws with a sentence when it cannot. */
-    void make(List<Cut.Part> parts, File out) throws Exception {
+    void make(List<Cut.Part> parts, File out) throws Exception { make(parts, parts, out); }
+
+    /** As make(parts, out), the sound from `sound` (0.16: one WAV with the music under the voices, Music.under). */
+    void make(List<Cut.Part> parts, List<Cut.Part> sound, File out) throws Exception {
         total = Cut.totalFrames(parts);
         progress.at(0, "sound");
-        encodeAudio(parts);
+        encodeAudio(sound);
         File part = new File(out.getPath() + ".part");
         part.delete();
         mux = new MediaMuxer(part.getPath(), MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
@@ -161,6 +164,66 @@ final class Maker {
             if (cur != null) cur.close();
         } finally { try { a.stop(); } catch (Exception ignored) {} a.release(); }
         if (audioFormat == null) throw new IOException("the sound encoder gave no format");
+    }
+
+    /**
+     * 0.16: a music file (mp3, m4a, ogg, wav: whatever the phone decodes) as 16-bit mono 48 kHz (Music.toMono48k).
+     * At most 15 minutes are read (a longer track is cut there: the film repeats at most 12 times anyway).
+     */
+    static short[] readMusic(File f) throws IOException {
+        MediaExtractor ex = new MediaExtractor();
+        MediaCodec dec = null;
+        try {
+            ex.setDataSource(f.getPath());
+            int track = -1; MediaFormat fmt = null;
+            for (int i = 0; i < ex.getTrackCount(); i++) {
+                MediaFormat m = ex.getTrackFormat(i); String mime = m.getString(MediaFormat.KEY_MIME);
+                if (mime != null && mime.startsWith("audio/")) { track = i; fmt = m; break; }
+            }
+            if (track < 0) throw new IOException("the music file has no sound");
+            ex.selectTrack(track);
+            dec = MediaCodec.createDecoderByType(fmt.getString(MediaFormat.KEY_MIME));
+            dec.configure(fmt, null, null, 0);
+            dec.start();
+            int rate = fmt.getInteger(MediaFormat.KEY_SAMPLE_RATE), ch = fmt.getInteger(MediaFormat.KEY_CHANNEL_COUNT);
+            long limit = 15L * 60 * rate * ch;
+            java.io.ByteArrayOutputStream pcm = new java.io.ByteArrayOutputStream();
+            MediaCodec.BufferInfo bi = new MediaCodec.BufferInfo();
+            boolean inDone = false, outDone = false;
+            while (!outDone) {
+                if (!inDone) {
+                    int i = dec.dequeueInputBuffer(10_000);
+                    if (i >= 0) {
+                        ByteBuffer b = dec.getInputBuffer(i);
+                        int n = ex.readSampleData(b, 0);
+                        if (n < 0 || pcm.size() / 2 >= limit) { dec.queueInputBuffer(i, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM); inDone = true; }
+                        else { dec.queueInputBuffer(i, 0, n, ex.getSampleTime(), 0); ex.advance(); }
+                    }
+                }
+                int o = dec.dequeueOutputBuffer(bi, 10_000);
+                if (o == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                    MediaFormat of = dec.getOutputFormat();
+                    rate = of.getInteger(MediaFormat.KEY_SAMPLE_RATE); ch = of.getInteger(MediaFormat.KEY_CHANNEL_COUNT);
+                    if (of.containsKey(MediaFormat.KEY_PCM_ENCODING) && of.getInteger(MediaFormat.KEY_PCM_ENCODING) != android.media.AudioFormat.ENCODING_PCM_16BIT)
+                        throw new IOException("the music decodes to a sound format the app does not read");
+                } else if (o >= 0) {
+                    if (bi.size > 0) {
+                        ByteBuffer ob = dec.getOutputBuffer(o); ob.position(bi.offset); ob.limit(bi.offset + bi.size);
+                        byte[] d = new byte[bi.size]; ob.get(d); pcm.write(d, 0, d.length);
+                    }
+                    if ((bi.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) outDone = true;
+                    dec.releaseOutputBuffer(o, false);
+                }
+            }
+            byte[] d = pcm.toByteArray();
+            short[] x = new short[d.length / 2];
+            ByteBuffer.wrap(d, 0, x.length * 2).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(x);
+            Log.i("QuickFilm", "QF music read " + f.getName() + ": " + rate + " Hz, " + ch + " ch, " + (x.length / Math.max(1, ch) / (double) rate) + " s");
+            return Music.toMono48k(x, ch, rate);
+        } finally {
+            if (dec != null) { try { dec.stop(); } catch (Exception ignored) {} dec.release(); }
+            ex.release();
+        }
     }
 
     private static void skipFully(InputStream in, long n) throws IOException {

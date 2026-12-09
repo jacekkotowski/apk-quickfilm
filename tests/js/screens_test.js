@@ -182,6 +182,7 @@ async function main() {
   // Write screen: AI. A new film with text, 1 min target.
   await go('films.html'); await tap('New film');
   const id2 = /id=([^&]+)/.exec(await js('location.href'))[1];
+  check('without the phone the music row says it needs the phone and its buttons are off', (await txt('#music-name')) === 'Music needs the phone.' && (await js('document.querySelector("#b-music").disabled')) === true, await txt('#music-name'));
   await js(STUB); // the phone appears after the page (and its store) loaded, so the film is still kept in the browser
   await type('#sec-0', 'Wstęp stary.'); await type('#sec-1', 'Zdanie jeden. Zdanie jeden jeszcze raz. Zdanie trzy.'); await type('#sec-2', 'Koniec stary.');
   await tap('Save');
@@ -224,6 +225,20 @@ async function main() {
   check('the answer says how many empty sections are left out', /2 empty sections are left out/.test(await txt('#ai-out')), await txt('#ai-out'));
   await tap('Accept');
   check('Accept makes no empty middle section and keeps the empty intro as the intro', (await js('document.querySelectorAll("#sections textarea").length')) === 4 && (await val('#sec-0')) === '' && (await val('#sec-1')) === 'X.' && (await val('#sec-2')) === 'Y.' && (await val('#sec-3')) === 'Z.', await js('[...document.querySelectorAll("#sections textarea")].map(function(t){return t.value})'));
+  // ---- 0.16: music (a stub phone: the file picker and the copy are Java, not tested here) ----
+  await js('(function(){var st=window.__st; st.music=""; st.musicCalls=[]; window.Android.musicName=function(id){return st.music;};'
+    + ' window.Android.musicPick=function(id){st.musicCalls.push(["pick",id]);return "asking";};'
+    + ' window.Android.musicRemove=function(id){st.musicCalls.push(["remove",id]);st.music="";return "ok";};})()');
+  await js('window.onMusic({t:"cancel"})');
+  check('with the phone and no music the row says none and No music is off', (await txt('#music-name')) === 'none' && (await js('document.querySelector("#b-music-off").disabled')) === true, await txt('#music-name'));
+  await tap('Pick music');
+  check('Pick music asks the phone for this film', JSON.stringify(await js('window.__st.musicCalls')) === JSON.stringify([['pick', id2]]) && (await txt('#music-name')) === 'Choosing…', await js('window.__st.musicCalls'));
+  await js('window.__st.music = "Lato – Vivaldi.mp3"; window.onMusic({t:"set",name:"Lato – Vivaldi.mp3"})');
+  check('the picked music is shown by its name', (await txt('#music-name')) === 'Lato – Vivaldi.mp3', await txt('#music-name'));
+  await tap('No music');
+  check('No music removes it', (await txt('#music-name')) === 'none' && (await js('window.__st.musicCalls[1][0]')) === 'remove', await txt('#music-name'));
+  await js('window.onMusic({t:"error",message:"the file cannot be opened"})');
+  check('a failed copy is one line and Pick music works again', (await txt('#music-name')) === 'The music was not kept: the file cannot be opened' && (await js('document.querySelector("#b-music").disabled')) === false, await txt('#music-name'));
   // ---- 0.14: slide fields on a voice section (camera None) ----
   await tap('Save');
   const pickKind = function (i, k) { return js('(function(){var s=document.getElementById("slide-' + i + '");s.value=' + JSON.stringify(k) + ';s.dispatchEvent(new Event("change"))})()'); };

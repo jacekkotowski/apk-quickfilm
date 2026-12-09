@@ -100,6 +100,41 @@ public final class Films {
         return b.append(']').toString();
     }
 
+    // ---- 0.16: the film's music, one track, picked by him on the Write page (MainActivity copies it here) ----
+
+    /** films/<id>/music/track, or null for a bad id. The name he picked is in name.txt next to it. */
+    public static File musicFile(File root, String id) {
+        String n = safeId(id);
+        return n == null ? null : new File(new File(new File(new File(root, "films"), n), "music"), "track");
+    }
+
+    /** The picked music's name, or "" when the film has none. */
+    public static String musicName(File root, String id) {
+        File f = musicFile(root, id);
+        if (f == null || !f.isFile()) return "";
+        File t = new File(f.getParentFile(), "name.txt");
+        try { return t.isFile() ? new String(java.nio.file.Files.readAllBytes(t.toPath()), StandardCharsets.UTF_8).trim() : "music"; }
+        catch (IOException e) { return "music"; }
+    }
+
+    public static void musicSetName(File root, String id, String name) throws IOException {
+        File f = musicFile(root, id);
+        if (f == null) throw new IOException("bad id");
+        f.getParentFile().mkdirs();
+        String n = name == null || name.trim().isEmpty() ? "music" : name.trim();
+        java.nio.file.Files.write(new File(f.getParentFile(), "name.txt").toPath(), n.getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** Deletes the film's music and its name. "ok" also when there was none. */
+    public static String musicRemove(File root, String id) {
+        File f = musicFile(root, id);
+        if (f == null) return "error:bad id";
+        File t = new File(f.getParentFile(), "name.txt");
+        if (f.exists() && !f.delete()) return "error:cannot delete";
+        t.delete();
+        return "ok";
+    }
+
     /** Deletes films/<id>.json. "ok" also when it was not there. */
     public static String remove(File root, String id) {
         String n = safeId(id);

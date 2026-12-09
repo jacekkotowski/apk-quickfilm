@@ -55,7 +55,8 @@ public class MainActivity extends Activity {
     private volatile Uri madeUri;        // the last film made, in Movies/QuickFilm
     private volatile Thread asking;       // step 4: the Gemini call in flight
     private volatile Recorder rec;        // the record page's camera and microphone (step 2)
-    private static final int ASK_RECORD = 7;
+    private static final int ASK_RECORD = 7, PICK_MUSIC = 8;
+    private volatile String musicFor;     // 0.16: the film whose music is being picked
 
     static File resultsDir(Context c) {
         File d = c.getExternalFilesDir("results");
@@ -102,6 +103,36 @@ public class MainActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         if (web != null) js("window.onRecResume&&window.onRecResume()");
+    }
+
+    @Override protected void onActivityResult(int code, int result, Intent data) {
+        super.onActivityResult(code, result, data);
+        if (code != PICK_MUSIC) return;
+        final String id = musicFor; final Uri u = data == null ? null : data.getData();
+        if (result != RESULT_OK || u == null || id == null) { js("window.onMusic&&window.onMusic({t:'cancel'})"); return; }
+        downloads.execute(() -> {
+            try {
+                File f = Films.musicFile(getFilesDir(), id);
+                f.getParentFile().mkdirs();
+                File part = new File(f.getPath() + ".part");
+                try (InputStream in = getContentResolver().openInputStream(u); OutputStream out = new FileOutputStream(part)) {
+                    if (in == null) throw new IOException("the file cannot be opened");
+                    byte[] b = new byte[1 << 16]; int k; while ((k = in.read(b)) > 0) out.write(b, 0, k);
+                }
+                if (f.exists()) f.delete();
+                if (!part.renameTo(f)) throw new IOException("cannot keep the file");
+                String name = "music";
+                try (android.database.Cursor c = getContentResolver().query(u, new String[] { android.provider.OpenableColumns.DISPLAY_NAME }, null, null, null)) {
+                    if (c != null && c.moveToFirst() && c.getString(0) != null) name = c.getString(0);
+                } catch (Exception ignored) {}
+                Films.musicSetName(getFilesDir(), id, name);
+                Log.i("QuickFilm", "QF music set " + name + " " + f.length() + " B");
+                js("window.onMusic&&window.onMusic({t:'set',name:" + JSONObject.quote(name) + "})");
+            } catch (Exception e) {
+                Log.w("QuickFilm", "QF music failed", e);
+                js("window.onMusic&&window.onMusic({t:'error',message:" + JSONObject.quote(String.valueOf(e.getMessage())) + "})");
+            }
+        });
     }
 
     @Override public void onRequestPermissionsResult(int code, String[] perms, int[] results) {
@@ -318,13 +349,23 @@ public class MainActivity extends Activity {
             Thread th = new Thread(() -> {
                 long t0 = System.currentTimeMillis();
                 try {
+                    // 0.16: long pauses in voice sections shortened (Tighten), the film's music under the voices (Music).
+                    for (String line : Tighten.apply(parts)) Log.i("QuickFilm", "QF pauses " + line);
+                    java.util.List<Cut.Part> sound = parts;
+                    File music = Films.musicFile(getFilesDir(), filmId);
+                    if (music != null && music.isFile()) {
+                        js("window.onMake&&window.onMake({t:'progress',done:0,what:'music'})");
+                        Cut.Part mixed = Music.under(parts, Maker.readMusic(music), new File(music.getParentFile(), "sound.wav"));
+                        sound = new java.util.ArrayList<>(); sound.add(mixed);
+                        Log.i("QuickFilm", "QF music under the voices: " + Films.musicName(getFilesDir(), filmId) + ", " + mixed.samples + " samples");
+                    }
                     final long[] last = { 0 };
                     new Maker((done, what) -> {
                         long now = System.currentTimeMillis();
                         if (now - last[0] < 300 && done < 1) return;
                         last[0] = now;
                         js("window.onMake&&window.onMake({t:'progress',done:" + String.format(java.util.Locale.ROOT, "%.3f", done) + ",what:" + JSONObject.quote(what) + "})");
-                    }).make(parts, out);
+                    }).make(parts, sound, out);
                     String where = toMovies(out);
                     double sec = Cut.totalSamples(parts) / (double) Cut.FS;
                     Log.i("QuickFilm", "QF film made " + out.getName() + " " + out.length() + " B " + sec + " s in " + (System.currentTimeMillis() - t0) + " ms");
@@ -337,6 +378,16 @@ public class MainActivity extends Activity {
             }, "qf-make");
             making = th; th.start();
             return "started";
+        }
+        // 0.16: the film's music. The phone's file picker; the track is copied to films/<id>/music/track.
+        @JavascriptInterface public String musicName(String filmId) { return Films.musicName(getFilesDir(), filmId); }
+        @JavascriptInterface public String musicRemove(String filmId) { return Films.musicRemove(getFilesDir(), filmId); }
+        @JavascriptInterface public String musicPick(String filmId) {
+            if (Films.musicFile(getFilesDir(), filmId) == null) return "error:bad film";
+            musicFor = filmId;
+            Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("audio/*");
+            runOnUiThread(() -> startActivityForResult(i, PICK_MUSIC));
+            return "asking";
         }
         @JavascriptInterface public String filmShare() {
             Uri u = madeUri;
