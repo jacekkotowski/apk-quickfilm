@@ -1,19 +1,16 @@
-## QuickFilm 0.17: Write and Cut with AI keep your sections, and ask Gemini for less
+## QuickFilm 0.18: a film with music no longer runs out of memory
 
-**What is new**
-- Gemini must answer exactly your sections: Intro, 1 … n, Outro, each once, in your order. It can no longer split your text into extra fragments, merge sections, or invent new ones (your section names are the only fields in the answer's shape).
-- Cut never empties a section. The cut prompt used to tell Gemini to answer a fully cut section with "-"; that line is gone, and every section keeps at least its main sentence. If Gemini still leaves one empty or leaves it out, your own text of that section is kept and the list says "kept".
-- Smaller requests: the answer's shape is now 4 fields per change (where, what, was, why) and one text per section, instead of the whole prompts-pack schema (photos, code, columns, YouTube, sources, word counts, seconds). A 4-section Cut request went from 7,755 to 3,327 characters. Gemini also no longer writes the new sentence twice (once in the list, once in the text), word counts or seconds; the app counts the words itself.
-
-**If you saved your own version of write.md or cut.md in Settings**, the phone uses yours, not the new one: press "Restore original" for that prompt.
+**What is fixed**
+- "The film was not made: Failed to allocate a 210763792 byte allocation" with music. 0.16 and 0.17 read the whole music file (up to 15 minutes) into memory and copied it several times over, and measured its loudness with one number per sample. Now the music is read piece by piece and only as much as the film needs (the film plus 60 s, because the track's quiet start is cut off), and its loudness is summed per 100 ms. The sound of the mix does not change: the piece-by-piece reading gives exactly the same samples, and the loudness is the same within 0.0001 dB (both checked against the old code).
 
 **Try on the phone**
-1. Install over 0.16 (same key).
-2. Write with AI on a film with 3 middle sections: does the answer have exactly Intro, 1, 2, 3, Outro?
-3. Cut with AI to 1 min on a long script: no empty section, and the total at or under the target?
+1. Install over 0.17 (same key).
+2. The same film with the same music: Make film. Is it made, and is the music audible in the pauses, lower while you speak?
 
 **Tested now**
-- On the PC (tests/AiT.java, 68 checks, 16 new): the schema's sections are your ids and no others, all required, in your order; the prompt's own INPUT template is not sent twice; an emptied or missing section keeps your text; a made-up one is dropped; both are listed.
+- On the PC (tests/MixT.java, 43 checks, 7 new): 44.1, 48, 22.05 and 32 kHz, mono to 6 channels, read in pieces equals read whole; a 20 s track read for a 5 s need keeps 5 s. A 3 min film with 10 min of stereo 44.1 kHz music fed in pieces is mixed inside a 100 MB Java heap (your phone allows 256 MB).
 
 **Not tested**
-- A real Gemini call with the new shape (no key in the CI). Whether gemini-3.5-flash-lite gives better cuts with the new prompt is for your phone to show.
+- Decoding your own music file on the phone (the emulator in the CI has no music file).
+
+0.17 (still in this version): Write and Cut with AI answer exactly your sections, never empty one, and send less to Gemini.

@@ -355,7 +355,7 @@ public class MainActivity extends Activity {
                     File music = Films.musicFile(getFilesDir(), filmId);
                     if (music != null && music.isFile()) {
                         js("window.onMake&&window.onMake({t:'progress',done:0,what:'music'})");
-                        Cut.Part mixed = Music.under(parts, Maker.readMusic(music), new File(music.getParentFile(), "sound.wav"));
+                        Cut.Part mixed = Music.under(parts, Maker.readMusic(music, Music.needed(Cut.totalSamples(parts))), new File(music.getParentFile(), "sound.wav"));
                         sound = new java.util.ArrayList<>(); sound.add(mixed);
                         Log.i("QuickFilm", "QF music under the voices: " + Films.musicName(getFilesDir(), filmId) + ", " + mixed.samples + " samples");
                     }

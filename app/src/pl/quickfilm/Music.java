@@ -57,26 +57,22 @@ final class Music {
 
     /** Integrated loudness in LUFS of 48 kHz mono, or NaN when nothing is above the -70 LUFS gate. */
     static double lufs(short[] x, int fs) {
-        int n = x.length;
-        double[] y = new double[n];
+        // 0.18: summed per 100 ms step as it is filtered (one double per step, not per sample: a 10 min track was 220 MB).
+        int n = x.length, block = (int) (0.4 * fs), step = (int) (0.1 * fs), per = block / step;
+        if (n < block) return Double.NaN;
+        double[] steps = new double[n / step];
         double a1 = 0, a2 = 0, b1 = 0, b2 = 0, c1 = 0, c2 = 0, d1 = 0, d2 = 0;
-        for (int i = 0; i < n; i++) {
+        for (int i = 0; i < steps.length * step; i++) {
             double v = x[i] / 32768.0;
             double s = SB[0] * v + SB[1] * a1 + SB[2] * a2 - SA[0] * b1 - SA[1] * b2;
             a2 = a1; a1 = v; b2 = b1; b1 = s;
             double h = HB[0] * s + HB[1] * c1 + HB[2] * c2 - HA[0] * d1 - HA[1] * d2;
             c2 = c1; c1 = s; d2 = d1; d1 = h;
-            y[i] = h * h;
+            steps[i / step] += h * h;
         }
-        int block = (int) (0.4 * fs), step = (int) (0.1 * fs);
-        if (n < block) return Double.NaN;
         int m = (n - block) / step + 1;
         double[] z = new double[m];
-        double run = 0; for (int i = 0; i < block; i++) run += y[i];
-        for (int b = 0; b < m; b++) {
-            if (b > 0) { for (int i = (b - 1) * step; i < b * step; i++) run -= y[i]; for (int i = (b - 1) * step + block; i < b * step + block; i++) run += y[i]; }
-            z[b] = Math.max(0, run) / block;
-        }
+        for (int b = 0; b < m; b++) { double run = 0; for (int j = 0; j < per; j++) run += steps[b + j]; z[b] = run / block; }
         double sum = 0; int k = 0;
         for (double v : z) if (-0.691 + 10 * Math.log10(v + 1e-30) > -70) { sum += v; k++; }
         if (k == 0) return Double.NaN;
@@ -156,6 +152,55 @@ final class Music {
     static double keyDb(short[] voice, int fs) {
         double[] lv = Tighten.levels(voice, fs);
         return lv.length == 0 ? -20 : Tighten.percentile(lv, 90);
+    }
+
+    /** Music samples (mono 48 kHz) a film of filmSamples needs: the film plus 60 s, as the track's quiet start is cut off. */
+    static long needed(long filmSamples) { return filmSamples + 60L * Cut.FS; }
+
+    /**
+     * toMono48k piece by piece (0.18): the decoder's buffers go in as they come, only `max` samples are kept. 0.16 held
+     * the whole decoded file several times over (raw bytes growing by doubling, their copy, the shorts, a double per
+     * frame) and a long track asked for 210 MB at once on his phone. Gives exactly what toMono48k gives (MixT).
+     */
+    static final class Mono48k {
+        final int ch, rate; final long max;
+        private short[] out = new short[0];
+        private int n;              // output samples so far
+        private long frames;        // input frames so far
+        private double last;        // the mono value of input frame frames-1
+
+        Mono48k(int channels, int rate, long max) { this.ch = Math.max(1, channels); this.rate = rate; this.max = max; }
+
+        boolean full() { return n >= max; }
+
+        private void put(double v) {
+            if (n == out.length) out = java.util.Arrays.copyOf(out, (int) Math.min(max, Math.max(Cut.FS, out.length + (long) out.length / 2)));
+            out[n++] = (short) Math.max(-32768, Math.min(32767, Math.round(v)));
+        }
+
+        /** Interleaved 16-bit samples pcm[from .. from+len), len a whole number of frames. */
+        void feed(short[] pcm, int from, int len) {
+            int k = len / ch;
+            if (k <= 0 || full()) return;
+            double[] mono = new double[k];
+            for (int i = 0; i < k; i++) { double s = 0; for (int c = 0; c < ch; c++) s += pcm[from + i * ch + c]; mono[i] = s / ch; }
+            long base = frames, end = base + k;      // this piece holds input frames base .. end-1
+            while (!full()) {
+                if (rate == Cut.FS) { long a = n; if (a >= end) break; put(mono[(int) (a - base)]); continue; }
+                double t = n * (double) rate / Cut.FS; long a = (long) t; double fr = t - a;
+                if (a + 1 >= end) break;             // needs a frame of the next piece
+                double va = a < base ? last : mono[(int) (a - base)], vb = mono[(int) (a + 1 - base)];
+                put(va * (1 - fr) + vb * fr);
+            }
+            last = mono[k - 1]; frames = end;
+        }
+
+        /** The samples read, ending as toMono48k ends (the last frame held, as many samples as the input's length gives). */
+        short[] finish() {
+            long want = Math.min(max, rate == Cut.FS ? frames : frames * Cut.FS / rate);
+            while (n < want) put(last);
+            return n == out.length ? out : java.util.Arrays.copyOf(out, n);
+        }
     }
 
     /** Mono 48 kHz from interleaved 16-bit PCM at any rate and channel count (channels averaged, linear resampling). */

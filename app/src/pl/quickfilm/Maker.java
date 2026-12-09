@@ -167,10 +167,11 @@ final class Maker {
     }
 
     /**
-     * 0.16: a music file (mp3, m4a, ogg, wav: whatever the phone decodes) as 16-bit mono 48 kHz (Music.toMono48k).
-     * At most 15 minutes are read (a longer track is cut there: the film repeats at most 12 times anyway).
+     * A music file (mp3, m4a, ogg, wav: whatever the phone decodes) as 16-bit mono 48 kHz, at most `max` samples
+     * (Music.needed: the film plus 60 s). 0.18: read piece by piece into Music.Mono48k; 0.16 held the whole file
+     * (up to 15 min) several times over and ran out of memory on his phone (a 210,763,792 byte allocation).
      */
-    static short[] readMusic(File f) throws IOException {
+    static short[] readMusic(File f, long max) throws IOException {
         MediaExtractor ex = new MediaExtractor();
         MediaCodec dec = null;
         try {
@@ -186,8 +187,8 @@ final class Maker {
             dec.configure(fmt, null, null, 0);
             dec.start();
             int rate = fmt.getInteger(MediaFormat.KEY_SAMPLE_RATE), ch = fmt.getInteger(MediaFormat.KEY_CHANNEL_COUNT);
-            long limit = 15L * 60 * rate * ch;
-            java.io.ByteArrayOutputStream pcm = new java.io.ByteArrayOutputStream();
+            Music.Mono48k mono = null;
+            short[] piece = new short[0];
             MediaCodec.BufferInfo bi = new MediaCodec.BufferInfo();
             boolean inDone = false, outDone = false;
             while (!outDone) {
@@ -196,7 +197,7 @@ final class Maker {
                     if (i >= 0) {
                         ByteBuffer b = dec.getInputBuffer(i);
                         int n = ex.readSampleData(b, 0);
-                        if (n < 0 || pcm.size() / 2 >= limit) { dec.queueInputBuffer(i, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM); inDone = true; }
+                        if (n < 0 || (mono != null && mono.full())) { dec.queueInputBuffer(i, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM); inDone = true; }
                         else { dec.queueInputBuffer(i, 0, n, ex.getSampleTime(), 0); ex.advance(); }
                     }
                 }
@@ -208,18 +209,20 @@ final class Maker {
                         throw new IOException("the music decodes to a sound format the app does not read");
                 } else if (o >= 0) {
                     if (bi.size > 0) {
+                        if (mono == null) mono = new Music.Mono48k(ch, rate, max);
                         ByteBuffer ob = dec.getOutputBuffer(o); ob.position(bi.offset); ob.limit(bi.offset + bi.size);
-                        byte[] d = new byte[bi.size]; ob.get(d); pcm.write(d, 0, d.length);
+                        int k = bi.size / 2;
+                        if (piece.length < k) piece = new short[k];
+                        ob.order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(piece, 0, k);
+                        mono.feed(piece, 0, k);
                     }
                     if ((bi.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) outDone = true;
                     dec.releaseOutputBuffer(o, false);
                 }
             }
-            byte[] d = pcm.toByteArray();
-            short[] x = new short[d.length / 2];
-            ByteBuffer.wrap(d, 0, x.length * 2).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(x);
-            Log.i("QuickFilm", "QF music read " + f.getName() + ": " + rate + " Hz, " + ch + " ch, " + (x.length / Math.max(1, ch) / (double) rate) + " s");
-            return Music.toMono48k(x, ch, rate);
+            short[] x = mono == null ? new short[0] : mono.finish();
+            Log.i("QuickFilm", "QF music read " + f.getName() + ": " + rate + " Hz, " + ch + " ch, kept " + (x.length / (double) Cut.FS) + " s");
+            return x;
         } finally {
             if (dec != null) { try { dec.stop(); } catch (Exception ignored) {} dec.release(); }
             ex.release();

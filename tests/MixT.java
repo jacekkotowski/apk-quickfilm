@@ -52,6 +52,39 @@ public class MixT {
         return 10 * Math.log10(so / si);
     }
 
+    /** Music.lufs as 0.16 had it (one double per sample), kept here as the reference. */
+    static double lufs016(short[] x, int fs) {
+        double[] SB = { 1.53512485958697, -2.69169618940638, 1.19839281085285 }, SA = { -1.69065929318241, 0.73248077421585 };
+        double[] HB = { 1.0, -2.0, 1.0 }, HA = { -1.99004745483398, 0.99007225036621 };
+        int n = x.length;
+        double[] y = new double[n];
+        double a1 = 0, a2 = 0, b1 = 0, b2 = 0, c1 = 0, c2 = 0, d1 = 0, d2 = 0;
+        for (int i = 0; i < n; i++) {
+            double v = x[i] / 32768.0;
+            double s = SB[0] * v + SB[1] * a1 + SB[2] * a2 - SA[0] * b1 - SA[1] * b2;
+            a2 = a1; a1 = v; b2 = b1; b1 = s;
+            double h = HB[0] * s + HB[1] * c1 + HB[2] * c2 - HA[0] * d1 - HA[1] * d2;
+            c2 = c1; c1 = s; d2 = d1; d1 = h;
+            y[i] = h * h;
+        }
+        int block = (int) (0.4 * fs), step = (int) (0.1 * fs);
+        if (n < block) return Double.NaN;
+        int m = (n - block) / step + 1;
+        double[] z = new double[m];
+        double run = 0; for (int i = 0; i < block; i++) run += y[i];
+        for (int b = 0; b < m; b++) {
+            if (b > 0) { for (int i = (b - 1) * step; i < b * step; i++) run -= y[i]; for (int i = (b - 1) * step + block; i < b * step + block; i++) run += y[i]; }
+            z[b] = Math.max(0, run) / block;
+        }
+        double sum = 0; int k = 0;
+        for (double v : z) if (-0.691 + 10 * Math.log10(v + 1e-30) > -70) { sum += v; k++; }
+        if (k == 0) return Double.NaN;
+        double rel = -0.691 + 10 * Math.log10(sum / k) - 10;
+        sum = 0; k = 0;
+        for (double v : z) { double l = -0.691 + 10 * Math.log10(v + 1e-30); if (l > -70 && l > rel) { sum += v; k++; } }
+        return k == 0 ? Double.NaN : -0.691 + 10 * Math.log10(sum / k);
+    }
+
     static File wav(File dir, String name, short[] x) throws Exception {
         File f = new File(dir, name); Tighten.write(f, x, FS); return f;
     }
@@ -140,6 +173,27 @@ public class MixT {
         for (int i = 0; i < 44100 * 2; i++) { st[2 * i] = 1000; st[2 * i + 1] = 3000; }
         short[] mono = Music.toMono48k(st, 2, 44100);
         ok("stereo 44.1 kHz becomes mono 48 kHz: two channels averaged, 2 s still 2 s", mono.length == 2 * FS && mono[FS] == 2000, mono.length + " " + mono[FS]);
+
+        // 0.18: the music is read piece by piece, only as much as the film needs (0.17 ran out of memory on his phone).
+        java.util.Random rr = new java.util.Random(3);
+        for (int[] rc : new int[][] { { 44100, 2 }, { 48000, 2 }, { 22050, 1 }, { 32000, 6 } }) {
+            int rate = rc[0], chn = rc[1];
+            short[] in = new short[rate * 3 * chn + chn * 17];
+            for (int i = 0; i < in.length; i++) in[i] = (short) (rr.nextInt(20000) - 10000);
+            short[] whole = Music.toMono48k(in, chn, rate);
+            Music.Mono48k r = new Music.Mono48k(chn, rate, Long.MAX_VALUE);
+            for (int at = 0, step = 1031 * chn; at < in.length; at += step) r.feed(in, at, Math.min(step, in.length - at));
+            short[] pieces = r.finish();
+            ok("read in pieces, " + rate + " Hz " + chn + " ch is the same mono 48 kHz as read whole", java.util.Arrays.equals(whole, pieces), pieces.length + " vs " + whole.length);
+        }
+        short[] noisy = talk(6000, 300, 2.3, 1.1, 4.0, 0.77);
+        ok("the loudness summed per 100 ms step is the 0.16 loudness (within 0.0001 dB)", Math.abs(Music.lufs(noisy, FS) - lufs016(noisy, FS)) < 1e-4, Music.lufs(noisy, FS) + " vs " + lufs016(noisy, FS));
+        short[] longIn = new short[44100 * 2 * 20];
+        Music.Mono48k capped = new Music.Mono48k(2, 44100, 5 * FS);
+        for (int at = 0; at < longIn.length && !capped.full(); at += 8192) capped.feed(longIn, at, Math.min(8192, longIn.length - at));
+        short[] five = capped.finish();
+        ok("a 20 s track read for a 5 s need keeps only 5 s and says it is full", five.length == 5 * FS && capped.full(), five.length);
+        ok("the music needed is the film plus 60 s (its quiet start may be cut off)", Music.needed(2 * FS) == 62L * FS, Music.needed(2 * FS));
 
         File d2 = new File(root, "s2"); d2.mkdirs();
         Cut.Part p1 = new Cut.Part(); p1.wav = wav(d2, "take1.wav", sine(200, 5000, 1.0)); p1.samples = FS;
