@@ -191,17 +191,20 @@
     });
     box.appendChild(row);
     box.appendChild(el('div', 'small', r.steps + (r.steps === 1 ? ' step' : ' steps') + ', drawn with ' + r.engine + (r.why && r.engine === 'canvas' ? ' (' + r.why + ')' : '')));
+    if (r.kind === 'code') box.appendChild(el('div', 'small' + (r.cross ? '' : ' bad'), r.cross ? 'B appears when you say the cross word.'
+      : 'The cross word is not in your text, so B appears after a share of your speech as long as A\'s code.'));
   }
   function drawOne(i) {
     var s = film.sections[i], sl = s.slide, br = window.Android && window.Android.savePng ? window.Android : null;
-    var ready = !!sl && S.KINDS.indexOf(sl.kind) >= 0 && !F.slideProblems(sl).length, sig = ready ? JSON.stringify(sl) : '';
+    // A code slide's steps are timed by his words around the cross word, so his text is part of what was drawn.
+    var ready = !!sl && S.KINDS.indexOf(sl.kind) >= 0 && !F.slideProblems(sl).length, sig = ready ? JSON.stringify(sl) + (sl.kind === 'code' ? '|' + s.text : '') : '';
     if (drawn[s.key] === sig) return Promise.resolve();
     if (!ready) {
       if (br) S.remove(br, film.id, s.key);
       delete previews[s.key]; drawn[s.key] = ''; showPreview($('slideprev-' + i), s.key);
       return Promise.resolve();
     }
-    return S.render(sl).then(function (r) {
+    return S.render(sl, { said: s.text }).then(function (r) {
       if (br) S.save(br, film.id, s.key, r);
       previews[s.key] = r; drawn[s.key] = sig; showPreview($('slideprev-' + i), s.key);
       log('QF slide drawn ' + s.key + ' ' + r.kind + ' ' + r.steps + ' steps with ' + r.engine + (r.why ? ' (' + r.why + ')' : ''));

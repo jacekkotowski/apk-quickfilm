@@ -381,5 +381,14 @@ test('an AI answer whose middle sections are all empty keeps one empty middle se
   assert.deepStrictEqual(f.sections.map(function (s) { return s.kind + ':' + s.text; }), ['intro:Hi.', 'middle:', 'outro:Bye.']);
 });
 
+test('a chart of more than 11 rows, or with a value under 0, and a diagram of more than 11 arrows are named as problems', function () {
+  var rows = []; for (var k = 0; k < 12; k++) rows.push({ label: 'r' + k, value: k });
+  assert.ok(F.slideProblems({ kind: 'chart', rows: rows }).some(function (m) { return /at most 11 lines \(now 12\)/.test(m); }));
+  assert.ok(F.slideProblems({ kind: 'chart', rows: [{ label: 'a', value: 1 }, { label: 'b', value: -2 }] }).some(function (m) { return /0 or more/.test(m); }));
+  var edges = []; for (var j = 0; j < 12; j++) edges.push({ from: 'n' + j, to: 'n' + (j + 1) });
+  assert.ok(F.slideProblems({ kind: 'diagram', edges: edges }).some(function (m) { return /at most 11 lines/.test(m); }));
+  assert.deepStrictEqual(F.slideProblems({ kind: 'chart', rows: rows.slice(0, 11) }), []);
+});
+
 console.log('js: ' + pass + ' passed, ' + fail + ' failed');
 if (fail > 0) process.exit(1);

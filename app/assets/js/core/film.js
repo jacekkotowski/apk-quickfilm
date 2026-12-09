@@ -296,7 +296,10 @@
       longCodeLines(sl).forEach(function (l) { p.push('Code ' + l.side.toUpperCase() + ' line ' + l.line + ' has ' + l.length + ' characters (most ' + CODE_MAX + ').'); });
     }
     if (sl.kind === 'chart' && sl.rows.length < 2) p.push('Chart: at least 2 lines "name: value".');
+    if (sl.kind === 'chart' && sl.rows.length > 11) p.push('Chart: at most 11 lines (now ' + sl.rows.length + ').');
+    if (sl.kind === 'chart' && sl.rows.some(function (r) { return r.value < 0; })) p.push('Chart: values of 0 or more (a bar cannot be shorter than nothing).');
     if (sl.kind === 'diagram' && sl.edges.length < 1) p.push('Diagram: at least 1 line "A -> B".');
+    if (sl.kind === 'diagram' && sl.edges.length > 11) p.push('Diagram: at most 11 lines (now ' + sl.edges.length + ').');
     return p;
   }
   // Sets (or with null / kind "none" removes) the slide of a middle section.

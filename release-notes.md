@@ -1,16 +1,21 @@
-## QuickFilm 0.18: a film with music no longer runs out of memory
+## QuickFilm 0.19: Code, Chart and Diagram slides are drawn
 
-**What is fixed**
-- "The film was not made: Failed to allocate a 210763792 byte allocation" with music. 0.16 and 0.17 read the whole music file (up to 15 minutes) into memory and copied it several times over, and measured its loudness with one number per sample. Now the music is read piece by piece and only as much as the film needs (the film plus 60 s, because the track's quiet start is cut off), and its loudness is summed per 100 ms. The sound of the mix does not change: the piece-by-piece reading gives exactly the same samples, and the loudness is the same within 0.0001 dB (both checked against the old code).
+**What is new**
+- The three slide kinds that could be chosen on Write since 0.14 but were never drawn are now drawn (manim-web, one picture per step, as Title, Points and Number):
+  - **Code**: code A at the top, a line, code B under it. Monospace, lines never wrapped, as large as fits (18-character lines at 72-80 px). A shows first; B appears when you say the cross word (the field "Word where the view moves from A to B"). Under the preview the app says whether it found that word in your text; if not, B comes after a share of your speech as long as A's code.
+  - **Chart**: one row per step: the name, a yellow bar in proportion to the largest value, the value at its end. 2 to 11 lines "name: value", values 0 or more.
+  - **Diagram**: a box per name, stacked in the order the names first appear; one arrow per line "A -> B" per step (with its new box). An arrow to the next box goes straight down; any other arrow goes out on its own lane on the right and back in. 1 to 11 lines.
+- Everything stays inside the frame's margins: long names wrap, and the size shrinks until it fits.
 
 **Try on the phone**
-1. Install over 0.17 (same key).
-2. The same film with the same music: Make film. Is it made, and is the music audible in the pauses, lower while you speak?
+1. Install over 0.18 (same key).
+2. A voice section: Slide: Code, A = a loop, B = one line, cross word = a word you say in that section. Save: the preview shows 2 steps and "B appears when you say the cross word". Make film: does B come on that word?
+3. Slide: Chart with 3-5 lines, and Slide: Diagram with 3 lines: Save, look at the preview, Make film.
 
 **Tested now**
-- On the PC (tests/MixT.java, 43 checks, 7 new): 44.1, 48, 22.05 and 32 kHz, mono to 6 channels, read in pieces equals read whole; a 20 s track read for a 5 s need keeps 5 s. A 3 min film with 10 min of stereo 44.1 kHz music fed in pieces is mixed inside a 100 MB Java heap (your phone allows 256 MB).
+- On the PC in headless Chrome (tests/js/slides_test.js, 63 checks, 29 new): each kind drawn by manim-web (not the fallback), every step adds to the picture, all pixels inside the margins, the same picture as Canvas 2D within 0.06-0.35 of 255 on average; bars in proportion; the cross word found only at a word's start; 11 long chart rows still fit, a 12th is refused. Whole PC suite green.
 
 **Not tested**
-- Decoding your own music file on the phone (the emulator in the CI has no music file).
+- On a phone: the look of the three kinds at the phone's size, and B landing on the spoken cross word (the emulator's microphone is silent, so the CI cannot time it).
 
-0.17 (still in this version): Write and Cut with AI answer exactly your sections, never empty one, and send less to Gemini.
+0.18 (still in this version): a film with music no longer runs out of memory.

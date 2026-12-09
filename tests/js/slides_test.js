@@ -27,7 +27,35 @@ check('a long point and a word wider than the frame shrink the text until every 
 const huge = S.layout({ kind: 'title', title: new Array(400).join('word '), subtitle: new Array(200).join('word ') }, measure);
 check('a title of 400 words still fits inside the frame', allInside(huge), huge.items.map(function (i) { return [i.px, i.y, i.h]; }));
 check('sizes are whole multiples of 4 pixels (exact in manim-web points)', [pts, t1, n1, long, huge].every(function (l) { return l.items.every(function (i) { return i.px % 4 === 0; }); }));
-check('a kind without an engine yet (code) is refused, not drawn wrong', throws(function () { S.layout({ kind: 'code', a: 'x', b: 'y' }, measure); }));
+check('a kind without an engine is refused, not drawn wrong', throws(function () { S.layout({ kind: 'video', a: 'x' }, measure); }));
+// 0.19: code A|B, chart, diagram.
+const said = 'Najpierw pętla liczy po kolei. Potem wektor robi to naraz, bez pętli.';
+const code = S.layout({ kind: 'code', a: 'for (i in x)\n  s <- s + i', b: 'sum(x)', cross: 'potem' }, measure, said);
+check('a code slide shows A, then B under it', code.steps === 2 && code.items[0].step === 0 && code.items[2].step === 1 && code.items[2].y > code.items[0].y + code.items[0].h, code.items.map(function (i) { return [i.step, i.y]; }));
+check('the code keeps its lines and their indent, never wrapped, in monospace', JSON.stringify(code.items[0].lines) === JSON.stringify(['for (i in x)', '  s <- s + i']) && code.items[0].font === 'monospace');
+check('B is timed from the cross word: the steps\' texts are his words before it and from it', code.cross && code.texts[0] === 'Najpierw pętla liczy po kolei.' && code.texts[1].indexOf('Potem') === 0, code.texts);
+const nocross = S.layout({ kind: 'code', a: 'x <- 1', b: 'y <- 2', cross: 'nigdzie' }, measure, said);
+check('a cross word he does not say: the steps are timed by the code\'s own letters, and it is said', !nocross.cross && nocross.texts.join('|') === 'x <- 1|y <- 2', nocross.texts);
+check('the cross word matches only at a word\'s start, any case, past the first word', JSON.stringify(S.splitAt('Ala ma kota, KOTA nie.', 'kot')) === JSON.stringify(['Ala ma', 'kota, KOTA nie.']) && S.splitAt('Ala ma', 'la') === null);
+const eighteen = S.layout({ kind: 'code', a: new Array(9).join('ab').slice(0, 18) + '\nx', b: 'y' }, measure, '');
+check('18-character code lines are drawn large (at least 72 px) and inside the frame', eighteen.items[0].px >= 72 && allInside(eighteen), eighteen.items[0].px);
+const chart = S.layout({ kind: 'chart', rows: [{ label: 'Polska', value: 38 }, { label: 'Niemcy', value: 84 }, { label: 'Czechy', value: 10.5 }] }, measure);
+const bars = chart.items.filter(function (i) { return i.type === 'rect'; });
+check('a chart is an empty frame, then one row per step: name, bar, value', chart.steps === 4 && chart.texts.join('|') === '|Polska 38|Niemcy 84|Czechy 10.5' && bars.map(function (b) { return b.step; }).join('') === '123', chart.texts);
+check('the largest value has the longest bar and the bars are in proportion', Math.abs(bars[0].w / bars[1].w - 38 / 84) < 0.01 && Math.abs(bars[2].w / bars[1].w - 10.5 / 84) < 0.01, bars.map(function (b) { return b.w; }));
+check('a chart\'s bars, names and values stay inside the frame', chart.items.every(function (i) { return S.inside(S.boundsOf(i)); }));
+const many = S.layout({ kind: 'chart', rows: Array.from({ length: 11 }, function (_, k) { return { label: 'Wiersz numer ' + k + ' z długą nazwą do zawinięcia na dwie linie', value: k * 7 }; }) }, measure);
+check('eleven rows with long names still fit inside the frame', many.steps === 12 && many.items.every(function (i) { return S.inside(S.boundsOf(i)); }), many.items[0].px);
+check('a twelfth row is refused (the film shows at most 12 steps)', throws(function () { S.layout({ kind: 'chart', rows: Array.from({ length: 12 }, function (_, k) { return { label: 'r' + k, value: k }; }) }, measure); }));
+const dia = S.layout({ kind: 'diagram', edges: [{ from: 'Dane', to: 'Model' }, { from: 'Model', to: 'Wynik' }, { from: 'Wynik', to: 'Dane' }] }, measure);
+const boxes = dia.items.filter(function (i) { return i.type === 'rect'; }), arrows = dia.items.filter(function (i) { return i.type === 'arrow'; });
+check('a diagram shows the first box, then each arrow with its new box', dia.steps === 4 && dia.texts.join('|') === 'Dane|Model|Wynik|Wynik Dane' && boxes.map(function (b) { return b.step; }).join('') === '012' && arrows.map(function (a) { return a.step; }).join('') === '123', dia.texts);
+check('boxes are stacked in the order the names first appear', boxes[0].y < boxes[1].y && boxes[1].y < boxes[2].y);
+check('an arrow to the next box goes straight down from one box to the other', arrows[0].pts.length === 2 && arrows[0].pts[0][1] === boxes[0].y + boxes[0].h && arrows[0].pts[1][1] === boxes[1].y, arrows[0].pts);
+check('an arrow back past a box goes out on a lane to the right and in again', arrows[2].pts.length === 4 && arrows[2].pts[1][0] > boxes[0].x + boxes[0].w && arrows[2].pts[3][0] === boxes[0].x + boxes[0].w, arrows[2].pts);
+check('a diagram\'s boxes, names and arrows stay inside the frame', dia.items.every(function (i) { return S.inside(S.boundsOf(i)); }));
+const both = S.layout({ kind: 'diagram', edges: [{ from: 'A', to: 'B' }, { from: 'B', to: 'A' }] }, measure).items.filter(function (i) { return i.type === 'arrow'; });
+check('A -> B and B -> A are two arrows side by side, not one on the other', both[0].pts[0][0] !== both[1].pts[0][0], both.map(function (a) { return a.pts; }));
 check('steps are saved in the section\'s slide folder', S.folder('f1', 's2') === 'films/f1/s2/slide/');
 
 const chrome = process.env.CHROME || ['google-chrome', 'chromium', 'chromium-browser'].find(function (c) {
@@ -131,6 +159,23 @@ async function main() {
   check('a title slide is drawn in two steps inside the margins', kinds.t[0] === 'manim-web' && kinds.t[1] === 2 && inBox(kinds.t[2]), kinds.t);
   check('a number slide is drawn in two steps inside the margins', kinds.m[0] === 'manim-web' && kinds.m[1] === 2 && inBox(kinds.m[2]), kinds.m);
   check('a title of 120 Polish words is shrunk until its pixels are inside the margins', inBox(kinds.h[2]), kinds.h);
+
+  // ---- 0.19: code A|B, chart, diagram drawn by manim-web, compared with Canvas 2D ----
+  const three = [
+    ['code', { kind: 'code', a: 'for (i in x) {\n  s <- s + i\n}', b: 'sum(x)', cross: 'potem' }],
+    ['chart', { kind: 'chart', rows: [{ label: 'Polska', value: 38 }, { label: 'Niemcy', value: 84 }, { label: 'Czechy', value: 10.5 }] }],
+    ['diagram', { kind: 'diagram', edges: [{ from: 'Dane', to: 'Model' }, { from: 'Model', to: 'Wynik' }, { from: 'Wynik', to: 'Dane' }] }]];
+  for (const [name, sl] of three) {
+    const q = await js(`(async function(){ var r = await QFSlides.render(${JSON.stringify(sl)}, {said: 'Najpierw pętla. Potem wektor.'}), c = await QFSlides.render(${JSON.stringify(sl)}, {engine: 'canvas', said: 'Najpierw pętla. Potem wektor.'});
+        var p = []; for (var k = 0; k < r.pngs.length; k++) p.push(await px(r.pngs[k])); var cl = await px(c.pngs[c.pngs.length - 1]), last = p[p.length - 1];
+        return { engine: r.engine, why: r.why, steps: r.steps, bright: p.map(function (x) { return x.n; }), box: last.box, d: diff(last.grey, cl.grey), png: r.pngs[r.pngs.length - 1] }; })()`);
+    if (process.env.QF_SLIDE_PNGS) fs.writeFileSync(path.join(process.env.QF_SLIDE_PNGS, name + '.png'), Buffer.from(q.png.split(',')[1], 'base64'));
+    check('a ' + name + ' slide is drawn by manim-web, not the fallback', q.engine === 'manim-web', [q.engine, q.why]);
+    check('every step of the ' + name + ' slide adds to the picture', q.bright.every(function (b, k) { return k === 0 || b > q.bright[k - 1]; }), q.bright);
+    check('the ' + name + ' slide\'s pixels are inside the margins', inBox(q.box), q.box);
+    check('manim-web and Canvas 2D draw the same ' + name + ' slide (mean difference under 3 of 255)', q.d < 3, q.d);
+    console.log('slides_test: ' + name + ' with ' + q.engine + ', steps ' + q.steps + ', bright ' + q.bright.join(' ') + ', mean difference ' + q.d.toFixed(2) + ', box ' + q.box);
+  }
 
   // ---- the Write screen: drawn on Save, saved through the bridge, previewed; removed when the slide goes ----
   const film = { version: 1, id: 'fsl1', title: 'Slajdy', length: 60, rate: 1.47, created: 'x', updated: 'x',
