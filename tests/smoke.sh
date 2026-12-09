@@ -56,12 +56,19 @@ if find_text "New film" > /dev/null || tap_text "New film" > /dev/null; then
     adb exec-out screencap -p > smoke_write.png
   else rc=1; fi
 else rc=1; fi
+# BACK closes the keyboard, but with no keyboard up it is the WebView's back: the page goes to Films (2f77876's run:
+# after the slide's points the Write page was gone and every later button "was not found"). So BACK only while the
+# keyboard is shown, and the log says when it was not.
+hide_keyboard() {
+  if adb shell dumpsys input_method | grep -q "mInputShown=true"; then adb shell input keyevent 4
+  else echo "The keyboard was not up (no BACK sent)"; fi
+}
 # A script for the intro and the outro, typed into their fields (2nd and 4th text field): the film gets captions.
 # The field is looked for on screen, scrolling down; afterwards the page is scrolled back to the top.
 type_into() {
   for i in $(seq 1 6); do
     P=$(find_edit "$1")
-    if [ -n "$P" ]; then adb shell input tap $P; sleep 1; adb shell input text "$2"; adb shell input keyevent 4; sleep 2; return 0; fi
+    if [ -n "$P" ]; then adb shell input tap $P; sleep 1; adb shell input text "$2"; hide_keyboard; sleep 2; return 0; fi
     adb shell input swipe $(( W / 2 )) $(( H * 7 / 10 )) $(( W / 2 )) $(( H * 4 / 10 )) 300; sleep 2
   done
   echo "Text field $1 was not found"; return 1
@@ -82,7 +89,9 @@ if tap_text "Slide of section 1" && sleep 2 && tap_text "Slide: Points"; then
     adb shell input tap $P; sleep 1
     adb shell input text "First%spoint"; adb shell input keyevent 66
     adb shell input text "Second%spoint"; adb shell input keyevent 66
-    adb shell input text "Third%spoint"; adb shell input keyevent 4; sleep 2
+    adb shell input text "Third%spoint"; hide_keyboard; sleep 2
+    adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+    adb shell cat /sdcard/ui.xml | grep -q "Third point" && echo "The points are in their field" || { echo "The points did not reach their field"; rc=1; }
   else echo "The points field was not found"; rc=1; fi
 else echo "The slide picker was not found"; rc=1; fi
 to_top
