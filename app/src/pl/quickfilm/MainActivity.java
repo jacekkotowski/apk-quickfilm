@@ -475,12 +475,12 @@ public class MainActivity extends Activity {
                 try {
                     ev.put("task", task);
                     try {
-                        String req = Gemini.taskRequest(Prompts.get(getFilesDir(), name, MainActivity.this::apkPrompt), in, apkPrompt(Prompts.SCHEMA));
-                        String answer = Gemini.parseAnswer(Gemini.ask(key, model, req, UA));
+                        String req = Gemini.appRequest(Prompts.get(getFilesDir(), name, MainActivity.this::apkPrompt), in);
+                        String answer = Gemini.appAnswer(Gemini.ask(key, model, req, UA), in);
                         ev.put("t", "done"); ev.put("answer", answer);
                         Log.i(TAG, "QF gemini done " + task);
                     } catch (Gemini.GeminiException e) { ev.put("t", "error"); ev.put("message", e.getMessage()); Log.i(TAG, "QF gemini error " + task);
-                    } catch (IllegalArgumentException e) { ev.put("t", "error"); ev.put("message", "The text is too long to send to Gemini."); Log.i(TAG, "QF gemini error " + task);
+                    } catch (IllegalArgumentException e) { ev.put("t", "error"); ev.put("message", "too long".equals(e.getMessage()) ? "The text is too long to send to Gemini." : "Gemini was not asked: " + e.getMessage()); Log.i(TAG, "QF gemini error " + task);
                     } catch (IOException e) { ev.put("t", "error"); ev.put("message", "No internet: Gemini could not be reached."); Log.i(TAG, "QF gemini offline " + task); }
                     geminiEvent(ev);
                 } catch (JSONException e) { Log.i(TAG, "QF gemini json " + e.getMessage()); }

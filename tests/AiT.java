@@ -109,8 +109,48 @@ public class AiT {
         eq("task names map to files", "write.md cut.md null null", Prompts.fileName("write") + " " + Prompts.fileName("cut.md") + " " + Prompts.fileName("../x") + " " + Prompts.fileName(null));
         eq("the five prompts", "write.md,cut.md,evidence.md,columns.md,youtube.md", String.join(",", Prompts.NAMES));
 
+        // ---- 0.17: Write and Cut answer exactly his sections, in a small schema ----
+        String in = "FORMAT: json\nTARGET: 88 words\nSCRIPT ([intro] [1] … [outro]):\n[intro]\nHi there.\n\n[1]\nFirst point.\nSecond line.\n\n[2]\nThird point.\n\n[outro]\nBye.";
+        eq("his section ids are read from the INPUT in order", "intro,1,2,outro", String.join(",", Gemini.sectionIds(in)));
+        eq("his text of a section is read from the INPUT", "First point.\nSecond line.", Gemini.sectionTexts(in).get("1"));
+        String ar = Gemini.appRequest("# cut\nRules.\n\n## INPUT\n\n```\nFORMAT: text\nTARGET:\n```\n", in);
+        java.util.Map<String, Object> sch = Json.obj(Json.obj(Json.obj(Json.parse(ar)).get("generationConfig")).get("responseSchema"));
+        java.util.Map<String, Object> secSch = Json.obj(Json.obj(sch.get("properties")).get("sections"));
+        eq("the schema's sections are his ids and no others", "[intro, 1, 2, outro]", String.valueOf(Json.obj(secSch.get("properties")).keySet()));
+        eq("every one of his sections is required", "[intro, 1, 2, outro]", String.valueOf(secSch.get("required")));
+        eq("and they come back in his order", "[intro, 1, 2, outro]", String.valueOf(secSch.get("propertyOrdering")));
+        eq("a change is only where, what, was and why", "[where, what, was, why]", String.valueOf(Json.obj(Json.obj(Json.obj(Json.obj(sch.get("properties")).get("changed")).get("items")).get("properties")).keySet()));
+        yes("the prompt's own INPUT template is not sent, the filled one is", partText(ar).startsWith("# cut\nRules.\n\n## INPUT (filled in") && !partText(ar).contains("FORMAT: text"));
+        String packSchema = new String(Files.readAllBytes(new File("prompts/answer.schema.json").toPath()), StandardCharsets.UTF_8);
+        String cutMd = new String(Files.readAllBytes(new File("prompts/cut.md").toPath()), StandardCharsets.UTF_8);
+        int before = Gemini.taskRequest(cutMd, in, packSchema).length(), after = Gemini.appRequest(cutMd, in).length();
+        System.out.println("  request characters for a 4-section cut: pack schema " + before + ", app schema " + after);
+        yes("the app's request is at least a third smaller than with the pack's schema", after * 3 < before * 2);
+        eq("a text with no section markers is refused", "IllegalArgumentException:no sections in the input", thrown(() -> Gemini.appRequest("p", "FORMAT: json\nno markers")));
+        String ans = Gemini.appAnswer("{\"changed\":[{\"where\":\"1\",\"what\":\"cut\",\"was\":\"Second line.\",\"why\":\"repeat\"}],\"sections\":{\"outro\":\"Bye.\",\"intro\":\"Hi.\",\"1\":\"First point.\",\"2\":\"Third point.\"}}", in);
+        eq("the answer's sections become a list in his order", "intro:Hi.|1:First point.|2:Third point.|outro:Bye.", idsTexts(ans));
+        eq("his list of changes is passed on", "1 cut", changesOf(ans));
+        String empty = Gemini.appAnswer("{\"changed\":[],\"sections\":{\"intro\":\"Hi.\",\"1\":\"-\",\"2\":\" \",\"outro\":\"Bye.\"}}", in);
+        eq("a section Gemini emptied keeps his text", "intro:Hi.|1:First point.\nSecond line.|2:Third point.|outro:Bye.", idsTexts(empty));
+        eq("and the list of changes says so, once per section", "1 kept,2 kept", changesOf(empty));
+        String missing = Gemini.appAnswer("{\"changed\":[],\"sections\":{\"intro\":\"Hi.\",\"1\":\"New one.\",\"outro\":\"Bye.\",\"3\":\"Extra.\"}}", in);
+        eq("a section Gemini left out keeps his text and one it made up is dropped", "intro:Hi.|1:New one.|2:Third point.|outro:Bye.", idsTexts(missing));
+        eq("both are listed", "2 kept,3 dropped", changesOf(missing));
+        eq("an answer without sections is refused", "GeminiException:Gemini's answer has no sections", thrown(() -> Gemini.appAnswer("{\"changed\":[]}", in)));
+
         System.out.println("AiT: " + pass + " passed, " + fail + " failed");
         if (fail > 0) System.exit(1);
+    }
+
+    static String idsTexts(String answer) {
+        StringBuilder b = new StringBuilder();
+        for (Object o : Json.list(Json.obj(Json.parse(answer)).get("sections"))) { if (b.length() > 0) b.append('|'); b.append(Json.str(Json.obj(o), "id")).append(':').append(Json.str(Json.obj(o), "text")); }
+        return b.toString();
+    }
+    static String changesOf(String answer) {
+        StringBuilder b = new StringBuilder();
+        for (Object o : Json.list(Json.obj(Json.parse(answer)).get("changed"))) { if (b.length() > 0) b.append(','); b.append(Json.str(Json.obj(o), "where")).append(' ').append(Json.str(Json.obj(o), "what")); }
+        return b.toString();
     }
 
     static String partText(String req) {

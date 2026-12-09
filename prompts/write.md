@@ -54,7 +54,11 @@ Count the words of each section and give seconds = words / rate.
 
 ## Answer
 
-`FORMAT: json` → only the JSON of `answer.schema.json`, task `"write"`.
+`FORMAT: json` → only JSON. `changed`: one entry per cut, change or
+addition: `where` = section id, `what` = "cut", "changed" or "added", `was` =
+his words (empty for an addition), `why` = at most 8 words. `sections` = one
+text per section id of the INPUT: the same sections, never more, fewer, split
+or merged. Nothing else.
 `FORMAT: text` → in this order, nothing else:
 1. **Changed** — one line each: where, what, why. "None" if none.
 2. **Script** — `[intro]`, `[1]` … `[n]`, `[outro]`, each followed by its plain

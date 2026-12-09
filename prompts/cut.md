@@ -17,8 +17,9 @@ You shorten it so that it fits that time. He sees every change and decides.
      a number or a name.
 3. Never drop one of his practical points or tips while background stays.
 4. Keep his sections: the same ids in the same order ([intro], [1] … [n],
-   [outro]). Never add a section, never split one, never answer a section with
-   no words. A section whose words were all cut keeps its id with the text "-".
+   [outro]). Never add, split, merge or empty a section: each one has its own
+   picture and recording. Every section keeps at least its main sentence;
+   take the words from the longer sections instead.
 5. Aim a little under the target (about 95 % of the TARGET words).
 
 ## A shortened sentence is still written for the ear
@@ -38,13 +39,10 @@ words, 3:00 = 265 words).
 
 ## Answer
 
-`FORMAT: json` → only the JSON of `answer.schema.json`, task `"cut"`:
-every change in `changed`: a cut sentence as `what: "cut"`, `was` = the
-sentence word for word; a shortened sentence as `what: "changed"`, `was` = the
-sentence word for word, `now` = the shorter one; each with `why` and
-`seconds_saved`, `judgement: true` when it is a matter of taste.
-`sections` = the whole script after the changes, every section of the INPUT
-in order, each with its `words`. `total_words` = their sum.
+`FORMAT: json` → only JSON. `changed`: one entry per cut or shortened
+sentence: `where` = section id, `what` = "cut" or "changed", `was` = his
+sentence word for word, `why` = at most 8 words. `sections` = the whole script
+after the changes, one text per section id of the INPUT. Nothing else.
 `FORMAT: text` → one table: section | was | now (empty for a cut) | seconds
 saved | why. Then the total words and seconds. Then the script after the
 changes. Nothing else.

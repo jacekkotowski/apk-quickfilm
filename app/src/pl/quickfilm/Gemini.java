@@ -98,6 +98,104 @@ final class Gemini {
                 + schemaForGemini(schema) + "}}";
     }
 
+    // ---- 0.17: the app's Write and Cut. Gemini answers exactly his sections (their ids are the schema's required keys, so
+    // it cannot split, add, drop or rename one) in a small schema: the pack's answer.schema.json (photos, code, columns,
+    // YouTube, sources) cost ~1,200 tokens a request and invited fields nobody reads. ----
+
+    private static final Pattern MARKER = Pattern.compile("(?m)^\\[(intro|outro|\\d+)\\][ \\t]*$");
+
+    /** His section ids, in order, from the INPUT's [intro] [1] ... [outro] lines. */
+    static List<String> sectionIds(String input) {
+        List<String> ids = new java.util.ArrayList<>();
+        Matcher m = MARKER.matcher(input == null ? "" : input);
+        while (m.find()) if (!ids.contains(m.group(1))) ids.add(m.group(1));
+        return ids;
+    }
+
+    /** His text of each section, as it stands under its marker in the INPUT. */
+    static Map<String, String> sectionTexts(String input) {
+        Map<String, String> out = new java.util.LinkedHashMap<>();
+        String s = input == null ? "" : input;
+        Matcher m = MARKER.matcher(s);
+        String id = null; int from = 0;
+        while (m.find()) {
+            if (id != null && !out.containsKey(id)) out.put(id, s.substring(from, m.start()).trim());
+            id = m.group(1); from = m.end();
+        }
+        if (id != null && !out.containsKey(id)) out.put(id, s.substring(from).trim());
+        return out;
+    }
+
+    private static String strList(List<String> l) {
+        StringBuilder b = new StringBuilder("[");
+        for (int i = 0; i < l.size(); i++) b.append(i > 0 ? "," : "").append('"').append(esc(l.get(i))).append('"');
+        return b.append(']').toString();
+    }
+
+    /** The answer's shape for Write and Cut, in Gemini's dialect: the changes first, then one text per section of his. */
+    static String appSchema(List<String> ids) {
+        StringBuilder p = new StringBuilder();
+        for (String id : ids) p.append(p.length() > 0 ? "," : "").append('"').append(esc(id)).append("\":{\"type\":\"STRING\"}");
+        return "{\"type\":\"OBJECT\",\"properties\":{"
+                + "\"changed\":{\"type\":\"ARRAY\",\"items\":{\"type\":\"OBJECT\",\"properties\":{"
+                + "\"where\":{\"type\":\"STRING\"},\"what\":{\"type\":\"STRING\",\"enum\":[\"cut\",\"changed\",\"added\"]},"
+                + "\"was\":{\"type\":\"STRING\"},\"why\":{\"type\":\"STRING\"}},\"required\":[\"where\",\"what\",\"why\"],"
+                + "\"propertyOrdering\":[\"where\",\"what\",\"was\",\"why\"]}},"
+                + "\"sections\":{\"type\":\"OBJECT\",\"properties\":{" + p + "},\"required\":" + strList(ids) + ",\"propertyOrdering\":" + strList(ids) + "}},"
+                + "\"required\":[\"changed\",\"sections\"],\"propertyOrdering\":[\"changed\",\"sections\"]}";
+    }
+
+    /** The prompt without its own INPUT template (the filled INPUT follows it); unchanged when it has none. */
+    static String withoutInputTemplate(String prompt) {
+        Matcher m = Pattern.compile("(?m)^## INPUT[ \\t]*$").matcher(prompt);
+        int at = -1;
+        while (m.find()) at = m.start();
+        return at < 0 ? prompt : prompt.substring(0, at).replaceAll("\\s+$", "") + "\n\n";
+    }
+
+    /** Write or Cut from the app: his prompt, the filled INPUT, the small schema with his section ids. */
+    static String appRequest(String promptText, String input) {
+        List<String> ids = sectionIds(input);
+        if (ids.isEmpty()) throw new IllegalArgumentException("no sections in the input");
+        String t = withoutInputTemplate(promptText).replaceAll("\\s+$", "") + "\n\n## INPUT (filled in; answer as FORMAT: json)\n\n" + input;
+        if (t.length() > MAX_TEXT) throw new IllegalArgumentException("too long");
+        return "{\"contents\":[{\"parts\":[{\"text\":\"" + esc(t) + "\"}]}],\"generationConfig\":{\"responseMimeType\":\"application/json\",\"responseSchema\":"
+                + appSchema(ids) + "}}";
+    }
+
+    /**
+     * Gemini's Write/Cut answer as the page reads it: {"changed": [...], "sections": [{id, text}] in his order}. A section it
+     * left empty ("-" or blank) or left out keeps his text; one it made up is dropped; each is added to "changed".
+     */
+    static String appAnswer(String text, String input) throws GeminiException {
+        Map<String, Object> o = Json.obj(parseOrNull(stripFences(text == null ? "" : text)));
+        if (o == null) throw new GeminiException("Gemini's answer could not be read");
+        Map<String, Object> secs = Json.obj(o.get("sections"));
+        if (secs == null) throw new GeminiException("Gemini's answer has no sections");
+        Map<String, String> his = sectionTexts(input);
+        StringBuilder ch = new StringBuilder(), sb = new StringBuilder();
+        List<Object> given = Json.list(o.get("changed"));
+        if (given != null) for (Object c : given) {
+            Map<String, Object> m = Json.obj(c);
+            if (m == null) continue;
+            ch.append(ch.length() > 0 ? "," : "").append("{\"where\":\"").append(esc(Json.str(m, "where"))).append("\",\"what\":\"").append(esc(Json.str(m, "what")))
+              .append("\",\"was\":\"").append(esc(Json.str(m, "was"))).append("\",\"why\":\"").append(esc(Json.str(m, "why"))).append("\"}");
+        }
+        for (Map.Entry<String, String> e : his.entrySet()) {
+            String t = Json.str(secs.get(e.getKey())).trim();
+            if (t.isEmpty() || t.equals("-")) {
+                t = e.getValue();
+                ch.append(ch.length() > 0 ? "," : "").append("{\"where\":\"").append(esc(e.getKey()))
+                  .append("\",\"what\":\"kept\",\"was\":\"\",\"why\":\"Gemini left this section empty; your text is kept\"}");
+            }
+            sb.append(sb.length() > 0 ? "," : "").append("{\"id\":\"").append(esc(e.getKey())).append("\",\"text\":\"").append(esc(t)).append("\"}");
+        }
+        for (String k : secs.keySet()) if (!his.containsKey(k))
+            ch.append(ch.length() > 0 ? "," : "").append("{\"where\":\"").append(esc(k))
+              .append("\",\"what\":\"dropped\",\"was\":\"\",\"why\":\"Gemini made up a section you do not have; left out\"}");
+        return "{\"changed\":[" + ch + "],\"sections\":[" + sb + "]}";
+    }
+
     /** The model's text from a generateContent answer, or a GeminiException with a short message. */
     static String replyText(int code, String body, String model) throws GeminiException {
         Object root = parseOrNull(body == null ? "" : body);
