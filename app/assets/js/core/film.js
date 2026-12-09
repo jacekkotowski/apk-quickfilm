@@ -302,6 +302,15 @@
     if (sl.kind === 'diagram' && sl.edges.length > 11) p.push('Diagram: at most 11 lines (now ' + sl.edges.length + ').');
     return p;
   }
+  // 0.20, the Code button: Gemini's {a, b, cross} as a code slide, and what stops him accepting it ([] = may accept).
+  // Nothing is shortened: a long line is named. split = slides.js splitAt (where his words reach the cross word).
+  function codeProposal(ans, said, split) {
+    ans = ans || {};
+    var sl = { kind: 'code', a: str(ans.a), b: str(ans.b), cross: str(ans.cross).trim() }, p = slideProblems(sl);
+    if (!sl.cross) p.push('Gemini gave no word where B begins.');
+    else if (!split(said, sl.cross)) p.push('The word "' + sl.cross + '" is not in your text after its first word, so B would never appear.');
+    return { slide: sl, problems: p };
+  }
   // Sets (or with null / kind "none" removes) the slide of a middle section.
   function setSlide(film, i, slide) {
     if (i < 1 || i > film.sections.length - 2) throw new Error('only a middle section has a slide');
@@ -371,7 +380,7 @@
     newFilm: newFilm, split: split, fromText: fromText, setText: setText, setTitle: setTitle, setLength: setLength, setRate: setRate,
     answerPlan: answerPlan, applyAnswer: applyAnswer, addSection: addSection, removeSection: removeSection, moveSection: moveSection, label: label, ensureKeys: ensureKeys,
     SLIDE_KINDS: SLIDE_KINDS, CODE_MAX: CODE_MAX, parseChart: parseChart, parseDiagram: parseDiagram, setSlide: setSlide,
-    longCodeLines: longCodeLines, slideProblems: slideProblems, allowance: allowance, budget: budget, toJSON: toJSON, fromJSON: fromJSON,
+    longCodeLines: longCodeLines, slideProblems: slideProblems, codeProposal: codeProposal, allowance: allowance, budget: budget, toJSON: toJSON, fromJSON: fromJSON,
     folderName: folderName, slug: slug, exportFiles: exportFiles, utf8: utf8 };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.QFFilm = api;
 })(typeof self !== 'undefined' ? self : this);

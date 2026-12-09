@@ -138,6 +138,22 @@ public class AiT {
         eq("both are listed", "2 kept,3 dropped", changesOf(missing));
         eq("an answer without sections is refused", "GeminiException:Gemini's answer has no sections", thrown(() -> Gemini.appAnswer("{\"changed\":[]}", in)));
 
+        // ---- 0.20: the Code button. Gemini fills A, B and the cross word of one code slide from his section's text ----
+        String cin = "FORMAT: json\nLENGTH: none\nNOTES: one slide.\nMY NARRATION OF THIS SLIDE (fixed, word for word):\nNajpierw pętla. Potem wektor.";
+        String cr = Gemini.codeRequest("# columns\nRules.\n\n## INPUT\n\n```\nFORMAT: text\nLENGTH:\n```\n", cin);
+        java.util.Map<String, Object> csch = Json.obj(Json.obj(Json.obj(Json.parse(cr)).get("generationConfig")).get("responseSchema"));
+        eq("the code request's answer is only the changes, A, B and the cross word", "[changed, a, b, cross_word]", String.valueOf(Json.obj(csch.get("properties")).keySet()));
+        eq("all four are required, in that order", "[changed, a, b, cross_word]|[changed, a, b, cross_word]", csch.get("required") + "|" + csch.get("propertyOrdering"));
+        yes("the code request sends the columns prompt without its own INPUT template, then his filled one", partText(cr).startsWith("# columns\nRules.\n\n## INPUT (filled in") && partText(cr).contains("Najpierw pętla. Potem wektor.") && !partText(cr).contains("FORMAT: text"));
+        String ca = Gemini.codeAnswer("```json\n{\"changed\":[{\"where\":\"A\",\"what\":\"added\",\"why\":\"no code given\"}],\"a\":\"for (i in x) {\\n  s <- s + i\\n}\",\"b\":\"sum(x)\",\"cross_word\":\"Potem\"}\n```");
+        java.util.Map<String, Object> co = Json.obj(Json.parse(ca));
+        eq("the code answer gives A, B and the cross word as the page reads them", "for (i in x) {\n  s <- s + i\n}|sum(x)|Potem", Json.str(co, "a") + "|" + Json.str(co, "b") + "|" + Json.str(co, "cross"));
+        eq("the code answer passes on what Gemini says it changed", "A added", changesOf(ca));
+        String longLine = Gemini.codeAnswer("{\"changed\":[],\"a\":\"a_very_long_line_of_code(x, y)\",\"b\":\"b\",\"cross_word\":\"Potem\"}");
+        eq("a code line over 18 characters is passed on whole, never cut (the page names it)", "a_very_long_line_of_code(x, y)", Json.str(Json.obj(Json.parse(longLine)), "a"));
+        eq("a code answer without B is refused", "GeminiException:Gemini's answer has no code for A and B", thrown(() -> Gemini.codeAnswer("{\"changed\":[],\"a\":\"x\",\"b\":\" \",\"cross_word\":\"Potem\"}")));
+        eq("a code answer that is not JSON is refused", "GeminiException:Gemini's answer could not be read", thrown(() -> Gemini.codeAnswer("A: x")));
+
         System.out.println("AiT: " + pass + " passed, " + fail + " failed");
         if (fail > 0) System.exit(1);
     }

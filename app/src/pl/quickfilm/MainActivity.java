@@ -475,8 +475,10 @@ public class MainActivity extends Activity {
                 try {
                     ev.put("task", task);
                     try {
-                        String req = Gemini.appRequest(Prompts.get(getFilesDir(), name, MainActivity.this::apkPrompt), in);
-                        String answer = Gemini.appAnswer(Gemini.ask(key, model, req, UA), in);
+                        String prompt = Prompts.get(getFilesDir(), name, MainActivity.this::apkPrompt), answer;
+                        // 0.20: "columns" is the Code button (one code slide: A, B, cross word); Write and Cut answer his sections.
+                        if ("columns.md".equals(name)) answer = Gemini.codeAnswer(Gemini.ask(key, model, Gemini.codeRequest(prompt, in), UA));
+                        else answer = Gemini.appAnswer(Gemini.ask(key, model, Gemini.appRequest(prompt, in), UA), in);
                         ev.put("t", "done"); ev.put("answer", answer);
                         Log.i(TAG, "QF gemini done " + task);
                     } catch (Gemini.GeminiException e) { ev.put("t", "error"); ev.put("message", e.getMessage()); Log.i(TAG, "QF gemini error " + task);

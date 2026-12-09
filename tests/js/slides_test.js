@@ -118,7 +118,9 @@ async function main() {
       takeList: function(){ return JSON.stringify({pick: '', takes: []}); },
       savePng: function(name, b64){ __calls.push('png ' + name); __files[name] = b64; return '/data/' + name; },
       saveResult: function(name, text){ __calls.push('json ' + name + ' ' + (text ? 'text' : 'empty')); __files[name] = text; return '/data/' + name; },
-      filmMake: function(){ __calls.push('make'); return 'started'; }
+      filmMake: function(){ __calls.push('make'); return 'started'; },
+      geminiAsk: function(task, input){ __calls.push('gemini ' + task); window.__asked = input;
+        var a = window.__next; setTimeout(function(){ window.onGemini({ t: 'done', task: task, answer: JSON.stringify(a) }); }, 50); return 'ok'; }
     };
   })();`;
   await send('Page.addScriptToEvaluateOnNewDocument', { source: stub });
@@ -209,6 +211,35 @@ async function main() {
   for (let i = 0; i < 40 && (await js('__calls.indexOf("make")')) < 0; i++) await sleep(250);
   const mk = await js('__calls');
   check('Make film draws and saves the slide before the film is made', mk.indexOf('make') > 0 && mk.indexOf('json films/fsl1/sabc/slide/slide.json text') >= 0 && mk.indexOf('json films/fsl1/sabc/slide/slide.json text') < mk.indexOf('make'), mk);
+
+  // ---- 0.20: ☢️ Code — Gemini fills A, B and the cross word from the section's text; he accepts or rejects ----
+  const film2 = { version: 1, id: 'fsl2', title: 'Kod', length: 60, rate: 1.47, created: 'x', updated: 'x',
+    sections: [{ kind: 'intro', text: 'Dzień dobry.', key: 'intro' }, { kind: 'middle', text: 'Najpierw pętla. Potem wektor.', key: 'scod' }, { kind: 'outro', text: 'Do widzenia.', key: 'outro' }] };
+  await js('sessionStorage.setItem("film.fsl2", ' + JSON.stringify(JSON.stringify(film2)) + ')');
+  await go('write.html?id=fsl2');
+  await js('(function(){var p=document.getElementById("slide-1");p.value="code";p.dispatchEvent(new Event("change"))})()');
+  await type('#sl1-a', 'moja pętla');
+  await js('window.__next = {changed: [{where: "A", what: "changed", was: "moja pętla", why: "a loop needs its body"}], a: "for (i in x) {\\n  s <- s + i\\n}", b: "sum(x)", cross: "Potem"}');
+  await tap('☢️ Code 1');
+  await sleep(300);
+  check('☢️ Code asks Gemini the columns task once', JSON.stringify((await js('__calls')).filter(function (c) { return /^gemini/.test(c); })) === '["gemini columns"]', await js('__calls'));
+  const asked = await js('window.__asked');
+  check('the request carries his section text word for word, and the code he already typed', asked.indexOf('Najpierw pętla. Potem wektor.') >= 0 && asked.indexOf('moja pętla') >= 0, asked);
+  check('the request asks for lines of at most 18 characters and a cross word from his text', /18 characters/.test(asked) && /cross_word/.test(asked), asked);
+  check('before Accept his Code A is as he typed it', (await js('document.getElementById("sl1-a").value')) === 'moja pętla');
+  check('the answer shows the new A, B, cross word and what Gemini changed', /for \(i in x\)/.test(await js('document.getElementById("codeai-1").textContent')) && /a loop needs its body/.test(await js('document.getElementById("codeai-1").textContent')), await js('document.getElementById("codeai-1").textContent'));
+  await tap('Accept code 1');
+  check('Accept puts A, B and the cross word in the slide fields', (await js('[document.getElementById("sl1-a").value, document.getElementById("sl1-b").value, document.getElementById("sl1-cross").value].join("|")')) === 'for (i in x) {\n  s <- s + i\n}|sum(x)|Potem',
+    await js('[document.getElementById("sl1-a").value, document.getElementById("sl1-b").value, document.getElementById("sl1-cross").value]'));
+  check('Accept leaves his section text untouched and marks the film not saved', (await js('document.getElementById("sec-1").value')) === 'Najpierw pętla. Potem wektor.' && (await js('document.getElementById("status").textContent')) === 'Not saved');
+  await js('window.__next = {changed: [], a: "a_very_long_line_of_code(x)", b: "sum(x)", cross: "Then"}');
+  await tap('☢️ Code 1');
+  await sleep(300);
+  const bad = await js('document.getElementById("codeai-1").textContent');
+  check('a line over 18 characters and a cross word not in his text are named under the answer', /Code A line 1 has 27 characters \(most 18\)/.test(bad) && /The word "Then" is not in your text/.test(bad), bad);
+  check('such an answer cannot be accepted', (await js('(function(){var b=[].slice.call(document.querySelectorAll("button")).filter(function(x){return x.textContent==="Accept code 1"})[0];return !!b&&b.disabled})()')) === true);
+  await tap('Reject code 1');
+  check('Reject keeps A, B and the cross word as they were and clears the answer', (await js('document.getElementById("sl1-a").value')) === 'for (i in x) {\n  s <- s + i\n}' && (await js('document.getElementById("sl1-cross").value')) === 'Potem' && (await js('document.getElementById("codeai-1").textContent')) === '');
 
   ws.close(); proc.kill(); server.close();
   try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) {}

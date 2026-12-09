@@ -155,6 +155,8 @@
         field(fields, p + 'a', 'Code A (lines up to ' + F.CODE_MAX + ' characters)', cur.a || '', true, function (v) { cur.a = v; upd(); });
         field(fields, p + 'b', 'Code B', cur.b || '', true, function (v) { cur.b = v; upd(); });
         field(fields, p + 'cross', 'Word where the view moves from A to B', cur.cross || '', false, function (v) { cur.cross = v; upd(); });
+        var bar = el('div', 'bar'); bar.appendChild(btn('☢️ Code ' + F.label(film, i), 'alt', function () { askCode(i); })); fields.appendChild(bar);
+        var cout = el('div'); cout.id = 'codeai-' + i; fields.appendChild(cout);
       } else if (kind === 'chart') {
         field(fields, p + 'rows', 'Lines "name: value"', chartText, true, function (v) { chartText = v; put({ kind: 'chart', rows: F.parseChart(v).rows }); });
       } else if (kind === 'diagram') {
@@ -398,8 +400,66 @@
       log('QF gemini accepted');
     } catch (e) { fail(e); }
   }
+  // ---- 0.20: ☢️ Code. Gemini writes one code slide's A, B and cross word from the section's text (the columns prompt).
+  // His text is sent word for word and never changed; the fields change on Accept only, and Accept is closed while a line
+  // is over 18 characters or the cross word is not in his text (film.js codeProposal). ----
+  var codeAt = null;   // the section the Code answer is for
+  function codeInput(i) {
+    var s = film.sections[i], sl = s.slide || {}, mine = (sl.a || '').trim() || (sl.b || '').trim();
+    return 'FORMAT: json\nLENGTH: none (one slide; its narration below is already written)\nSERIES / AUDIENCE: (not given)\n'
+      + 'CODE, FORMULAS OR STEPS (in order): ' + (mine ? '\nA:\n' + (sl.a || '') + '\nB:\n' + (sl.b || '') : '(not given: take them from my narration)') + '\n'
+      + 'NOTES: One slide only. My narration below is fixed: do not change, cut or add a word of it, and write no narration. '
+      + 'Write column A (what the narration says first) and column B (what it says next) as code, 3 to 6 lines each, at most '
+      + F.CODE_MAX + ' characters a line. cross_word: one word copied exactly from my narration, the first word of the first sentence about B. '
+      + 'Keep my code where I gave it; anything you change in it goes in changed.\n'
+      + 'MY NARRATION OF THIS SLIDE (fixed, word for word):\n' + s.text;
+  }
+  function codeMsg(i, text, cls) { var o = $('codeai-' + i); if (!o) return null; o.textContent = ''; if (text) o.appendChild(el('div', 'small ' + (cls || ''), text)); return o; }
+  function askCode(i) {
+    if (!window.Android || !window.Android.geminiAsk) { codeMsg(i, 'AI help needs the phone.', 'bad'); return; }
+    if (!F.countWords(film.sections[i].text)) { codeMsg(i, 'Write this section first: the code is made from your words.', 'bad'); return; }
+    if (asking) { codeMsg(i, 'Gemini is still answering the last request.', 'bad'); return; }
+    var r = String(window.Android.geminiAsk('columns', codeInput(i)));
+    if (r.indexOf('error:') === 0) { codeMsg(i, r.slice(6), 'bad'); return; }
+    asking = 'columns'; codeAt = i; codeMsg(i, 'Asking Gemini (Code)... this can take a minute.');
+    $('b-ai-write').disabled = true; $('b-ai-cut').disabled = true; log('QF gemini ask columns');
+  }
+  function showCode(i, a) {
+    var name = F.label(film, i), prop = F.codeProposal(a, film.sections[i].text, S.splitAt), out = codeMsg(i);
+    if (!out) return;
+    out.appendChild(el('h2', '', 'Gemini suggests (Code ' + name + ')'));
+    (a.changed || []).forEach(function (c) {
+      var card = el('div', 'card');
+      card.appendChild(el('b', '', (c.where ? c.where + ': ' : '') + (c.what || 'changed')));
+      if (c.was) card.appendChild(el('div', 'small', 'Was: ' + oneLine(c.was)));
+      if (c.why) card.appendChild(el('div', 'small', 'Why: ' + oneLine(c.why)));
+      out.appendChild(card);
+    });
+    [['A', prop.slide.a], ['B', prop.slide.b], ['Word where B begins', prop.slide.cross]].forEach(function (p) {
+      var card = el('div', 'card'); card.appendChild(el('b', '', p[0]));
+      var t = el('div', 'newtext', p[1]); t.style.whiteSpace = 'pre'; t.style.fontFamily = 'monospace'; card.appendChild(t);
+      out.appendChild(card);
+    });
+    if (prop.problems.length) out.appendChild(el('div', 'small bad', prop.problems.join(' ') + ' Not accepted as it is: Reject, or ask again.'));
+    var bar = el('div', 'bar');
+    var acc = btn('Accept code ' + name, '', function () {
+      try { F.setSlide(film, i, prop.slide); touchDirty(); renderSections(); ok(); log('QF gemini accepted columns'); } catch (e) { fail(e); }
+    });
+    acc.disabled = prop.problems.length > 0;
+    bar.appendChild(acc);
+    bar.appendChild(btn('Reject code ' + name, 'alt', function () { codeMsg(i); log('QF gemini rejected columns'); }));
+    out.appendChild(bar);
+  }
+
   window.onGemini = function (e) {
     asking = null; $('b-ai-write').disabled = false; $('b-ai-cut').disabled = false;
+    if (e.task === 'columns') {
+      var i = codeAt; codeAt = null;
+      if (e.t === 'error') { codeMsg(i, e.message, 'bad'); return; }
+      var c;
+      try { c = JSON.parse(e.answer); } catch (x) { codeMsg(i, 'Gemini\'s answer could not be read.', 'bad'); return; }
+      showCode(i, c); return;
+    }
     if (e.t === 'error') { aiMsg(e.message, 'bad'); return; }
     var a;
     try { a = JSON.parse(e.answer); } catch (x) { aiMsg('Gemini\'s answer could not be read.', 'bad'); return; }

@@ -132,15 +132,17 @@ final class Gemini {
         return b.append(']').toString();
     }
 
+    /** The "changed" property of the app's answers (Write, Cut, Code), in Gemini's dialect. */
+    private static final String CHANGED = "\"changed\":{\"type\":\"ARRAY\",\"items\":{\"type\":\"OBJECT\",\"properties\":{"
+            + "\"where\":{\"type\":\"STRING\"},\"what\":{\"type\":\"STRING\",\"enum\":[\"cut\",\"changed\",\"added\"]},"
+            + "\"was\":{\"type\":\"STRING\"},\"why\":{\"type\":\"STRING\"}},\"required\":[\"where\",\"what\",\"why\"],"
+            + "\"propertyOrdering\":[\"where\",\"what\",\"was\",\"why\"]}}";
+
     /** The answer's shape for Write and Cut, in Gemini's dialect: the changes first, then one text per section of his. */
     static String appSchema(List<String> ids) {
         StringBuilder p = new StringBuilder();
         for (String id : ids) p.append(p.length() > 0 ? "," : "").append('"').append(esc(id)).append("\":{\"type\":\"STRING\"}");
-        return "{\"type\":\"OBJECT\",\"properties\":{"
-                + "\"changed\":{\"type\":\"ARRAY\",\"items\":{\"type\":\"OBJECT\",\"properties\":{"
-                + "\"where\":{\"type\":\"STRING\"},\"what\":{\"type\":\"STRING\",\"enum\":[\"cut\",\"changed\",\"added\"]},"
-                + "\"was\":{\"type\":\"STRING\"},\"why\":{\"type\":\"STRING\"}},\"required\":[\"where\",\"what\",\"why\"],"
-                + "\"propertyOrdering\":[\"where\",\"what\",\"was\",\"why\"]}},"
+        return "{\"type\":\"OBJECT\",\"properties\":{" + CHANGED + ","
                 + "\"sections\":{\"type\":\"OBJECT\",\"properties\":{" + p + "},\"required\":" + strList(ids) + ",\"propertyOrdering\":" + strList(ids) + "}},"
                 + "\"required\":[\"changed\",\"sections\"],\"propertyOrdering\":[\"changed\",\"sections\"]}";
     }
@@ -163,6 +165,48 @@ final class Gemini {
                 + appSchema(ids) + "}}";
     }
 
+    /** Gemini's "changed" list as the page reads it: each {where, what, was, why}, all text. */
+    private static StringBuilder changes(Map<String, Object> o) {
+        StringBuilder ch = new StringBuilder();
+        List<Object> given = Json.list(o.get("changed"));
+        if (given != null) for (Object c : given) {
+            Map<String, Object> m = Json.obj(c);
+            if (m == null) continue;
+            ch.append(ch.length() > 0 ? "," : "").append("{\"where\":\"").append(esc(Json.str(m, "where"))).append("\",\"what\":\"").append(esc(Json.str(m, "what")))
+              .append("\",\"was\":\"").append(esc(Json.str(m, "was"))).append("\",\"why\":\"").append(esc(Json.str(m, "why"))).append("\"}");
+        }
+        return ch;
+    }
+
+    // ---- 0.20: the Code button. One code slide: Gemini writes A, B and the cross word from his section's text with the
+    // columns prompt (his version if he saved one). Lines are never cut here: the page names one over 18 characters. ----
+
+    /** The Code answer's shape: the changes, A, B and the cross word, all required. */
+    static String codeSchema() {
+        return "{\"type\":\"OBJECT\",\"properties\":{" + CHANGED + ","
+                + "\"a\":{\"type\":\"STRING\",\"description\":\"column A: code lines joined by newlines, each line at most 18 characters\"},"
+                + "\"b\":{\"type\":\"STRING\",\"description\":\"column B: code lines joined by newlines, each line at most 18 characters\"},"
+                + "\"cross_word\":{\"type\":\"STRING\",\"description\":\"one word copied from his narration: the first word of the first sentence about B\"}},"
+                + "\"required\":[\"changed\",\"a\",\"b\",\"cross_word\"],\"propertyOrdering\":[\"changed\",\"a\",\"b\",\"cross_word\"]}";
+    }
+
+    /** The Code request: his columns prompt without its INPUT template, the filled INPUT, the code schema. */
+    static String codeRequest(String promptText, String input) {
+        String t = withoutInputTemplate(promptText).replaceAll("\\s+$", "") + "\n\n## INPUT (filled in; answer as FORMAT: json)\n\n" + (input == null ? "" : input);
+        if (t.length() > MAX_TEXT) throw new IllegalArgumentException("too long");
+        return "{\"contents\":[{\"parts\":[{\"text\":\"" + esc(t) + "\"}]}],\"generationConfig\":{\"responseMimeType\":\"application/json\",\"responseSchema\":"
+                + codeSchema() + "}}";
+    }
+
+    /** Gemini's Code answer as the page reads it: {"changed": [...], "a", "b", "cross"}. No A or no B is refused. */
+    static String codeAnswer(String text) throws GeminiException {
+        Map<String, Object> o = Json.obj(parseOrNull(stripFences(text == null ? "" : text)));
+        if (o == null) throw new GeminiException("Gemini's answer could not be read");
+        String a = Json.str(o, "a"), b = Json.str(o, "b");
+        if (a.trim().isEmpty() || b.trim().isEmpty()) throw new GeminiException("Gemini's answer has no code for A and B");
+        return "{\"changed\":[" + changes(o) + "],\"a\":\"" + esc(a) + "\",\"b\":\"" + esc(b) + "\",\"cross\":\"" + esc(Json.str(o, "cross_word").trim()) + "\"}";
+    }
+
     /**
      * Gemini's Write/Cut answer as the page reads it: {"changed": [...], "sections": [{id, text}] in his order}. A section it
      * left empty ("-" or blank) or left out keeps his text; one it made up is dropped; each is added to "changed".
@@ -173,14 +217,7 @@ final class Gemini {
         Map<String, Object> secs = Json.obj(o.get("sections"));
         if (secs == null) throw new GeminiException("Gemini's answer has no sections");
         Map<String, String> his = sectionTexts(input);
-        StringBuilder ch = new StringBuilder(), sb = new StringBuilder();
-        List<Object> given = Json.list(o.get("changed"));
-        if (given != null) for (Object c : given) {
-            Map<String, Object> m = Json.obj(c);
-            if (m == null) continue;
-            ch.append(ch.length() > 0 ? "," : "").append("{\"where\":\"").append(esc(Json.str(m, "where"))).append("\",\"what\":\"").append(esc(Json.str(m, "what")))
-              .append("\",\"was\":\"").append(esc(Json.str(m, "was"))).append("\",\"why\":\"").append(esc(Json.str(m, "why"))).append("\"}");
-        }
+        StringBuilder ch = changes(o), sb = new StringBuilder();
         for (Map.Entry<String, String> e : his.entrySet()) {
             String t = Json.str(secs.get(e.getKey())).trim();
             if (t.isEmpty() || t.equals("-")) {

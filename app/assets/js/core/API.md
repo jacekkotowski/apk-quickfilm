@@ -44,6 +44,8 @@ field of the wrong type; unfinished content is not an error (a draft must be sav
 Functions: `setSlide(film, i, slide|null)` (null or kind `"none"` removes it), `parseChart(text)` and
 `parseDiagram(text)` -> `{rows|edges, bad: [{line, text}]}` (a bad line is reported, never guessed),
 `longCodeLines(slide)` -> `[{side, line, length}]` over 18 characters, `slideProblems(slide)` -> sentences ([] = ready).
+`codeProposal({a, b, cross}, said, splitAt)` -> `{slide, problems}`: Gemini's Code answer (0.20) as a code slide, and what
+closes Accept (a line over 18 characters, an empty side, a cross word not in `said` after its first word); nothing is shortened.
 `SLIDE_KINDS`, `CODE_MAX` (18).
 
 Always: `sections[0]` is the intro, the last is the outro, at least one middle section

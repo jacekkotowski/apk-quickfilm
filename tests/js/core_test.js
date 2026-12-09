@@ -390,5 +390,30 @@ test('a chart of more than 11 rows, or with a value under 0, and a diagram of mo
   assert.deepStrictEqual(F.slideProblems({ kind: 'chart', rows: rows.slice(0, 11) }), []);
 });
 
+// ---- 0.20: the Code button's answer, checked before he may accept it ----
+var SL = require(path.join(__dirname, '../../app/assets/js/core/slides.js'));
+var SAID = 'Najpierw pętla. Potem wektor.';
+test('a code answer becomes a code slide with A, B and the cross word, with nothing to fix', function () {
+  var p = F.codeProposal({ changed: [], a: 'for (i in x) {\n  s <- s + i\n}', b: 'sum(x)', cross: 'Potem' }, SAID, SL.splitAt);
+  assert.deepStrictEqual(p.slide, { kind: 'code', a: 'for (i in x) {\n  s <- s + i\n}', b: 'sum(x)', cross: 'Potem' });
+  assert.deepStrictEqual(p.problems, []);
+});
+test('a code line over 18 characters is named by side and line, and left as Gemini wrote it', function () {
+  var p = F.codeProposal({ a: 'x <- 1\na_very_long_line_of_code(x)', b: 'sum(x)', cross: 'Potem' }, SAID, SL.splitAt);
+  assert.strictEqual(p.slide.a, 'x <- 1\na_very_long_line_of_code(x)');
+  assert.deepStrictEqual(p.problems, ['Code A line 2 has 27 characters (most 18).']);
+});
+test('a cross word that is not in his text is named, because B would never appear', function () {
+  var p = F.codeProposal({ a: 'x', b: 'y', cross: 'Then' }, SAID, SL.splitAt);
+  assert.deepStrictEqual(p.problems, ['The word "Then" is not in your text after its first word, so B would never appear.']);
+});
+test('a cross word that is his first word is named too (B would cover all of A)', function () {
+  assert.strictEqual(F.codeProposal({ a: 'x', b: 'y', cross: 'Najpierw' }, SAID, SL.splitAt).problems.length, 1);
+});
+test('an empty A or B and a missing cross word are named', function () {
+  var p = F.codeProposal({ a: ' ', b: 'y', cross: '' }, SAID, SL.splitAt);
+  assert.deepStrictEqual(p.problems, ['Code needs both A and B.', 'Gemini gave no word where B begins.']);
+});
+
 console.log('js: ' + pass + ' passed, ' + fail + ' failed');
 if (fail > 0) process.exit(1);

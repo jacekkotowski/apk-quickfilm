@@ -1,21 +1,23 @@
-## QuickFilm 0.19: Code, Chart and Diagram slides are drawn
+## QuickFilm 0.20: ☢️ Code writes a code slide from your words
 
 **What is new**
-- The three slide kinds that could be chosen on Write since 0.14 but were never drawn are now drawn (manim-web, one picture per step, as Title, Points and Number):
-  - **Code**: code A at the top, a line, code B under it. Monospace, lines never wrapped, as large as fits (18-character lines at 72-80 px). A shows first; B appears when you say the cross word (the field "Word where the view moves from A to B"). Under the preview the app says whether it found that word in your text; if not, B comes after a share of your speech as long as A's code.
-  - **Chart**: one row per step: the name, a yellow bar in proportion to the largest value, the value at its end. 2 to 11 lines "name: value", values 0 or more.
-  - **Diagram**: a box per name, stacked in the order the names first appear; one arrow per line "A -> B" per step (with its new box). An arrow to the next box goes straight down; any other arrow goes out on its own lane on the right and back in. 1 to 11 lines.
-- Everything stays inside the frame's margins: long names wrap, and the size shrinks until it fits.
+- A section with Slide: Code has a button **☢️ Code <section>** under its fields. Gemini reads that section's text (sent word for word, never changed) and the code you already typed in A and B, and suggests:
+  - **A** and **B**: code, 3 to 6 lines each, at most 18 characters a line;
+  - **the word where B begins**: one word copied from your text.
+- The suggestion is only shown, with what Gemini says it changed. **Accept code <section>** puts it in A, B and the word; **Reject code <section>** leaves them as they were.
+- Accept is closed when a line is over 18 characters (the line is named, never cut) or the word is not in your text after its first word (B would never appear). Then Reject, or ask again.
+- It uses the prompt "columns" (Settings: your saved version wins; Restore original brings back the app's).
 
 **Try on the phone**
-1. Install over 0.18 (same key).
-2. A voice section: Slide: Code, A = a loop, B = one line, cross word = a word you say in that section. Save: the preview shows 2 steps and "B appears when you say the cross word". Make film: does B come on that word?
-3. Slide: Chart with 3-5 lines, and Slide: Diagram with 3 lines: Save, look at the preview, Make film.
+1. Install over 0.19 (same key).
+2. A voice section with two steps in its words ("First a loop ... Then one vector call ..."). Slide: Code, leave A and B empty, tap ☢️ Code. Is the code clear, are the lines short, is the word one you say where B begins? Accept, Save, look at the preview.
+3. Type your own A, tap ☢️ Code again: does Gemini keep your code?
 
 **Tested now**
-- On the PC in headless Chrome (tests/js/slides_test.js, 63 checks, 29 new): each kind drawn by manim-web (not the fallback), every step adds to the picture, all pixels inside the margins, the same picture as Canvas 2D within 0.06-0.35 of 255 on average; bars in proportion; the cross word found only at a word's start; 11 long chart rows still fit, a 12th is refused. Whole PC suite green.
+- On the PC: the request (the columns prompt without its own INPUT template, your text, a schema of only changed / a / b / cross_word, all required) and the answer (fences removed, a long line passed on whole, no A or B refused) (AiT, 8 new); the check before Accept (5 new); the Write screen with a stub phone: the request carries your text and your code, Accept fills the fields and leaves your text, a long line and a missing word close Accept, Reject keeps the fields (slides_test, 14 new). Whole PC suite green.
 
 **Not tested**
-- On a phone: the look of the three kinds at the phone's size, and B landing on the spoken cross word (the emulator's microphone is silent, so the CI cannot time it).
+- A real Gemini call with this request: what Gemini writes, and whether it keeps lines to 18 characters (needs your key; not in the CI).
+- On a phone at all.
 
-0.18 (still in this version): a film with music no longer runs out of memory.
+0.19 (still in this version): Code, Chart and Diagram slides drawn. 0.18: a film with music no longer runs out of memory.
