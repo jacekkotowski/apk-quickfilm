@@ -19,3 +19,5 @@ Prompts.java
 Slides.java
 Tighten.java
 Music.java
+Moves.java
+Photos.java

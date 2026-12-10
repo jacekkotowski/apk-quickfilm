@@ -415,5 +415,43 @@ test('an empty A or B and a missing cross word are named', function () {
   assert.deepStrictEqual(p.problems, ['Code needs both A and B.', 'Gemini gave no word where B begins.']);
 });
 
+// ---- photos (0.21): optional section.photo = {move}; the picture is films/<film>/<key>/photo.jpg on the phone ----
+test('a middle section with a photo and its move survives a save and a load', function () {
+  var f = F.fromJSON(slideFilm(undefined));
+  F.setPhoto(f, 1, { move: 'pan_left' });
+  assert.deepStrictEqual(F.fromJSON(F.toJSON(f)).sections[1].photo, { move: 'pan_left' });
+});
+test('a photo without a move, or with an unknown one, moves automatically', function () {
+  var f = F.fromJSON(slideFilm(undefined));
+  F.setPhoto(f, 1, {});
+  assert.deepStrictEqual(f.sections[1].photo, { move: 'auto' });
+  F.setPhoto(f, 1, { move: 'zoom_wild' });
+  assert.strictEqual(f.sections[1].photo.move, 'auto');
+});
+test('the moves offered are auto and the desktop\'s push, pull, pan, tilt, drift, rise and static', function () {
+  assert.deepStrictEqual(F.PHOTO_MOVES, ['auto', 'push_in', 'pull_out', 'pan_left', 'pan_right', 'tilt_up', 'tilt_down', 'drift_left', 'drift_right', 'rise', 'static']);
+});
+test('a section has a photo or a slide, never both', function () {
+  var f = F.fromJSON(slideFilm({ kind: 'title', title: 'x', subtitle: '' }));
+  F.setPhoto(f, 1, { move: 'auto' });
+  assert.strictEqual('slide' in f.sections[1], false);
+  F.setSlide(f, 1, { kind: 'title', title: 'y', subtitle: '' });
+  assert.strictEqual('photo' in f.sections[1], false);
+});
+test('setPhoto with null removes the photo, and the intro and outro cannot have one', function () {
+  var f = F.fromJSON(slideFilm(undefined));
+  F.setPhoto(f, 1, { move: 'auto' });
+  F.setPhoto(f, 1, null);
+  assert.strictEqual('photo' in f.sections[1], false);
+  assert.throws(function () { F.setPhoto(f, 0, { move: 'auto' }); }, /only a middle/);
+});
+test('a film without photos loads as before', function () {
+  assert.strictEqual(F.fromJSON(slideFilm(undefined)).sections[1].photo, undefined);
+});
+test('a photo that is not an object is refused on load', function () {
+  var o = slideFilm(undefined); o.sections[1].photo = 'yes';
+  assert.throws(function () { F.fromJSON(o); }, /photo/);
+});
+
 console.log('js: ' + pass + ' passed, ' + fail + ' failed');
 if (fail > 0) process.exit(1);

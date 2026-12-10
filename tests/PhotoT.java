@@ -1,0 +1,113 @@
+package pl.quickfilm;
+
+import java.io.File;
+import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.List;
+
+/** PC tests for 0.21: photo moves (Moves, the desktop's film/ffilm/moves.py) and a section's photo file (Photos).
+ *  Each test's name is a sentence that must be true. */
+public class PhotoT {
+    static int pass = 0, fail = 0;
+    static void ok(String sentence, boolean cond, Object detail) {
+        if (cond) pass++; else { fail++; System.out.println("FAIL " + sentence + " -> " + detail); }
+    }
+    static boolean near(double a, double b) { return Math.abs(a - b) < 1e-9; }
+
+    public static void main(String[] a) throws Exception {
+        // ---- the desktop's numbers ----
+        ok("the taste numbers are the desktop's: PUSH 0.16, PAN 0.13, DRIFT 0.045, ROLL 0.5, SETTLE 0.85, BASE 1.06, TALL_BY 0.9",
+            near(Moves.PUSH, 0.16) && near(Moves.PAN, 0.13) && near(Moves.DRIFT, 0.045) && near(Moves.ROLL, 0.5)
+            && near(Moves.SETTLE, 0.85) && near(Moves.BASE, 1.06) && near(Moves.TALL_BY, 0.9), "");
+        ok("the moves he can pick are auto and the desktop's push, pull, pan, tilt, drift, rise and static",
+            String.join(",", Moves.CHOICES).equals("auto,push_in,pull_out,pan_left,pan_right,tilt_up,tilt_down,drift_left,drift_right,rise,static"),
+            String.join(",", Moves.CHOICES));
+        ok("an unknown move is read as auto", Moves.clean("zoom_wild").equals("auto") && Moves.clean(null).equals("auto") && Moves.clean("pan_left").equals("pan_left"), "");
+
+        // ---- where the camera is ----
+        double[] w0 = Moves.window("push_in", 0, "k1"), w1 = Moves.window("push_in", 1, "k1");
+        ok("a push in starts at BASE in the middle and ends SETTLE of the way to BASE + PUSH",
+            near(w0[0], 0.5) && near(w0[1], 0.5) && near(w0[2], 1.06) && near(w1[2], 1.06 + 0.16 * 0.85), java.util.Arrays.toString(w1));
+        double[] p0 = Moves.window("pull_out", 0, "k1"), p1 = Moves.window("pull_out", 1, "k1");
+        ok("a pull out goes the other way: from BASE + PUSH towards BASE", near(p0[2], 1.22) && near(p1[2], 1.22 - 0.16 * 0.85), p0[2] + " " + p1[2]);
+        double[] l0 = Moves.window("pan_left", 0, "k1"), l1 = Moves.window("pan_left", 1, "k1");
+        double[] r0 = Moves.window("pan_right", 0, "k1"), r1 = Moves.window("pan_right", 1, "k1");
+        ok("a pan right travels right by SETTLE of PAN and a pan left travels left",
+            near(r1[0] - r0[0], 0.13 * 0.85) && near(l1[0] - l0[0], -0.13 * 0.85), (r1[0] - r0[0]) + " " + (l1[0] - l0[0]));
+        double[] u0 = Moves.window("tilt_up", 0, "k1"), u1 = Moves.window("tilt_up", 1, "k1");
+        ok("a tilt up travels up (the window's centre rises in the picture)", u1[1] < u0[1], u0[1] + " -> " + u1[1]);
+        double[] s0 = Moves.window("static", 0, "k1"), s1 = Moves.window("static", 1, "k1");
+        ok("static does not move and sits at BASE", near(s0[0], s1[0]) && near(s0[1], s1[1]) && near(s0[2], 1.06) && near(s1[2], 1.06), "");
+        double[] e0 = Moves.window("rise", 0, "k1"), e1 = Moves.window("rise", 1, "k1");
+        ok("a rise starts at the bottom at scale 1 and reaches the top at SETTLE", near(e0[1], 1.0) && near(e1[1], 0.0) && near(e0[2], 1.0), e1[1]);
+        double[] m = Moves.window("push_in", 0.5, "k1");
+        ok("the move is eased: half way in time is half way along what is shown (sine in-out)", near(m[2], 1.06 + 0.16 * 0.85 * 0.5), m[2]);
+        double[] q = Moves.window("push_in", 0.25, "k1");
+        ok("the start of the move is slow (a quarter of the time covers less than a quarter of the way)", q[2] - 1.06 < 0.25 * 0.16 * 0.85, q[2]);
+        ok("the same section gets the same small jitter every time", java.util.Arrays.equals(Moves.window("push_in", 1, "k1"), Moves.window("push_in", 1, "k1")), "");
+        double[] j = Moves.window("push_in", 1, "k2");
+        ok("the jitter stays within 0.012 of the middle and the roll within 0.2 degrees", Math.abs(j[0] - 0.5) <= 0.012 && Math.abs(j[1] - 0.5) <= 0.012 && Math.abs(j[3]) <= 0.2 + 1e-9, java.util.Arrays.toString(j));
+
+        // ---- the crop: a 9:16 window that stays inside the photo ----
+        float[] c = Moves.corners(4000, 3000, new double[] { 0.5, 0.5, 1.0, 0 });
+        // A landscape 4000x3000: the widest 9:16 window is 1687.5 wide and the full 3000 high, in the middle.
+        ok("at scale 1 a landscape photo shows its full height, cut to 9:16 in the middle",
+            near(c[4], (2000 - 843.75) / 4000.0) && near(c[5], 0) && near(c[0], (2000 - 843.75) / 4000.0) && near(c[1], 1), java.util.Arrays.toString(c));
+        float[] t = Moves.corners(1080, 1920, new double[] { 0.5, 0.5, 1.0, 0 });
+        ok("at scale 1 a 9:16 photo is shown whole", near(t[0], 0) && near(t[1], 1) && near(t[6], 1) && near(t[7], 0), java.util.Arrays.toString(t));
+        float[] edge = Moves.corners(4000, 3000, new double[] { 0.0, 0.5, 1.06, 0 });
+        ok("a window aimed past the left edge is kept inside the photo (no black edge)", edge[0] >= -1e-6 && edge[4] >= -1e-6, java.util.Arrays.toString(edge));
+        float[] rise = Moves.corners(1000, 4000, Moves.window("rise", 1, "k"));
+        ok("a rise on a tall photo ends with the top of the photo at the top of the frame", near(rise[5], 0), java.util.Arrays.toString(rise));
+        float[] rl = Moves.corners(4000, 3000, new double[] { 0.5, 0.5, 1.2, 0.5 });
+        boolean inside = true; for (float v : rl) inside &= v >= -1e-6 && v <= 1 + 1e-6;
+        ok("a rolled window stays inside the photo", inside, java.util.Arrays.toString(rl));
+        ok("a rolled window's top edge is not level", Math.abs(rl[5] - rl[7]) > 1e-4, rl[5] + " " + rl[7]);
+        float[] z = Moves.corners(4000, 3000, new double[] { 0.5, 0.5, 2.0, 0 });
+        ok("scale 2 shows half the width and half the height of scale 1", near(z[2] - z[0], (c[2] - c[0]) / 2) && near(z[1] - z[5], 0.5), java.util.Arrays.toString(z));
+
+        // ---- choosing the moves ----
+        ok("a photo narrower than 9:16 by more than TALL_BY is tall", Moves.tall(1000, 2200) && !Moves.tall(1080, 1920) && !Moves.tall(3000, 4000), "");
+        String[] got = Moves.choose(new String[] { "auto", "auto", null, "auto", "auto", "auto", "auto", "auto", "auto" }, new boolean[9], 7);
+        boolean noRepeat = true; String last = null;
+        for (String g : got) { if (g == null) continue; if (last != null && Moves.FAMILY.get(g).equals(Moves.FAMILY.get(last))) noRepeat = false; last = g; }
+        ok("automatic moves never put two of one family back to back", noRepeat, String.join(",", String.valueOf(java.util.Arrays.asList(got))));
+        ok("a section without a photo gets no move", got[2] == null, got[2]);
+        ok("the same film gets the same moves every time", java.util.Arrays.equals(got, Moves.choose(new String[] { "auto", "auto", null, "auto", "auto", "auto", "auto", "auto", "auto" }, new boolean[9], 7)), "");
+        boolean fromPool = true; for (String g : got) if (g != null) fromPool &= java.util.Arrays.asList("push_in", "pull_out", "pan_left", "pan_right", "drift_left", "drift_right", "tilt_up").contains(g);
+        ok("automatic moves come from the desktop's pool", fromPool, java.util.Arrays.toString(got));
+        String[] his = Moves.choose(new String[] { "pan_left", "auto", "static" }, new boolean[3], 7);
+        ok("his own move is kept as he picked it", his[0].equals("pan_left") && his[2].equals("static"), java.util.Arrays.toString(his));
+        ok("the automatic move after his pan is not lateral", !Moves.FAMILY.get(his[1]).equals("lateral"), his[1]);
+        String[] tl = Moves.choose(new String[] { "auto", "push_in" }, new boolean[] { true, true }, 7);
+        ok("a tall photo on auto rises, and his own move on a tall photo is kept", tl[0].equals("rise") && tl[1].equals("push_in"), java.util.Arrays.toString(tl));
+
+        // ---- the photo file ----
+        int[] f1 = Photos.fit(4000, 3000);
+        ok("a big landscape photo is kept with its 9:16 window 1350 px wide (1.25 x the frame)", Math.abs(Math.min(f1[0], f1[1] * 9.0 / 16) - 1350) <= 1, f1[0] + "x" + f1[1]);
+        int[] f2 = Photos.fit(800, 600);
+        ok("a small photo is not made bigger", f2[0] == 800 && f2[1] == 600, f2[0] + "x" + f2[1]);
+        int[] f3 = Photos.fit(1500, 12000);
+        ok("no side is kept longer than 4096 px", Math.max(f3[0], f3[1]) <= 4096, f3[0] + "x" + f3[1]);
+        ok("the photo is decoded at the largest halving that is still at least the kept size",
+            Photos.sampleSize(4000, 3000, 2400, 1800) == 1 && Photos.sampleSize(8000, 6000, 2400, 1800) == 2 && Photos.sampleSize(16000, 12000, 2400, 1800) == 4, "");
+        File root = Files.createTempDirectory("qfphoto").toFile();
+        File pf = Photos.file(root, "film1", "s1a");
+        ok("a section's photo is films/<film>/<key>/photo.jpg", pf != null && pf.getPath().endsWith("films/film1/s1a/photo.jpg".replace('/', File.separatorChar)), pf);
+        ok("a bad film id or key has no photo file", Photos.file(root, "../x", "s1") == null && Photos.file(root, "film1", "../s") == null, "");
+        ok("the page may read a section's photo at takes/<film>/<key>/photo.jpg", pf.equals(Takes.resolve(root, "film1/s1a/photo.jpg")), Takes.resolve(root, "film1/s1a/photo.jpg"));
+        ok("the page may not read other files in a section's folder", Takes.resolve(root, "film1/s1a/photo.json") == null && Takes.resolve(root, "film1/s1a/x.jpg") == null, "");
+
+        // ---- the cut: which sections show a photo ----
+        pf.getParentFile().mkdirs();
+        Files.write(pf.toPath(), new byte[] { 1, 2, 3 });
+        List<Cut.Part> parts = new ArrayList<>();
+        for (String k : new String[] { "intro", "s1a", "s2b" }) { Cut.Part p = new Cut.Part(); p.key = k; parts.add(p); }
+        int n = Photos.attach(parts, root, "film1", new String[] { "", "auto", "pan_left" });
+        ok("a section asking for a photo gets it when the file is there, and one without the file stays without",
+            n == 1 && parts.get(0).photo == null && pf.equals(parts.get(1).photo) && "auto".equals(parts.get(1).move) && parts.get(2).photo == null, n);
+
+        System.out.println("PhotoT: " + pass + " passed, " + fail + " failed");
+        if (fail > 0) System.exit(1);
+    }
+}

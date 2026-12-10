@@ -42,6 +42,7 @@ import java.util.List;
 /**
  * Step 3: makes the film's MP4 from its cut (Cut.java): H.264 1080x1920 at 24 fps and AAC 48 kHz mono.
  * Camera sections show their take's picture (turned upright by its rotation flag, cut to 9:16); voice sections show
+ * their photo moved as on the desktop (0.21, Moves.java), else
  * their slide (0.14: the page's step pictures, Slides.java) or, without one, a card with their words. The sound is each take's voice (takeN.wav), in order.
  * The picture follows the sound: a section is as long as its voice; a short picture holds its last frame.
  */
@@ -86,9 +87,11 @@ final class Maker {
             venc.start();
             eglUp(in);
             glUp();
+            chooseMoves(parts);
             for (Cut.Part p : parts) {
                 boolean shown = false;
                 if (p.mp4 != null) shown = video(p);
+                if (!shown && p.photo != null) shown = photo(p);
                 if (!shown) shown = slide(p);
                 if (!shown) card(p);
             }
@@ -321,6 +324,51 @@ final class Maker {
             }
             capA = k == 0 ? 0 : Slides.alpha(st, k, i);
             emit(false, ID, CARD_UV);
+        }
+        noCaption();
+        return true;
+    }
+
+    /** 0.21: the move of every photo section (Moves.choose: his own kept, auto as the desktop picks; a tall photo on auto rises). */
+    private static void chooseMoves(List<Cut.Part> parts) {
+        String[] asked = new String[parts.size()]; boolean[] tall = new boolean[parts.size()];
+        StringBuilder keys = new StringBuilder(); boolean any = false;
+        for (int i = 0; i < parts.size(); i++) {
+            Cut.Part p = parts.get(i); keys.append(p.key).append('/');
+            if (p.photo == null) continue;
+            BitmapFactory.Options o = new BitmapFactory.Options(); o.inJustDecodeBounds = true;
+            BitmapFactory.decodeFile(p.photo.getPath(), o);
+            asked[i] = p.move; tall[i] = Moves.tall(o.outWidth, o.outHeight); any = true;
+        }
+        if (!any) return;
+        String[] got = Moves.choose(asked, tall, keys.toString().hashCode());
+        for (int i = 0; i < parts.size(); i++) if (got[i] != null) {
+            Log.i("QuickFilm", "QF photo " + parts.get(i).label + ": asked " + asked[i] + (tall[i] ? " (tall)" : "") + ", move " + got[i]);
+            parts.get(i).move = got[i];
+        }
+    }
+
+    /**
+     * 0.21: a voice section with a photo: the photo through the moving window (Moves.window, Moves.corners), with his
+     * captions over it as on a camera section. False when the photo cannot be decoded (the slide or the card is shown).
+     */
+    private boolean photo(Cut.Part p) {
+        BitmapFactory.Options o = new BitmapFactory.Options();
+        o.inPreferredConfig = Bitmap.Config.ARGB_8888; o.inScaled = false;
+        Bitmap b = BitmapFactory.decodeFile(p.photo.getPath(), o);
+        if (b == null) { Log.w("QuickFilm", "QF photo " + p.label + ": the photo cannot be read, not shown"); return false; }
+        int pw = b.getWidth(), ph = b.getHeight();
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, tex2d);
+        GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, b, 0);
+        b.recycle();
+        Log.i("QuickFilm", "QF photo " + p.label + ": " + pw + "x" + ph + ", " + p.move + ", " + p.frames + " frames");
+        caps = captionsFor(p);
+        FloatBuffer uv = ByteBuffer.allocateDirect(8 * 4).order(ByteOrder.nativeOrder()).asFloatBuffer();
+        for (int i = 0; i < p.frames; i++) {
+            double t = p.frames > 1 ? i / (double) (p.frames - 1) : 0;
+            uv.clear(); uv.put(Moves.corners(pw, ph, Moves.window(p.move, t, p.key))); uv.position(0);
+            caption(i);
+            emit(false, ID, uv);
         }
         noCaption();
         return true;

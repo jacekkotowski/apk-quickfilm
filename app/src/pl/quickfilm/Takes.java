@@ -113,7 +113,7 @@ final class Takes {
     static File resolve(File root, String path) {
         if (path == null) return null;
         String[] p = path.split("/", -1);
-        if (p.length != 3 || takeOf(p[2]) == null) return null;
+        if (p.length != 3 || (takeOf(p[2]) == null && !p[2].equals(Photos.NAME))) return null; // a take's file, or the section's photo (0.21)
         File d = dir(root, p[0], p[1]);
         return d == null ? null : new File(d, p[2]);
     }

@@ -14,6 +14,7 @@ final class Cut {
 
     static final class Part {
         String kind, key, label, text, take; File wav, mp4; long samples; int frames;
+        File photo; String move; // 0.21: the section's photo and its move (Photos.attach, Moves.choose)
     }
 
     /** Samples in a 16-bit mono WAV written by Wav.java (44-byte header). */

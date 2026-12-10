@@ -114,7 +114,7 @@
     return bar;
   }
   // ---- slide (0.14): a voice section (camera None) may have a template instead of the text card. ----
-  var KIND_NAME = { none: 'None', title: 'Title', points: 'Points', number: 'Number', code: 'Code', chart: 'Chart', diagram: 'Diagram' };
+  var KIND_NAME = { none: 'None', photo: 'Photo', title: 'Title', points: 'Points', number: 'Number', code: 'Code', chart: 'Chart', diagram: 'Diagram' };
   function field(box, id, labelText, value, multi, onInput) {
     var lab = el('label', '', labelText); lab.setAttribute('for', id);
     var f = multi ? el('textarea') : el('input'); f.id = id; if (!multi) f.type = 'text';
@@ -125,7 +125,7 @@
   function slideBox(i) {
     var s = film.sections[i], box = el('div', 'slidebox');
     if (cameraOf(s) !== 'none') return box;   // a camera section shows its own picture
-    var sl = s.slide, kind = sl ? sl.kind : 'none';
+    var sl = s.slide, kind = s.photo ? 'photo' : sl ? sl.kind : 'none';
     var pick = el('select'); pick.id = 'slide-' + i; pick.setAttribute('aria-label', 'Slide of section ' + F.label(film, i));
     Object.keys(KIND_NAME).forEach(function (k) { var o = el('option', '', 'Slide: ' + KIND_NAME[k]); o.value = k; if (k === kind) o.selected = true; pick.appendChild(o); });
     box.appendChild(pick);
@@ -142,6 +142,7 @@
     var diagramText = sl && sl.kind === 'diagram' ? sl.edges.map(function (e) { return e.from + ' -> ' + e.to; }).join('\n') : '';
     function build() {
       fields.textContent = ''; var p = 'sl' + i + '-', cur = film.sections[i].slide || {};
+      if (kind === 'photo') { photoFields(i, fields); problems.textContent = ''; return; }
       if (kind === 'title') {
         field(fields, p + 'title', 'Title', cur.title || '', false, function (v) { cur.title = v; put({ kind: 'title', title: cur.title || '', subtitle: cur.subtitle || '' }); });
         field(fields, p + 'subtitle', 'Subtitle', cur.subtitle || '', false, function (v) { cur.subtitle = v; put({ kind: 'title', title: cur.title || '', subtitle: cur.subtitle || '' }); });
@@ -167,6 +168,8 @@
     }
     pick.addEventListener('change', function () {
       kind = pick.value; var old = film.sections[i].slide;
+      if (kind === 'photo') { F.setPhoto(film, i, film.sections[i].photo || { move: 'auto' }); touchDirty(); build(); return; }
+      if (film.sections[i].photo) F.setPhoto(film, i, null);
       if (kind === 'none') F.setSlide(film, i, null);
       else if (!old || old.kind !== kind) F.setSlide(film, i, { kind: kind });
       touchDirty(); build();
@@ -177,6 +180,48 @@
     showPreview(prev, s.key);
     return box;
   }
+
+  // ---- photo (0.21): a voice section may show a photo, moved as on the desktop (Moves.java). The phone copies the picked or
+  // taken photo to films/<film>/<key>/photo.jpg (upright, resized) and answers window.onPhoto({t: set|cancel|error, key}). ----
+  var MOVE_NAME = { auto: 'Auto', push_in: 'Push in', pull_out: 'Pull out', pan_left: 'Pan left', pan_right: 'Pan right', tilt_up: 'Tilt up',
+    tilt_down: 'Tilt down', drift_left: 'Drift left', drift_right: 'Drift right', rise: 'Rise (a tall photo)', static: 'Static' };
+  var photoSeen = {};   // key -> a number that changes when the phone kept a new photo (the picture is re-read)
+  function photoFields(i, box) {
+    var s = film.sections[i], lab = F.label(film, i), bar = el('div', 'bar');
+    function ask(how) {
+      var has = !!(window.Android && window.Android[how]), m = $('photoprev-' + i);
+      if (!has) { if (m) m.textContent = 'Photos need the phone.'; return; }
+      var r = String(window.Android[how](film.id, s.key));
+      if (r.indexOf('error:') === 0 && m) { m.textContent = 'The photo was not kept: ' + r.slice(6); }
+    }
+    bar.appendChild(btn('Gallery ' + lab, 'alt', function () { ask('photoPick'); }));
+    bar.appendChild(btn('Take photo ' + lab, 'alt', function () { ask('photoTake'); }));
+    box.appendChild(bar);
+    var mv = el('select'); mv.id = 'move-' + i; mv.setAttribute('aria-label', 'Move of the photo of section ' + lab);
+    F.PHOTO_MOVES.forEach(function (k) { var o = el('option', '', 'Move: ' + MOVE_NAME[k]); o.value = k; if (k === (s.photo && s.photo.move)) o.selected = true; mv.appendChild(o); });
+    mv.addEventListener('change', function () { F.setPhoto(film, i, { move: mv.value }); touchDirty(); });
+    box.appendChild(mv);
+    var prev = el('div', 'slideprev'); prev.id = 'photoprev-' + i; box.appendChild(prev);
+    showPhoto(i);
+  }
+  function showPhoto(i, note) {
+    var box = $('photoprev-' + i), s = film.sections[i];
+    if (!box || !s) return;
+    box.textContent = '';
+    if (!window.Android) { box.appendChild(el('div', 'small', 'Photos need the phone.')); return; }
+    var im = el('img'); im.alt = 'Photo of section ' + F.label(film, i); im.style.width = '64px'; im.style.height = '114px'; im.style.objectFit = 'cover'; im.style.border = '1px solid #4a5868';
+    var msg = el('div', 'small' + (note ? ' bad' : ''), note || '');
+    im.addEventListener('error', function () { im.style.display = 'none'; if (!note) msg.textContent = 'No photo yet: Gallery or Take photo.'; });
+    im.src = 'takes/' + encodeURIComponent(film.id) + '/' + encodeURIComponent(s.key) + '/photo.jpg?v=' + (photoSeen[s.key] || 0);
+    box.appendChild(im); box.appendChild(msg);
+  }
+  window.onPhoto = function (ev) {
+    var i = -1;
+    film.sections.forEach(function (s, k) { if (s.key === ev.key) i = k; });
+    if (i < 0) return;
+    if (ev.t === 'set') { photoSeen[ev.key] = (photoSeen[ev.key] || 0) + 1; showPhoto(i); log('QF photo kept ' + ev.key + ' ' + ev.w + 'x' + ev.h); }
+    else if (ev.t === 'error') { showPhoto(i, 'The photo was not kept: ' + (ev.message || 'unknown error')); log('QF photo error ' + ev.key + ' ' + ev.message); }
+  };
 
   // ---- drawing the slides (js/core/slides.js): on Save and before Make film. Each ready slide is drawn once per
   // change, its steps saved to films/<film>/<key>/slide/ on the phone; a section without one gets the text card. ----
@@ -294,7 +339,7 @@
     if (!window.Android || !window.Android.filmMake) { makeMsg('Making the film needs the phone.', 'bad'); return; }
     $('b-make').disabled = true; makeMsg('Drawing the slides');
     drawSlides().then(function () {
-      var secs = film.sections.map(function (s, i) { return { kind: s.kind, key: s.key, label: F.label(film, i), text: s.text }; });
+      var secs = film.sections.map(function (s, i) { return { kind: s.kind, key: s.key, label: F.label(film, i), text: s.text, photo: s.photo ? s.photo.move : '' }; });
       var r = String(window.Android.filmMake(film.id, film.title, JSON.stringify(secs)));
       if (r.indexOf('error:') === 0) { $('b-make').disabled = false; makeMsg(r.slice(6), 'bad'); return; }
       makeMsg('Making the film: 0%');

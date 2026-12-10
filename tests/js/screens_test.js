@@ -259,6 +259,33 @@ async function main() {
   check('the slide survives a reload and shows its fields', (await val('#slide-1')) === 'chart' && (await val('#sl1-rows')) === 'Ala: 3\nPies: 2.5', await val('#sl1-rows'));
   await pickKind(1, 'none'); await tap('Save');
   check('None removes the slide', (await savedSlide()) === undefined);
+  // ---- 0.21: a photo on a voice section (a stub phone: the gallery, the camera and the copy are Java, not tested here) ----
+  await js('(function(){var st=window.__st=window.__st||{}; window.Android=window.Android||{}; st.photoCalls=[]; st.made=null;'
+    + ' window.Android.photoPick=function(id,key){st.photoCalls.push(["pick",id,key]);return "asking";};'
+    + ' window.Android.photoTake=function(id,key){st.photoCalls.push(["take",id,key]);return "asking";};'
+    + ' window.Android.filmMake=function(id,title,secs){st.made=JSON.parse(secs);return "started";};})()');
+  const savedPhoto = async function () { return JSON.parse(await js('localStorage.getItem("qf.film.' + id2 + '")')).sections[1].photo; };
+  await pickKind(1, 'photo');
+  check('Slide: Photo offers the gallery, the camera and the move, starting at Auto', (await texts()).indexOf('Gallery 1') >= 0 && (await texts()).indexOf('Take photo 1') >= 0 && (await val('#move-1')) === 'auto', await texts());
+  await tap('Gallery 1');
+  const key1 = await js('JSON.parse(localStorage.getItem("qf.film.' + id2 + '")).sections[1].key');
+  check('Gallery asks the phone for a photo for this film and section', JSON.stringify(await js('window.__st.photoCalls[0]')) === JSON.stringify(['pick', id2, key1]), await js('window.__st.photoCalls'));
+  await js('window.onPhoto({t:"set",key:' + JSON.stringify(key1) + ',w:1350,h:2400})');
+  check('the kept photo is shown small, read from the section\'s folder', /takes\/[^/]+\/[^/]+\/photo\.jpg/.test(await js('(document.querySelector("#photoprev-1 img")||{}).src||""')), await js('document.querySelector("#photoprev-1").innerHTML'));
+  await tap('Take photo 1');
+  check('Take photo asks the phone\'s camera for this section', JSON.stringify(await js('window.__st.photoCalls[1]')) === JSON.stringify(['take', id2, key1]), await js('window.__st.photoCalls'));
+  await js('window.onPhoto({t:"error",key:' + JSON.stringify(key1) + ',message:"the photo cannot be read"})');
+  check('a photo that was not kept is one line', /The photo was not kept: the photo cannot be read/.test(await txt('#photoprev-1')), await txt('#photoprev-1'));
+  await js('(function(){var s=document.getElementById("move-1");s.value="pan_left";s.dispatchEvent(new Event("change"))})()');
+  await tap('Save');
+  check('the photo and his move are saved in the film, and the section has no slide', JSON.stringify(await savedPhoto()) === JSON.stringify({ move: 'pan_left' }) && (await savedSlide()) === undefined, await savedPhoto());
+  await go('write.html?id=' + id2);
+  await js('(function(){var st=window.__st||{}; window.__st=st; st.made=null; window.Android=window.Android||{}; window.Android.filmMake=function(id,title,secs){st.made=JSON.parse(secs);return "started";};})()');
+  check('the photo survives a reload with its move', (await val('#slide-1')) === 'photo' && (await val('#move-1')) === 'pan_left');
+  await tap('Make film'); await sleep(300);
+  check('Make film tells the phone which section shows a photo and with which move', (await js('window.__st.made && window.__st.made[1].photo')) === 'pan_left' && (await js('window.__st.made && window.__st.made[0].photo')) === '', await js('window.__st.made'));
+  await pickKind(1, 'none'); await tap('Save');
+  check('None removes the photo', (await savedPhoto()) === undefined);
   await tap('Camera 1: None');
   check('the camera button of a section cycles to Front, and a camera section has no slide picker', (await js('!!document.getElementById("slide-1")')) === false && (await texts()).indexOf('Camera 1: Front') >= 0);
   await tap('Camera 1: Front'); await tap('Camera 1: Back');

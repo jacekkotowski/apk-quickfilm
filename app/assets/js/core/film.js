@@ -216,6 +216,7 @@
     for (var i = 1; i < s.length - 1; i++) if (s[i].kind !== 'middle') throw new Error('section ' + i + ' is not a middle section');
     for (var j = 0; j < s.length; j++) if (typeof s[j].text !== 'string') throw new Error('section ' + j + ' has no text');
     for (var k = 1; k < s.length - 1; k++) if (s[k].slide != null) s[k].slide = checkSlide(s[k].slide, 'section ' + k);
+    for (var q = 1; q < s.length - 1; q++) if (s[q].photo != null) s[q].photo = checkPhoto(s[q].photo, 'section ' + q);
     o.length = checkLength(o.length);
     if (!(o.rate > 0)) o.rate = RATE;
     return ensureKeys(o);
@@ -311,10 +312,24 @@
     else if (!split(said, sl.cross)) p.push('The word "' + sl.cross + '" is not in your text after its first word, so B would never appear.');
     return { slide: sl, problems: p };
   }
-  // Sets (or with null / kind "none" removes) the slide of a middle section.
+  // Sets (or with null / kind "none" removes) the slide of a middle section. A slide replaces a photo (0.21).
   function setSlide(film, i, slide) {
     if (i < 1 || i > film.sections.length - 2) throw new Error('only a middle section has a slide');
-    if (!slide || slide.kind === 'none') delete film.sections[i].slide; else film.sections[i].slide = checkSlide(slide, 'section ' + i);
+    if (!slide || slide.kind === 'none') delete film.sections[i].slide; else { film.sections[i].slide = checkSlide(slide, 'section ' + i); delete film.sections[i].photo; }
+    return touch(film);
+  }
+
+  // ---- photos (0.21): optional section.photo = {move}; the picture itself is films/<film>/<key>/photo.jpg on the phone.
+  // The moves are the desktop's (film/ffilm/moves.py); "auto" lets the phone choose (Moves.java), as the desktop does.
+  var PHOTO_MOVES = ['auto', 'push_in', 'pull_out', 'pan_left', 'pan_right', 'tilt_up', 'tilt_down', 'drift_left', 'drift_right', 'rise', 'static'];
+  function checkPhoto(ph, where) {
+    if (!ph || typeof ph !== 'object' || Array.isArray(ph)) throw new Error(where + ': photo is not an object');
+    return { move: PHOTO_MOVES.indexOf(ph.move) >= 0 ? ph.move : 'auto' };
+  }
+  // Sets (or with null removes) the photo of a middle section. A photo replaces a slide: a section shows one picture.
+  function setPhoto(film, i, photo) {
+    if (i < 1 || i > film.sections.length - 2) throw new Error('only a middle section has a photo');
+    if (!photo) delete film.sections[i].photo; else { film.sections[i].photo = checkPhoto(photo, 'section ' + i); delete film.sections[i].slide; }
     return touch(film);
   }
 
@@ -380,6 +395,7 @@
     newFilm: newFilm, split: split, fromText: fromText, setText: setText, setTitle: setTitle, setLength: setLength, setRate: setRate,
     answerPlan: answerPlan, applyAnswer: applyAnswer, addSection: addSection, removeSection: removeSection, moveSection: moveSection, label: label, ensureKeys: ensureKeys,
     SLIDE_KINDS: SLIDE_KINDS, CODE_MAX: CODE_MAX, parseChart: parseChart, parseDiagram: parseDiagram, setSlide: setSlide,
+    PHOTO_MOVES: PHOTO_MOVES, setPhoto: setPhoto,
     longCodeLines: longCodeLines, slideProblems: slideProblems, codeProposal: codeProposal, allowance: allowance, budget: budget, toJSON: toJSON, fromJSON: fromJSON,
     folderName: folderName, slug: slug, exportFiles: exportFiles, utf8: utf8 };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.QFFilm = api;

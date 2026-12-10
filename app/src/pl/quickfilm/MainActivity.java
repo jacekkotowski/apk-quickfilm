@@ -55,7 +55,8 @@ public class MainActivity extends Activity {
     private volatile Uri madeUri;        // the last film made, in Movies/QuickFilm
     private volatile Thread asking;       // step 4: the Gemini call in flight
     private volatile Recorder rec;        // the record page's camera and microphone (step 2)
-    private static final int ASK_RECORD = 7, PICK_MUSIC = 8;
+    private static final int ASK_RECORD = 7, PICK_MUSIC = 8, PICK_PHOTO = 9, TAKE_PHOTO = 10, ASK_PHOTO = 11;
+    private volatile String photoFilm, photoKey; // 0.21: the section whose photo is being picked or taken
     private volatile String musicFor;     // 0.16: the film whose music is being picked
 
     static File resultsDir(Context c) {
@@ -107,6 +108,7 @@ public class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int code, int result, Intent data) {
         super.onActivityResult(code, result, data);
+        if (code == PICK_PHOTO || code == TAKE_PHOTO) { photoResult(code, result, data); return; }
         if (code != PICK_MUSIC) return;
         final String id = musicFor; final Uri u = data == null ? null : data.getData();
         if (result != RESULT_OK || u == null || id == null) { js("window.onMusic&&window.onMusic({t:'cancel'})"); return; }
@@ -136,10 +138,101 @@ public class MainActivity extends Activity {
     }
 
     @Override public void onRequestPermissionsResult(int code, String[] perms, int[] results) {
+        if (code == ASK_PHOTO) {
+            if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) takePhoto();
+            else photoEvent("error", photoKey, "The camera was not allowed.", 0, 0);
+            return;
+        }
         if (code != ASK_RECORD) return;
         boolean all = results.length > 0;
         for (int g : results) all &= g == PackageManager.PERMISSION_GRANTED;
         js("window.onRecPermission&&window.onRecPermission(" + all + ")");
+    }
+
+    // ---- photos (0.21, Photos.java): the gallery's picker or the camera app, copied upright and resized to photo.jpg ----
+
+    /** Where the camera app writes a new photo (served to it by FilesProvider as capture.jpg). */
+    static File captureFile(Context c) { return new File(c.getCacheDir(), "capture.jpg"); }
+
+    private void photoEvent(String t, String key, String message, int w, int h) {
+        js("window.onPhoto&&window.onPhoto({t:" + JSONObject.quote(t) + ",key:" + JSONObject.quote(String.valueOf(key)) + ",w:" + w + ",h:" + h
+            + (message == null ? "" : ",message:" + JSONObject.quote(message)) + "})");
+    }
+
+    private void takePhoto() {
+        File cap = captureFile(this);
+        cap.delete();
+        Uri out = Uri.parse("content://" + AUTHORITY + "/capture.jpg");
+        Intent i = new Intent(MediaStore.ACTION_IMAGE_CAPTURE).putExtra(MediaStore.EXTRA_OUTPUT, out)
+            .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        i.setClipData(android.content.ClipData.newRawUri("photo", out));
+        runOnUiThread(() -> {
+            try { startActivityForResult(i, TAKE_PHOTO); }
+            catch (android.content.ActivityNotFoundException e) { photoEvent("error", photoKey, "There is no camera app on this phone.", 0, 0); }
+        });
+    }
+
+    private void photoResult(int code, int result, Intent data) {
+        final String film = photoFilm, key = photoKey;
+        final Uri u = code == PICK_PHOTO ? (data == null ? null : data.getData()) : Uri.fromFile(captureFile(this));
+        if (result != RESULT_OK || u == null || film == null) { photoEvent("cancel", key, null, 0, 0); return; }
+        downloads.execute(() -> {
+            try {
+                int[] wh = keepPhoto(u, Photos.file(getFilesDir(), film, key));
+                Log.i(TAG, "QF photo kept " + key + " " + wh[0] + "x" + wh[1] + (code == TAKE_PHOTO ? " from the camera" : " from the gallery"));
+                photoEvent("set", key, null, wh[0], wh[1]);
+            } catch (Exception | OutOfMemoryError e) {
+                Log.w(TAG, "QF photo failed", e);
+                photoEvent("error", key, String.valueOf(e.getMessage()), 0, 0);
+            } finally { if (code == TAKE_PHOTO) captureFile(this).delete(); }
+        });
+    }
+
+    private InputStream open(Uri u) throws IOException {
+        InputStream in = "file".equals(u.getScheme()) ? new FileInputStream(u.getPath()) : getContentResolver().openInputStream(u);
+        if (in == null) throw new IOException("the photo cannot be opened");
+        return in;
+    }
+
+    /** Reads a photo, turns it upright by its EXIF orientation, resizes it by Photos.fit and writes it as a JPEG. Returns its w, h. */
+    private int[] keepPhoto(Uri u, File dest) throws IOException {
+        if (dest == null) throw new IOException("bad section");
+        int deg = 0;
+        try (InputStream in = open(u)) {
+            switch (new android.media.ExifInterface(in).getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, android.media.ExifInterface.ORIENTATION_NORMAL)) {
+                case android.media.ExifInterface.ORIENTATION_ROTATE_90: deg = 90; break;
+                case android.media.ExifInterface.ORIENTATION_ROTATE_180: deg = 180; break;
+                case android.media.ExifInterface.ORIENTATION_ROTATE_270: deg = 270; break;
+                default: deg = 0;
+            }
+        } catch (IOException e) { Log.i(TAG, "QF photo: no EXIF orientation (" + e.getMessage() + ")"); }
+        android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options(); o.inJustDecodeBounds = true;
+        try (InputStream in = open(u)) { android.graphics.BitmapFactory.decodeStream(in, null, o); }
+        if (o.outWidth <= 0 || o.outHeight <= 0) throw new IOException("the file is not a photo the phone can read");
+        boolean side = deg == 90 || deg == 270;
+        int[] up = Photos.fit(side ? o.outHeight : o.outWidth, side ? o.outWidth : o.outHeight);
+        int tw = side ? up[1] : up[0], th = side ? up[0] : up[1];   // the kept size, before turning
+        android.graphics.BitmapFactory.Options d = new android.graphics.BitmapFactory.Options();
+        d.inSampleSize = Photos.sampleSize(o.outWidth, o.outHeight, tw, th);
+        d.inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888;
+        android.graphics.Bitmap b;
+        try (InputStream in = open(u)) { b = android.graphics.BitmapFactory.decodeStream(in, null, d); }
+        if (b == null) throw new IOException("the photo cannot be decoded");
+        android.graphics.Matrix m = new android.graphics.Matrix();
+        m.postScale(tw / (float) b.getWidth(), th / (float) b.getHeight());
+        m.postRotate(deg);
+        android.graphics.Bitmap k = android.graphics.Bitmap.createBitmap(b, 0, 0, b.getWidth(), b.getHeight(), m, true);
+        if (k != b) b.recycle();
+        dest.getParentFile().mkdirs();
+        File part = new File(dest.getPath() + ".part");
+        try (OutputStream out = new FileOutputStream(part)) {
+            if (!k.compress(android.graphics.Bitmap.CompressFormat.JPEG, 92, out)) throw new IOException("the photo cannot be written");
+        }
+        int[] wh = { k.getWidth(), k.getHeight() };
+        k.recycle();
+        if (dest.exists()) dest.delete();
+        if (!part.renameTo(dest)) throw new IOException("cannot keep the photo");
+        return wh;
     }
 
     /** Copies a made film into Movies/QuickFilm (the gallery; YouTube finds it there). Returns where it is. */
@@ -341,6 +434,9 @@ public class MainActivity extends Activity {
                     kinds[i] = o.optString("kind"); keys[i] = o.optString("key"); labels[i] = o.optString("label"); texts[i] = o.optString("text");
                 }
                 parts = Cut.plan(getFilesDir(), filmId, kinds, keys, labels, texts);
+                String[] photos = new String[a.length()];
+                for (int i = 0; i < a.length(); i++) photos[i] = a.getJSONObject(i).optString("photo");
+                Log.i("QuickFilm", "QF photos in the film: " + Photos.attach(parts, getFilesDir(), filmId, photos));
                 String t = Films.safeFolder(title == null ? "" : title.trim());
                 name = (t == null ? "QuickFilm" : t) + ".mp4";
             } catch (JSONException | IllegalArgumentException e) { return "error:" + e.getMessage(); }
@@ -387,6 +483,25 @@ public class MainActivity extends Activity {
             musicFor = filmId;
             Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("audio/*");
             runOnUiThread(() -> startActivityForResult(i, PICK_MUSIC));
+            return "asking";
+        }
+        // 0.21: a section's photo. The answer comes back as window.onPhoto({t: set|cancel|error, key, w, h, message}).
+        @JavascriptInterface public String photoPick(String filmId, String key) {
+            if (Photos.file(getFilesDir(), filmId, key) == null) return "error:bad section";
+            photoFilm = filmId; photoKey = key;
+            Intent i = Build.VERSION.SDK_INT >= 33 ? new Intent(MediaStore.ACTION_PICK_IMAGES)
+                : new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*");
+            runOnUiThread(() -> startActivityForResult(i, PICK_PHOTO));
+            return "asking";
+        }
+        @JavascriptInterface public String photoTake(String filmId, String key) {
+            if (Photos.file(getFilesDir(), filmId, key) == null) return "error:bad section";
+            photoFilm = filmId; photoKey = key;
+            if (checkSelfPermission(android.Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+                runOnUiThread(() -> requestPermissions(new String[] { android.Manifest.permission.CAMERA }, ASK_PHOTO));
+                return "asking";
+            }
+            takePhoto();
             return "asking";
         }
         @JavascriptInterface public String filmShare() {

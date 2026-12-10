@@ -51,6 +51,14 @@ closes Accept (a line over 18 characters, an empty side, a cross word not in `sa
 Always: `sections[0]` is the intro, the last is the outro, at least one middle section
 between them. An intro or outro may be empty text. Text is NFC with `\n` line ends.
 
+### Photos (0.21)
+
+A middle section may have `photo: {move}` instead of a slide (one picture per section: `setPhoto` removes the slide,
+`setSlide` removes the photo). `move` is one of `PHOTO_MOVES`: `auto` (the phone chooses, as the desktop does), `push_in`,
+`pull_out`, `pan_left`, `pan_right`, `tilt_up`, `tilt_down`, `drift_left`, `drift_right`, `rise`, `static`; anything else
+reads as `auto`. `setPhoto(film, i, photo|null)`. The picture is not in the film: the phone keeps it as
+`films/<film>/<key>/photo.jpg`. Make film sends each section's `photo` (its move, or `""`).
+
 ## QFSlides (slides.js, 0.14)
 
 `<script src="js/core/slides.js"></script>` (window.QFSlides; node: `require`). A slide as one 1080x1920 PNG per step:
