@@ -27,9 +27,11 @@
     var tot = $('total');
     tot.textContent = 'Total ' + t.words + (t.allowed != null ? ' / ' + t.allowed : '') + ' words';
     tot.className = 'count' + (t.over ? ' over' : '');
-    $('allow').textContent = b.limitSeconds
-      ? 'About ' + fmt(t.seconds) + ' s of speech at ' + b.rate + ' words per second; the target is ' + b.limitSeconds + ' s.' + (t.over ? ' Over by ' + (-t.left) + ' words.' : ' ' + t.left + ' words left.')
-      : 'No length limit: ' + t.words + ' words, about ' + fmt(t.seconds) + ' s of speech.';
+    // Seconds of speech at the desktop's rate, against the target: one short line in the top bar.
+    var al = $('allow');
+    al.textContent = '· ' + fmt(t.seconds) + (b.limitSeconds ? ' / ' + b.limitSeconds : '') + ' s';
+    al.title = 'At ' + b.rate + ' words per second';
+    al.className = 'count' + (t.over ? ' over' : '');
     b.sections.forEach(function (s, i) {
       if (!counts[i]) return;
       counts[i].textContent = s.words + (s.allowed != null ? ' / ' + s.allowed : '') + ' words';
@@ -63,31 +65,35 @@
       var cnt = el('span', 'count', ''); head.appendChild(cnt);
       card.appendChild(head);
       var ta = el('textarea'); ta.id = 'sec-' + i; ta.value = s.text;
-      var lab = el('label', '', (i === 0 ? 'Intro' : i === n - 1 ? 'Outro' : 'Section ' + name) + ' text'); lab.setAttribute('for', ta.id);
-      ta.addEventListener('input', function () { F.setText(film, i, ta.value); touchDirty(); refreshNumbers(); });
-      card.appendChild(lab); card.appendChild(ta);
+      ta.setAttribute('aria-label', (i === 0 ? 'Intro' : i === n - 1 ? 'Outro' : 'Section ' + name) + ' text');
+      ta.addEventListener('input', function () { F.setText(film, i, ta.value); touchDirty(); refreshNumbers(); grow(ta); });
+      card.appendChild(ta);
       var ov = el('div', 'overtext'); card.appendChild(ov);
-      card.appendChild(recordRow(i));
-      if (i > 0 && i < n - 1) card.appendChild(slideBox(i));
+      // One row of controls: Record, Camera, the slide's kind, then ↑ ↓ ✕ (✕ always asks first).
+      var bar = recordRow(i);
+      bar.className = 'bar ctl';
+      card.appendChild(bar);
       if (i > 0 && i < n - 1) {
-        var bar = el('div', 'bar');
-        var up = btn('Up ' + name, 'alt', function () { F.moveSection(film, i, i - 1); touchDirty(); renderSections(); });
-        var down = btn('Down ' + name, 'alt', function () { F.moveSection(film, i, i + 1); touchDirty(); renderSections(); });
-        var rm = btn('Remove ' + name, 'alt', function () {
-          if (F.countWords(film.sections[i].text) > 0) { askRemove(i, bar); return; }
-          doRemove(i);
-        });
+        var sb = slideBox(i), pick = sb.querySelector('select');
+        if (pick) bar.insertBefore(pick, bar.lastChild);
+        var up = btn('↑ ' + name, 'alt', function () { F.moveSection(film, i, i - 1); touchDirty(); renderSections(); });
+        var down = btn('↓ ' + name, 'alt', function () { F.moveSection(film, i, i + 1); touchDirty(); renderSections(); });
+        var rm = btn('✕ ' + name, 'alt', function () { askRemove(i, bar); });
+        up.setAttribute('aria-label', 'Up ' + name); down.setAttribute('aria-label', 'Down ' + name); rm.setAttribute('aria-label', 'Remove ' + name);
         if (i === 1) up.disabled = true;
         if (i === n - 2) down.disabled = true;
         if (n - 2 < 2) rm.disabled = true;
-        bar.appendChild(up); bar.appendChild(down); bar.appendChild(rm);
-        card.appendChild(bar);
+        bar.insertBefore(up, bar.lastChild); bar.insertBefore(down, bar.lastChild); bar.insertBefore(rm, bar.lastChild);
+        card.appendChild(sb);
       }
       box.appendChild(card);
       areas.push(ta); cards.push(card); counts.push(cnt); overs.push(ov);
+      grow(ta);
     });
     refreshNumbers();
   }
+  // A section's text box is as tall as its text (at least the stylesheet's 64 px), so short sections take little room.
+  function grow(ta) { ta.style.height = 'auto'; if (ta.scrollHeight) ta.style.height = (ta.scrollHeight + 2) + 'px'; }
   // ---- record (step 2): one Record button per section, and its takes as the phone has them ----
   function takesText(key) {
     if (!window.Android || !window.Android.takeList) return '';
@@ -273,7 +279,7 @@
   function doRemove(i) { try { F.removeSection(film, i); touchDirty(); renderSections(); ok(); } catch (e) { fail(e); } }
   function askRemove(i, bar) {
     bar.textContent = '';
-    bar.appendChild(el('span', 'red', 'This section has words. Remove it?'));
+    bar.appendChild(el('span', 'red', F.countWords(film.sections[i].text) > 0 ? 'This section has words. Remove it?' : 'Remove this section?'));
     bar.appendChild(btn('Yes, remove ' + F.label(film, i), 'danger', function () { doRemove(i); }));
     bar.appendChild(btn('Keep ' + F.label(film, i), 'alt', function () { renderSections(); }));
   }

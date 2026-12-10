@@ -90,11 +90,23 @@ async function main() {
   // Sections: add, type, move up, remove.
   await tap('Add section');
   await type('#sec-2', 'druga');
-  await tap('Up 2');
+  await tap('↑ 2');
   check('moved up', (await val('#sec-1')) === 'druga' && (await val('#sec-2')) === long);
-  await tap('Remove 1');
+  await tap('✕ 1');
   await tap('Yes, remove 1');
   check('removed', (await js('document.querySelectorAll("#sections textarea").length')) === 3);
+
+  // Declutter (0.22): thin buttons, one row of controls per section, ✕ always asks.
+  const tallest = await js('Math.max.apply(null,[].slice.call(document.querySelectorAll("button,a.btn,select")).filter(function(e){return e.offsetParent}).map(function(e){return e.getBoundingClientRect().height}))');
+  check('every button on the Write screen is at most 30 px tall', tallest <= 30, tallest);
+  const rows = await js('document.querySelectorAll("#sections .card:nth-child(2) .bar").length');
+  check('a middle section has its Record, Slide, ↑ ↓ ✕ in one row', rows === 1 && (await js('!!document.querySelector("#sections .card:nth-child(2) .ctl select")')), rows);
+  check('the top bar shows the seconds of speech against the target', /^· [\d.]+ \/ 60 s$/.test(await txt('#allow')), await txt('#allow'));
+  await tap('Add section');
+  await tap('✕ 2');
+  check('✕ on an empty section asks before removing it', (await js('document.querySelectorAll("#sections textarea").length')) === 4 && /Remove this section\?/.test(await txt('#sections')), await txt('#sections .card:nth-child(3)'));
+  await tap('Yes, remove 2');
+  check('after Yes the empty section is gone', (await js('document.querySelectorAll("#sections textarea").length')) === 3);
 
   // Paste and split.
   await js('document.querySelector("#paste-box").open=true');

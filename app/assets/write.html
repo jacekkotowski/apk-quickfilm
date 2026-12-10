@@ -15,8 +15,9 @@
       <button id="b-export" class="alt">Export</button>
       <a class="btn alt" id="b-back" href="films.html">All films</a>
     </div>
-    <div class="bar" style="margin:6px 0 0">
+    <div class="bar" style="margin:4px 0 0">
       <span id="total" class="count"></span>
+      <span id="allow" class="count"></span>
       <span id="status" class="count"></span>
     </div>
   </div>
@@ -25,24 +26,17 @@
   <label for="title">Title</label>
   <input type="text" id="title" autocomplete="off">
 
-  <label>Target length</label>
   <div class="bar">
     <button type="button" id="len-60" class="alt">1 min</button>
     <button type="button" id="len-180" class="alt">3 min</button>
     <button type="button" id="len-none" class="alt">No limit</button>
+    <button type="button" id="b-ai-write" class="alt">☢️ Write</button>
+    <button type="button" id="b-ai-cut" class="alt">☢️ Cut</button>
   </div>
-  <div class="small" id="allow"></div>
-
-  <label>Music</label>
   <div class="bar">
     <button type="button" id="b-music" class="alt">Pick music</button>
     <button type="button" id="b-music-off" class="alt">No music</button>
     <span id="music-name" class="count"></span>
-  </div>
-
-  <div class="bar">
-    <button type="button" id="b-ai-write" class="alt">☢️ Write</button>
-    <button type="button" id="b-ai-cut" class="alt">☢️ Cut</button>
   </div>
   <div class="small" id="ai-msg"></div>
   <div id="ai-out"></div>
