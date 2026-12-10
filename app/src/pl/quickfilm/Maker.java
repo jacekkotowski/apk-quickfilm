@@ -397,6 +397,7 @@ final class Maker {
      *  there is none, or it is older than the photo, or it cannot be read: the photo is then drawn flat. */
     private boolean depth(Cut.Part p) {
         File d = new File(p.photo.getParentFile(), Parallax.NAME);
+        if (progDepth == 0) return false;
         if (!Parallax.current(p.photo, d)) { Log.w("QuickFilm", "QF photo " + p.label + ": no current depth map, drawn flat"); return false; }
         BitmapFactory.Options o = new BitmapFactory.Options();
         o.inPreferredConfig = Bitmap.Config.ARGB_8888; o.inScaled = false;
@@ -654,7 +655,10 @@ final class Maker {
 
     private void glUp() {
         prog2d = program(VS, FS2D); progOes = program(VS, FSOES);
-        progCap = program(VS, FSCAP); progDepth = program(VS, FSDEPTH);
+        progCap = program(VS, FSCAP);
+        // 0.23: a GPU that cannot build the 2.5D shader makes the film flat (pan and zoom only), never no film.
+        try { progDepth = program(VS, FSDEPTH); }
+        catch (RuntimeException e) { progDepth = 0; Log.w("QuickFilm", "QF 2.5D shader not built, every photo flat: " + e.getMessage()); }
         int[] t = new int[4]; GLES20.glGenTextures(4, t, 0); tex2d = t[0]; texOes = t[1]; texCap = t[2]; texDepth = t[3];
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texDepth);
         GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR);
