@@ -54,7 +54,9 @@ final class Maker {
 
     private final Progress progress;
     private EGLDisplay dpy = EGL14.EGL_NO_DISPLAY; private EGLContext ctx = EGL14.EGL_NO_CONTEXT; private EGLSurface surf = EGL14.EGL_NO_SURFACE;
-    private int prog2d, progOes, progCap, tex2d, texOes, texCap;
+    private int prog2d, progOes, progCap, progDepth, tex2d, texOes, texCap, texDepth;
+    /** 0.23: while a photo with a depth map is drawn, this frame's Parallax.frame and the subject's depth; else null. */
+    private float[] par; private float parFocus;
     private List<Captions.Cap> caps = new ArrayList<>(); private Captions.Cap capShown; private float capA;
     private MediaCodec venc; private MediaMuxer mux; private int vTrack = -1, aTrack = -1; private boolean muxing;
     private MediaFormat audioFormat;
@@ -253,8 +255,20 @@ final class Maker {
     private void emit(boolean oes, float[] st, FloatBuffer uv) {
         GLES20.glViewport(0, 0, W, H);
         GLES20.glClearColor(0, 0, 0, 1); GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT);
-        int pr = oes ? progOes : prog2d;
+        boolean deep = !oes && par != null;
+        int pr = oes ? progOes : deep ? progDepth : prog2d;
         GLES20.glUseProgram(pr);
+        if (deep) { // 0.23: the photo read through its depth map (Parallax.java)
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE1);
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texDepth);
+            GLES20.glUniform1i(GLES20.glGetUniformLocation(pr, "uD"), 1);
+            GLES20.glUniform1i(GLES20.glGetUniformLocation(pr, "t"), 0);
+            GLES20.glUniform2f(GLES20.glGetUniformLocation(pr, "uT"), par[0], par[1]);
+            GLES20.glUniform2f(GLES20.glGetUniformLocation(pr, "uC"), par[2], par[3]);
+            GLES20.glUniform1f(GLES20.glGetUniformLocation(pr, "uZ"), par[4]);
+            GLES20.glUniform1f(GLES20.glGetUniformLocation(pr, "uK"), (float) (Parallax.PARALLAX * Parallax.STRENGTH));
+            GLES20.glUniform1f(GLES20.glGetUniformLocation(pr, "uF"), parFocus);
+        }
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
         GLES20.glBindTexture(oes ? GLES11Ext.GL_TEXTURE_EXTERNAL_OES : GLES20.GL_TEXTURE_2D, oes ? texOes : tex2d);
         int aPos = GLES20.glGetAttribLocation(pr, "aPos"), aUv = GLES20.glGetAttribLocation(pr, "aUv");
@@ -361,16 +375,41 @@ final class Maker {
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, tex2d);
         GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, b, 0);
         b.recycle();
-        Log.i("QuickFilm", "QF photo " + p.label + ": " + pw + "x" + ph + ", " + p.move + ", " + p.frames + " frames");
+        boolean deep = depth(p);
+        Log.i("QuickFilm", "QF photo " + p.label + ": " + pw + "x" + ph + ", " + p.move + ", " + p.frames + " frames, "
+            + (deep ? "2.5D (subject's depth " + String.format(java.util.Locale.ROOT, "%.3f", parFocus) + ")" : "flat"));
         caps = captionsFor(p);
         FloatBuffer uv = ByteBuffer.allocateDirect(8 * 4).order(ByteOrder.nativeOrder()).asFloatBuffer();
-        for (int i = 0; i < p.frames; i++) {
-            double t = p.frames > 1 ? i / (double) (p.frames - 1) : 0;
-            uv.clear(); uv.put(Moves.corners(pw, ph, Moves.window(p.move, t, p.key))); uv.position(0);
-            caption(i);
-            emit(false, ID, uv);
-        }
+        try {
+            for (int i = 0; i < p.frames; i++) {
+                double t = p.frames > 1 ? i / (double) (p.frames - 1) : 0;
+                uv.clear(); uv.put(Moves.corners(pw, ph, Moves.window(p.move, t, p.key))); uv.position(0);
+                if (deep) par = Parallax.frame(pw, ph, p.move, t, p.key);
+                caption(i);
+                emit(false, ID, uv);
+            }
+        } finally { par = null; }
         noCaption();
+        return true;
+    }
+
+    /** 0.23: uploads the photo's depth map (depth.png beside it, made by the page) and its subject's depth. False when
+     *  there is none, or it is older than the photo, or it cannot be read: the photo is then drawn flat. */
+    private boolean depth(Cut.Part p) {
+        File d = new File(p.photo.getParentFile(), Parallax.NAME);
+        if (!Parallax.current(p.photo, d)) { Log.w("QuickFilm", "QF photo " + p.label + ": no current depth map, drawn flat"); return false; }
+        BitmapFactory.Options o = new BitmapFactory.Options();
+        o.inPreferredConfig = Bitmap.Config.ARGB_8888; o.inScaled = false;
+        Bitmap b = BitmapFactory.decodeFile(d.getPath(), o);
+        if (b == null) { Log.w("QuickFilm", "QF photo " + p.label + ": the depth map cannot be read, drawn flat"); return false; }
+        int w = b.getWidth(), h = b.getHeight();
+        int[] px = new int[w * h];
+        b.getPixels(px, 0, w, 0, 0, w, h);
+        for (int i = 0; i < px.length; i++) px[i] = (px[i] >> 16) & 0xff;   // grey: the red channel
+        parFocus = (float) Parallax.atFocus(px, w, h);
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texDepth);
+        GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, b, 0);
+        b.recycle();
         return true;
     }
 
@@ -607,11 +646,21 @@ final class Maker {
     private static final String FSCAP = "precision mediump float; varying vec2 vUv; uniform sampler2D t; uniform float uA; void main(){ gl_FragColor = texture2D(t, vUv) * uA; }";
     private static final String FSOES = "#extension GL_OES_EGL_image_external : require\nprecision mediump float; varying vec2 vUv;"
         + " uniform samplerExternalOES t; void main(){ gl_FragColor = texture2D(t, vUv); }";
+    // 0.23, 2.5D: Parallax.source per pixel. vUv is where the flat camera reads the photo; the point is read moved by
+    // k (depth - subject's depth) x (travel - (vUv - centre) x zoom). Coordinates need highp: mediump is 1/1024 of the photo.
+    private static final String FSDEPTH = "#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n"
+        + "varying vec2 vUv; uniform sampler2D t; uniform sampler2D uD; uniform vec2 uT; uniform vec2 uC; uniform float uZ; uniform float uK; uniform float uF;"
+        + " void main(){ float k = uK * (texture2D(uD, vUv).r - uF); gl_FragColor = texture2D(t, vUv + k * (uT - (vUv - uC) * uZ)); }";
 
     private void glUp() {
         prog2d = program(VS, FS2D); progOes = program(VS, FSOES);
-        progCap = program(VS, FSCAP);
-        int[] t = new int[3]; GLES20.glGenTextures(3, t, 0); tex2d = t[0]; texOes = t[1]; texCap = t[2];
+        progCap = program(VS, FSCAP); progDepth = program(VS, FSDEPTH);
+        int[] t = new int[4]; GLES20.glGenTextures(4, t, 0); tex2d = t[0]; texOes = t[1]; texCap = t[2]; texDepth = t[3];
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texDepth);
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR);
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR);
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE);
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE);
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texCap);
         GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR);
         GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR);

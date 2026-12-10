@@ -504,6 +504,19 @@ public class MainActivity extends Activity {
             takePhoto();
             return "asking";
         }
+        // 0.23: 2.5D. "needed" when the section's photo has no depth map made after it, "current", or "no photo".
+        @JavascriptInterface public String depthState(String filmId, String key) {
+            File p = Photos.file(getFilesDir(), filmId, key);
+            if (p == null || !p.isFile()) return "no photo";
+            return Parallax.current(p, Parallax.file(getFilesDir(), filmId, key)) ? "current" : "needed";
+        }
+        @JavascriptInterface public String depthSave(String filmId, String key, String pngDataUrl) {
+            String b = pngDataUrl == null ? "" : pngDataUrl;
+            int comma = b.indexOf(',');
+            if (b.startsWith("data:") && comma >= 0) b = b.substring(comma + 1);
+            try { return Parallax.save(getFilesDir(), filmId, key, Base64.decode(b, Base64.DEFAULT)); }
+            catch (IllegalArgumentException e) { return "error:" + e.getMessage(); }
+        }
         @JavascriptInterface public String filmShare() {
             Uri u = madeUri;
             if (u == null) return "error:no film made yet";

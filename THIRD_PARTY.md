@@ -18,10 +18,10 @@ Other agents add their own vendored files (depth, slide) with their own lines he
 
 CI uses the GitHub Action `reactivecircus/android-emulator-runner` (MIT) for the emulator smoke test. It is not part of the APK.
 
-## onnxruntime-web 1.31.1 (step 0 depth test)
+## onnxruntime-web 1.31.1 (2.5D since 0.23; was the step 0 depth test)
 
-- What: the ONNX Runtime for web pages, used by `app/assets/depth/` to run the
-  depth model in the WebView (backends wasm, WebGPU and WebGL from one module).
+- What: the ONNX Runtime for web pages, used by `app/assets/js/core/depth.js` to run the
+  depth model in the WebView (wasm, 1 thread; WebGPU gave broken maps on his phone).
 - From: npm, `npm pack onnxruntime-web@1.31.1`, folder `dist/`, unchanged.
 - License: MIT, Copyright (c) Microsoft Corporation
   (https://github.com/microsoft/onnxruntime/blob/main/LICENSE).
@@ -33,5 +33,8 @@ CI uses the GitHub Action `reactivecircus/android-emulator-runner` (MIT) for the
 | `ort-wasm-simd-threaded.jsep.mjs` | 47250 | `7838b4b2e77d6f1a739cd0de800e7f18a089328b365e6af4d416a88a94fd7fd3` |
 | `ort-wasm-simd-threaded.jsep.wasm` | 29520971 | `5ab8361783822d02a57d1e97cf2514bceb451a628f2b29ae0d7b6e618201ff8f` |
 
-- The depth model itself is NOT in the repository: the page downloads it on
-  the phone (Depth Anything V2 Small, onnx-community export, Apache-2.0).
+- The depth model itself is NOT in the repository or the APK: Java downloads it once on
+  the phone, before the first film with a photo (Depth Anything V2 Small, onnx-community
+  export, int8 `onnx/model_quantized.onnx`, 27258801 bytes, sha256
+  `fcf51f1b230362b28690bb9d1809bf0431f29cad20534e3f589bd7285547f20d`, Apache-2.0),
+  kept as `files/depth-small-int8.onnx`.

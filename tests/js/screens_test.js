@@ -296,6 +296,32 @@ async function main() {
   check('the photo survives a reload with its move', (await val('#slide-1')) === 'photo' && (await val('#move-1')) === 'pan_left');
   await tap('Make film'); await sleep(300);
   check('Make film tells the phone which section shows a photo and with which move', (await js('window.__st.made && window.__st.made[1].photo')) === 'pan_left' && (await js('window.__st.made && window.__st.made[0].photo')) === '', await js('window.__st.made'));
+  // ---- 0.23: 2.5D (a stub phone and a stub model: the real model runs only in the browser with its 27 MB file) ----
+  await js('window.onMake({t:"done",file:"made/x.mp4",where:"Movies",bytes:1,seconds:1,ms:1})');
+  await js('(function(){var st=window.__st; st.order=[]; st.dl=null; st.saved=null; st.depth="needed";'
+    + ' window.Android.depthState=function(id,key){return st.depth;};'
+    + ' window.Android.download=function(url,sha,name){st.dl=[url,sha,name]; setTimeout(function(){window.onDownload(name,"progress",5e6,27258801); window.onDownload(name,"done",27258801,27258801);},50); return "started";};'
+    + ' window.Android.depthSave=function(id,key,png){st.order.push("depth"); st.saved=[id,key,png.slice(0,22)]; return "/x/depth.png";};'
+    + ' var mk=window.Android.filmMake; window.Android.filmMake=function(a,b,c){st.order.push("make"); return mk(a,b,c);};'
+    + ' window.QFDepth.make=function(photo,model){st.photo=photo; st.model=model; return Promise.resolve({png:"data:image/png;base64,iVBORw0KGgo",w:518,h:924,ms:9000});};})()');
+  await tap('Make film'); await sleep(600);
+  check('Make film first downloads the depth model the phone was measured with (int8, its SHA-256)',
+    JSON.stringify(await js('window.__st.dl')) === JSON.stringify(['https://huggingface.co/onnx-community/depth-anything-v2-small/resolve/main/onnx/model_quantized.onnx',
+      'fcf51f1b230362b28690bb9d1809bf0431f29cad20534e3f589bd7285547f20d', 'depth-small-int8.onnx']), await js('window.__st.dl'));
+  check('a photo without a current depth map gets one, made from its photo, saved before the film is made',
+    JSON.stringify(await js('window.__st.order')) === JSON.stringify(['depth', 'make']) && JSON.stringify(await js('window.__st.saved')) === JSON.stringify([id2, key1, 'data:image/png;base64,'])
+      && /^takes\/[^/]+\/[^/]+\/photo\.jpg\?v=/.test(await js('window.__st.photo')) && (await js('window.__st.model')) === 'files/depth-small-int8.onnx',
+    [await js('window.__st.order'), await js('window.__st.photo')]);
+  await js('window.onMake({t:"done",file:"made/x.mp4",where:"Movies",bytes:1,seconds:1,ms:1})');
+  await js('window.__st.order = []; window.__st.depth = "current"');
+  await tap('Make film'); await sleep(300);
+  check('a photo whose depth map is current is not made again', JSON.stringify(await js('window.__st.order')) === JSON.stringify(['make']), await js('window.__st.order'));
+  await js('window.onMake({t:"done",file:"made/x.mp4",where:"Movies",bytes:1,seconds:1,ms:1})');
+  await js('window.__st.order = []; window.__st.depth = "needed"; window.QFDepth.make = function(){ return Promise.reject(new Error("the depth map came out broken")); }');
+  await tap('Make film'); await sleep(400);
+  check('when the depth cannot be made the film is still made', JSON.stringify(await js('window.__st.order')) === JSON.stringify(['make']), await js('window.__st.order'));
+  await js('window.onMake({t:"done",file:"made/x.mp4",where:"Movies",bytes:1,seconds:1,ms:1})');
+  check('and the made film says which photo is flat and why', /Section 1: the photo is flat, its depth was not made \(the depth map came out broken\)/.test(await txt('#make-out')), await txt('#make-out'));
   await pickKind(1, 'none'); await tap('Save');
   check('None removes the photo', (await savedPhoto()) === undefined);
   await tap('Camera 1: None');

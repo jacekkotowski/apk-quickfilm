@@ -107,6 +107,48 @@ public class PhotoT {
         ok("a section asking for a photo gets it when the file is there, and one without the file stays without",
             n == 1 && parts.get(0).photo == null && pf.equals(parts.get(1).photo) && "auto".equals(parts.get(1).move) && parts.get(2).photo == null, n);
 
+        // ---- 0.23: 2.5D, the desktop's parallax (film/ffilm/render.py parallax_maps, moves.py PARALLAX) ----
+        ok("2.5D uses the desktop's numbers: PARALLAX 1, travel counted up to 0.1 of the window's width, strength 0.5 (film init's depth)",
+            near(Parallax.PARALLAX, 1.0) && near(Parallax.TRAVEL, 0.1) && near(Parallax.STRENGTH, 0.5), "");
+        float[] mid = Parallax.frame(1350, 2400, "pan_right", 0.5, "k1");
+        ok("halfway through the move the camera has no travel and no zoom, so no point moves against another",
+            Math.abs(mid[0]) < 1e-6 && Math.abs(mid[1]) < 1e-6 && Math.abs(mid[4]) < 1e-6, java.util.Arrays.toString(mid));
+        float[] pr0 = Parallax.frame(2400, 1350, "pan_right", 0, "k1"), pr1 = Parallax.frame(2400, 1350, "pan_right", 1, "k1");
+        ok("a pan right has travelled left of the middle at its start and right of it at its end", pr0[0] < 0 && pr1[0] > 0, pr0[0] + " " + pr1[0]);
+        float[] st = Parallax.frame(1350, 2400, "static", 1, "k1");
+        ok("a static photo has no travel and no zoom", Math.abs(st[0]) < 1e-6 && Math.abs(st[1]) < 1e-6 && Math.abs(st[4]) < 1e-6, java.util.Arrays.toString(st));
+        float[] ri = Parallax.frame(1350, 6000, "rise", 1, "k1");
+        double win = Math.min(1350, 6000 * Moves.ASPECT);   // the window's width in the photo at scale 1
+        ok("a rise travels the whole photo but only 0.1 of the window's width counts",
+            Math.abs(Math.abs(ri[1]) * 6000 - 0.1 * win) < 0.5, (Math.abs(ri[1]) * 6000) + " px of " + (0.1 * win));
+        float[] pu = Parallax.frame(1350, 2400, "push_in", 1, "k1");
+        ok("at the end of a push in the camera is closer than at mid-move (zoom above 0)", pu[4] > 0, pu[4]);
+        double k = Parallax.PARALLAX * Parallax.STRENGTH;
+        double[] at = Parallax.source(0.6, 0.4, 0.5, pr1, k, 0.5);
+        ok("a point as near as the subject is read where the flat camera reads it", near(at[0], 0.6) && near(at[1], 0.4), at[0] + " " + at[1]);
+        double[] nearP = Parallax.source(0.6, 0.4, 0.9, pr1, k, 0.5), farP = Parallax.source(0.6, 0.4, 0.1, pr1, k, 0.5);
+        ok("a nearer point is read further along the camera's travel and a farther one against it",
+            nearP[0] > 0.6 && farP[0] < 0.6, nearP[0] + " " + farP[0]);
+        double[] grow = Parallax.source(pu[2] + 0.2, pu[3], 0.9, pu, k, 0.5);
+        ok("on a push in a near point right of the centre is read nearer the centre, so near things grow more",
+            grow[0] < pu[2] + 0.2, grow[0] + " vs " + (pu[2] + 0.2));
+        int[] map = new int[100 * 100];
+        java.util.Arrays.fill(map, 40);
+        for (int y = 48; y <= 52; y++) for (int x = 48; x <= 52; x++) map[y * 100 + x] = 200;
+        map[50 * 100 + 50] = 0;
+        ok("the subject's depth is the median of a small patch in the middle of the map, so one stray pixel cannot pick it",
+            near(Parallax.atFocus(map, 100, 100), 200 / 255.0), Parallax.atFocus(map, 100, 100));
+        File df = Parallax.file(root, "film1", "s1a");
+        ok("a section's depth map is films/<film>/<key>/depth.png, beside its photo", df != null && df.getParentFile().equals(pf.getParentFile()) && df.getName().equals("depth.png"), df);
+        ok("no depth map is not current", !Parallax.current(pf, df), "");
+        Files.write(df.toPath(), new byte[] { 9 });
+        df.setLastModified(pf.lastModified() - 60000);
+        ok("a depth map older than its photo is not current (the photo was replaced)", !Parallax.current(pf, df), "");
+        df.setLastModified(pf.lastModified() + 1000);
+        ok("a depth map made after its photo is current", Parallax.current(pf, df), "");
+        ok("the page saves a depth map as PNG bytes and gets its path back", Parallax.save(root, "film1", "s1a", new byte[] { 1, 2 }).equals(df.getPath()) && df.length() == 2, df.length());
+        ok("the page cannot save a depth map outside a section's folder", Parallax.save(root, "../x", "s1a", new byte[] { 1 }).startsWith("error:"), "");
+
         System.out.println("PhotoT: " + pass + " passed, " + fail + " failed");
         if (fail > 0) System.exit(1);
     }

@@ -340,11 +340,60 @@
 
   // ---- make the film (step 3: Cut.java + Maker.java on the phone) ----
   function makeMsg(text, cls) { var out = $('make-out'); out.textContent = ''; out.appendChild(el('div', 'small ' + (cls || ''), text)); return out; }
+
+  // ---- 2.5D (0.23): every photo gets a depth map (js/core/depth.js) before the film is made, once per photo. The model
+  // is downloaded once by Java (27 MB). A photo whose map cannot be made is drawn flat, and the film says so. ----
+  var depthNotes = [];
+  function depthModel() {
+    var A = window.Android, M = window.QFDepth.MODEL;
+    return new Promise(function (ok, bad) {
+      window.onDownload = function (name, state, done, total) {
+        if (name !== M.name) return;
+        if (state === 'done') { ok(); return; }
+        if (state.indexOf('error') === 0) { bad(new Error('the depth model was not downloaded (' + state.replace(/^error:?/, '') + ')')); return; }
+        makeMsg('2.5D: downloading the depth model, once: ' + Math.round(done / 1e6) + ' of ' + Math.round((total > 0 ? total : M.bytes) / 1e6) + ' MB');
+      };
+      var r = String(A.download(M.url, M.sha, M.name));
+      if (r.indexOf('error:') === 0) bad(new Error('the depth model was not downloaded (' + r.slice(6) + ')'));
+    });
+  }
+  function depthPhotos() {
+    var A = window.Android, D = window.QFDepth;
+    if (!A || !A.depthState || !D) return Promise.resolve();
+    var need = [];
+    film.sections.forEach(function (s, i) { if (s.photo && String(A.depthState(film.id, s.key)) === 'needed') need.push(i); });
+    if (!need.length) return Promise.resolve();
+    makeMsg('2.5D: checking the depth model');
+    return depthModel().then(function () {
+      var p = Promise.resolve();
+      need.forEach(function (i, n) {
+        var s = film.sections[i], lab = F.label(film, i);
+        p = p.then(function () {
+          makeMsg('2.5D: the depth of photo ' + (n + 1) + ' of ' + need.length + ' (section ' + lab + ', about 9 s; the screen may stop for that time)');
+          return new Promise(function (go) { setTimeout(go, 60); });   // let the message show before the model holds the page
+        }).then(function () {
+          return D.make('takes/' + encodeURIComponent(film.id) + '/' + encodeURIComponent(s.key) + '/photo.jpg?v=' + Date.now(), 'files/' + D.MODEL.name);
+        }).then(function (r) {
+          var w = String(A.depthSave(film.id, s.key, r.png));
+          if (w.indexOf('error:') === 0) throw new Error(w.slice(6));
+          log('QF depth ' + s.key + ' ' + r.w + 'x' + r.h + ' in ' + r.ms + ' ms');
+        }).catch(function (e) {
+          depthNotes.push('Section ' + lab + ': the photo is flat, its depth was not made (' + (e && e.message || e) + ').');
+          log('QF depth error ' + s.key + ' ' + (e && e.message || e));
+        });
+      });
+      return p;
+    }, function (e) {
+      depthNotes.push('The photos are flat: ' + (e && e.message || e) + '.');
+      log('QF depth error ' + (e && e.message || e));
+    });
+  }
   $('b-make').addEventListener('click', function () {
     try { save(); } catch (e) { fail(e); return; }
     if (!window.Android || !window.Android.filmMake) { makeMsg('Making the film needs the phone.', 'bad'); return; }
     $('b-make').disabled = true; makeMsg('Drawing the slides');
-    drawSlides().then(function () {
+    depthNotes = [];
+    drawSlides().then(depthPhotos).then(function () {
       var secs = film.sections.map(function (s, i) { return { kind: s.kind, key: s.key, label: F.label(film, i), text: s.text, photo: s.photo ? s.photo.move : '' }; });
       var r = String(window.Android.filmMake(film.id, film.title, JSON.stringify(secs)));
       if (r.indexOf('error:') === 0) { $('b-make').disabled = false; makeMsg(r.slice(6), 'bad'); return; }
@@ -357,6 +406,7 @@
     $('b-make').disabled = false;
     if (e.t === 'error') { makeMsg('The film was not made: ' + e.message, 'bad'); return; }
     var out = makeMsg('Made: ' + e.seconds + ' s, ' + (e.bytes / 1e6).toFixed(1) + ' MB, in ' + Math.round(e.ms / 1000) + ' s. Saved to ' + e.where + '.', 'ok');
+    depthNotes.forEach(function (n) { out.appendChild(el('div', 'small bad', n)); });
     var v = el('video'); v.controls = true; v.setAttribute('playsinline', ''); v.preload = 'metadata';
     // What the player says goes to the log (the emulator test reads it) and a failure under the film, with its code.
     v.addEventListener('loadedmetadata', function () { log('QF play ok film ' + v.duration + ' s ' + v.videoWidth + 'x' + v.videoHeight); });

@@ -21,3 +21,4 @@ Tighten.java
 Music.java
 Moves.java
 Photos.java
+Parallax.java
