@@ -427,7 +427,11 @@ public class MainActivity extends Activity {
             final java.util.List<Cut.Part> parts;
             final String name;
             try {
-                JSONArray a = new JSONArray(sectionsJson);
+                JSONArray all = new JSONArray(sectionsJson), a = new JSONArray();
+                boolean cover = false; // 0.25: the page puts {kind: "cover"} first when the film opens on his cover picture
+                for (int i = 0; i < all.length(); i++) {
+                    if (Cover.KEY.equals(all.getJSONObject(i).optString("kind"))) cover = true; else a.put(all.getJSONObject(i));
+                }
                 String[] kinds = new String[a.length()], keys = new String[a.length()], labels = new String[a.length()], texts = new String[a.length()];
                 for (int i = 0; i < a.length(); i++) {
                     JSONObject o = a.getJSONObject(i);
@@ -437,9 +441,15 @@ public class MainActivity extends Activity {
                 String[] photos = new String[a.length()];
                 for (int i = 0; i < a.length(); i++) photos[i] = a.getJSONObject(i).optString("photo");
                 Log.i("QuickFilm", "QF photos in the film: " + Photos.attach(parts, getFilesDir(), filmId, photos));
+                if (cover) {
+                    Cut.Part c = Cover.part(getFilesDir(), filmId);
+                    if (c == null) return "error:The cover picture is missing. Pick it again (Gallery cover) or choose No cover.";
+                    parts.add(0, c);
+                    Log.i("QuickFilm", "QF cover: " + c.photo.length() + " B, " + c.frames + " frames before the intro");
+                }
                 String t = Films.safeFolder(title == null ? "" : title.trim());
                 name = (t == null ? "QuickFilm" : t) + ".mp4";
-            } catch (JSONException | IllegalArgumentException e) { return "error:" + e.getMessage(); }
+            } catch (JSONException | IllegalArgumentException | IOException e) { return "error:" + e.getMessage(); }
             final File out = new File(new File(getFilesDir(), "made"), name);
             out.getParentFile().mkdirs();
             Thread th = new Thread(() -> {

@@ -221,9 +221,42 @@
     im.src = 'takes/' + encodeURIComponent(film.id) + '/' + encodeURIComponent(s.key) + '/photo.jpg?v=' + (photoSeen[s.key] || 0);
     box.appendChild(im); box.appendChild(msg);
   }
+  // ---- the cover (0.25): his picture for the film's first 2.0 s, picked or taken like a photo, kept by the phone as
+  // films/<film>/cover/photo.jpg (the same window.onPhoto answer, key "cover"). ----
+  function renderCover() {
+    var bar = $('cover-bar');
+    bar.textContent = '';
+    function ask(how) {
+      if (!(window.Android && window.Android[how])) { $('coverprev').textContent = 'A cover needs the phone.'; return; }
+      var r = String(window.Android[how](film.id, F.COVER_KEY));
+      if (r.indexOf('error:') === 0) $('coverprev').textContent = 'The cover was not kept: ' + r.slice(6);
+    }
+    bar.appendChild(btn('Gallery cover', 'alt', function () { ask('photoPick'); }));
+    bar.appendChild(btn('Take photo cover', 'alt', function () { ask('photoTake'); }));
+    if (film.cover) bar.appendChild(btn('No cover', 'alt', function () { F.setCover(film, false); touchDirty(); renderCover(); }));
+    showCover();
+  }
+  function showCover(note) {
+    var box = $('coverprev');
+    box.textContent = '';
+    if (!film.cover && !note) return;
+    var msg = el('div', 'small' + (note ? ' bad' : ''), note || '');
+    if (film.cover && window.Android) {
+      var im = el('img'); im.alt = 'Cover'; im.style.width = '64px'; im.style.height = '114px'; im.style.objectFit = 'cover'; im.style.border = '1px solid #4a5868';
+      im.addEventListener('error', function () { im.style.display = 'none'; if (!note) msg.textContent = 'The cover picture is missing: Gallery cover or Take photo cover.'; });
+      im.src = 'takes/' + encodeURIComponent(film.id) + '/' + F.COVER_KEY + '/photo.jpg?v=' + (photoSeen[F.COVER_KEY] || 0);
+      box.appendChild(im);
+    }
+    box.appendChild(msg);
+  }
   window.onPhoto = function (ev) {
     var i = -1;
     film.sections.forEach(function (s, k) { if (s.key === ev.key) i = k; });
+    if (ev.key === F.COVER_KEY) {
+      if (ev.t === 'set') { photoSeen[ev.key] = (photoSeen[ev.key] || 0) + 1; F.setCover(film, true); touchDirty(); renderCover(); log('QF cover kept ' + ev.w + 'x' + ev.h); }
+      else if (ev.t === 'error') { showCover('The cover was not kept: ' + (ev.message || 'unknown error')); log('QF cover error ' + ev.message); }
+      return;
+    }
     if (i < 0) return;
     if (ev.t === 'set') { photoSeen[ev.key] = (photoSeen[ev.key] || 0) + 1; showPhoto(i); log('QF photo kept ' + ev.key + ' ' + ev.w + 'x' + ev.h); }
     else if (ev.t === 'error') { showPhoto(i, 'The photo was not kept: ' + (ev.message || 'unknown error')); log('QF photo error ' + ev.key + ' ' + ev.message); }
@@ -395,6 +428,7 @@
     depthNotes = [];
     drawSlides().then(depthPhotos).then(function () {
       var secs = film.sections.map(function (s, i) { return { kind: s.kind, key: s.key, label: F.label(film, i), text: s.text, photo: s.photo ? s.photo.move : '' }; });
+      if (film.cover) secs.unshift({ kind: 'cover', key: F.COVER_KEY, label: 'Cover', text: '', photo: '' });   // 0.25: the opening card
       var r = String(window.Android.filmMake(film.id, film.title, JSON.stringify(secs)));
       if (r.indexOf('error:') === 0) { $('b-make').disabled = false; makeMsg(r.slice(6), 'bad'); return; }
       makeMsg('Making the film: 0%');
@@ -600,5 +634,5 @@
   if (film.keysAdded) { try { save(); } catch (e) { fail(e); } }
   // Coming back from the record page (also from the back button's page cache): show the takes as they are now.
   window.addEventListener('pageshow', function (e) { if (e.persisted) renderSections(); });
-  renderLength(); renderSections(); status('Saved', 'ok');
+  renderLength(); renderCover(); renderSections(); status('Saved', 'ok');
 })();

@@ -296,6 +296,32 @@ async function main() {
   check('the photo survives a reload with its move', (await val('#slide-1')) === 'photo' && (await val('#move-1')) === 'pan_left');
   await tap('Make film'); await sleep(300);
   check('Make film tells the phone which section shows a photo and with which move', (await js('window.__st.made && window.__st.made[1].photo')) === 'pan_left' && (await js('window.__st.made && window.__st.made[0].photo')) === '', await js('window.__st.made'));
+  // ---- 0.25: the cover, his picture for the film's first 2.0 s (gallery or camera, like a photo) ----
+  await js('(function(){var st=window.__st; st.photoCalls=[];'
+    + ' window.Android.photoPick=function(id,key){st.photoCalls.push(["pick",id,key]);return "asking";};'
+    + ' window.Android.photoTake=function(id,key){st.photoCalls.push(["take",id,key]);return "asking";};})()');
+  check('the cover offers the gallery and the camera, and the film starts without one', (await texts()).indexOf('Gallery cover') >= 0 && (await texts()).indexOf('Take photo cover') >= 0
+    && (await js('window.__st.made && window.__st.made[0].kind')) === 'intro', await texts());
+  await tap('Gallery cover');
+  check('Gallery cover asks the phone for a picture for this film\'s cover', JSON.stringify(await js('window.__st.photoCalls[window.__st.photoCalls.length-1]')) === JSON.stringify(['pick', id2, 'cover']), await js('window.__st.photoCalls'));
+  await js('window.onPhoto({t:"set",key:"cover",w:1080,h:1920})');
+  check('the kept cover is shown small, read from the film\'s cover folder', /takes\/[^/]+\/cover\/photo\.jpg/.test(await js('(document.querySelector("#coverprev img")||{}).src||""')), await js('document.querySelector("#coverprev").innerHTML'));
+  await tap('Take photo cover');
+  check('Take photo cover asks the phone\'s camera for the cover', JSON.stringify(await js('window.__st.photoCalls[window.__st.photoCalls.length-1]')) === JSON.stringify(['take', id2, 'cover']), await js('window.__st.photoCalls'));
+  await tap('Save');
+  check('the cover is saved in the film', JSON.parse(await js('localStorage.getItem("qf.film.' + id2 + '")')).cover === true);
+  await go('write.html?id=' + id2);
+  await js('(function(){var st=window.__st||{}; window.__st=st; st.made=null; window.Android=window.Android||{}; window.Android.filmMake=function(id,title,secs){st.made=JSON.parse(secs);return "started";};})()');
+  check('the cover survives a reload and offers No cover', (await texts()).indexOf('No cover') >= 0, await texts());
+  await tap('Make film'); await sleep(300);
+  check('Make film puts the cover first, before the intro', (await js('window.__st.made && window.__st.made[0].kind')) === 'cover' && (await js('window.__st.made && window.__st.made[0].key')) === 'cover'
+    && (await js('window.__st.made && window.__st.made[1].kind')) === 'intro', await js('window.__st.made'));
+  await js('window.onMake({t:"done",file:"made/x.mp4",where:"Movies",bytes:1,seconds:1,ms:1})');
+  await tap('No cover'); await tap('Save');
+  check('No cover takes the cover out of the film', JSON.parse(await js('localStorage.getItem("qf.film.' + id2 + '")')).cover === undefined && (await texts()).indexOf('No cover') < 0, await texts());
+  await tap('Make film'); await sleep(300);
+  check('and the film starts with the intro again', (await js('window.__st.made && window.__st.made[0].kind')) === 'intro', await js('window.__st.made'));
+  await js('window.onMake({t:"done",file:"made/x.mp4",where:"Movies",bytes:1,seconds:1,ms:1})');
   // ---- 0.23: 2.5D (a stub phone and a stub model: the real model runs only in the browser with its 27 MB file) ----
   await js('window.onMake({t:"done",file:"made/x.mp4",where:"Movies",bytes:1,seconds:1,ms:1})');
   await js('(function(){var st=window.__st; st.order=[]; st.dl=null; st.saved=null; st.depth="needed";'

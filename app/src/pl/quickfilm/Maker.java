@@ -43,7 +43,8 @@ import java.util.List;
  * Step 3: makes the film's MP4 from its cut (Cut.java): H.264 1080x1920 at 24 fps and AAC 48 kHz mono.
  * Camera sections show their take's picture (turned upright by its rotation flag, cut to 9:16); voice sections show
  * their photo moved as on the desktop (0.21, Moves.java), else
- * their slide (0.14: the page's step pictures, Slides.java) or, without one, a card with their words. The sound is each take's voice (takeN.wav), in order.
+ * their slide (0.14: the page's step pictures, Slides.java) or, without one, a card with their words. 0.25: the film may
+ * open on his cover picture for 2.0 s (Cover.java), drawn as a still photo. The sound is each take's voice (takeN.wav), in order.
  * The picture follows the sound: a section is as long as its voice; a short picture holds its last frame.
  */
 final class Maker {
@@ -348,7 +349,9 @@ final class Maker {
         String[] asked = new String[parts.size()]; boolean[] tall = new boolean[parts.size()];
         StringBuilder keys = new StringBuilder(); boolean any = false;
         for (int i = 0; i < parts.size(); i++) {
-            Cut.Part p = parts.get(i); keys.append(p.key).append('/');
+            Cut.Part p = parts.get(i);
+            if (Cover.is(p)) continue; // 0.25: the opening card does not move, and does not change the others' auto moves
+            keys.append(p.key).append('/');
             if (p.photo == null) continue;
             BitmapFactory.Options o = new BitmapFactory.Options(); o.inJustDecodeBounds = true;
             BitmapFactory.decodeFile(p.photo.getPath(), o);
@@ -375,7 +378,8 @@ final class Maker {
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, tex2d);
         GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, b, 0);
         b.recycle();
-        boolean deep = depth(p);
+        boolean card = Cover.is(p); // 0.25: the opening card: the whole picture, still, flat
+        boolean deep = !card && depth(p);
         Log.i("QuickFilm", "QF photo " + p.label + ": " + pw + "x" + ph + ", " + p.move + ", " + p.frames + " frames, "
             + (deep ? "2.5D (subject's depth " + String.format(java.util.Locale.ROOT, "%.3f", parFocus) + ")" : "flat"));
         caps = captionsFor(p);
@@ -383,7 +387,7 @@ final class Maker {
         try {
             for (int i = 0; i < p.frames; i++) {
                 double t = p.frames > 1 ? i / (double) (p.frames - 1) : 0;
-                uv.clear(); uv.put(Moves.corners(pw, ph, Moves.window(p.move, t, p.key))); uv.position(0);
+                uv.clear(); uv.put(Moves.corners(pw, ph, card ? Cover.WINDOW : Moves.window(p.move, t, p.key))); uv.position(0);
                 if (deep) par = Parallax.frame(pw, ph, p.move, t, p.key);
                 caption(i);
                 emit(false, ID, uv);

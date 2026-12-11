@@ -57,7 +57,7 @@
     var seen = {}, added = false;
     film.sections.forEach(function (s) {
       var want = s.kind === 'middle' ? s.key : s.kind;
-      if (typeof want !== 'string' || !/^[a-z0-9-]{1,64}$/.test(want) || seen[want] || (s.kind === 'middle' && (want === 'intro' || want === 'outro'))) want = s.kind === 'middle' ? newKey() : s.kind;
+      if (typeof want !== 'string' || !/^[a-z0-9-]{1,64}$/.test(want) || seen[want] || (s.kind === 'middle' && (want === 'intro' || want === 'outro' || want === COVER_KEY))) want = s.kind === 'middle' ? newKey() : s.kind;
       if (s.key !== want) added = true;
       s.key = want; seen[want] = true;
     });
@@ -217,6 +217,7 @@
     for (var j = 0; j < s.length; j++) if (typeof s[j].text !== 'string') throw new Error('section ' + j + ' has no text');
     for (var k = 1; k < s.length - 1; k++) if (s[k].slide != null) s[k].slide = checkSlide(s[k].slide, 'section ' + k);
     for (var q = 1; q < s.length - 1; q++) if (s[q].photo != null) s[q].photo = checkPhoto(s[q].photo, 'section ' + q);
+    if (o.cover !== true) delete o.cover;   // 0.25: only true means a cover
     o.length = checkLength(o.length);
     if (!(o.rate > 0)) o.rate = RATE;
     return ensureKeys(o);
@@ -319,6 +320,11 @@
     return touch(film);
   }
 
+  // ---- the cover (0.25): his picture for the film's first 2.0 s (the desktop's opening card, s00). film.cover = true
+  // while it is in; the picture is films/<film>/cover/photo.jpg on the phone, kept like a photo (Cover.java). ----
+  var COVER_KEY = 'cover';
+  function setCover(film, on) { if (on) film.cover = true; else delete film.cover; return touch(film); }
+
   // ---- photos (0.21): optional section.photo = {move}; the picture itself is films/<film>/<key>/photo.jpg on the phone.
   // The moves are the desktop's (film/ffilm/moves.py); "auto" lets the phone choose (Moves.java), as the desktop does.
   var PHOTO_MOVES = ['auto', 'push_in', 'pull_out', 'pan_left', 'pan_right', 'tilt_up', 'tilt_down', 'drift_left', 'drift_right', 'rise', 'static'];
@@ -395,7 +401,7 @@
     newFilm: newFilm, split: split, fromText: fromText, setText: setText, setTitle: setTitle, setLength: setLength, setRate: setRate,
     answerPlan: answerPlan, applyAnswer: applyAnswer, addSection: addSection, removeSection: removeSection, moveSection: moveSection, label: label, ensureKeys: ensureKeys,
     SLIDE_KINDS: SLIDE_KINDS, CODE_MAX: CODE_MAX, parseChart: parseChart, parseDiagram: parseDiagram, setSlide: setSlide,
-    PHOTO_MOVES: PHOTO_MOVES, setPhoto: setPhoto,
+    PHOTO_MOVES: PHOTO_MOVES, setPhoto: setPhoto, COVER_KEY: COVER_KEY, setCover: setCover,
     longCodeLines: longCodeLines, slideProblems: slideProblems, codeProposal: codeProposal, allowance: allowance, budget: budget, toJSON: toJSON, fromJSON: fromJSON,
     folderName: folderName, slug: slug, exportFiles: exportFiles, utf8: utf8 };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.QFFilm = api;

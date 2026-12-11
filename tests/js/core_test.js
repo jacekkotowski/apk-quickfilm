@@ -431,6 +431,22 @@ test('a photo without a move, or with an unknown one, moves automatically', func
 test('the moves offered are auto and the desktop\'s push, pull, pan, tilt, drift, rise and static', function () {
   assert.deepStrictEqual(F.PHOTO_MOVES, ['auto', 'push_in', 'pull_out', 'pan_left', 'pan_right', 'tilt_up', 'tilt_down', 'drift_left', 'drift_right', 'rise', 'static']);
 });
+// ---- the cover (0.25): film.cover = true when his opening picture is in; the picture is films/<film>/cover/photo.jpg ----
+test('a film with a cover picture keeps it through a save and a load, and one without has none', function () {
+  var f = F.fromJSON(slideFilm(undefined));
+  assert.strictEqual(F.fromJSON(F.toJSON(f)).cover, undefined);
+  F.setCover(f, true);
+  assert.strictEqual(F.fromJSON(F.toJSON(f)).cover, true);
+  F.setCover(f, false);
+  assert.strictEqual('cover' in F.fromJSON(F.toJSON(f)), false);
+});
+test('no section ever gets the cover\'s folder key, so a section\'s takes and the cover never mix', function () {
+  var o = slideFilm(undefined);
+  o.sections[1].key = 'cover';
+  var f = F.fromJSON(o);
+  assert.notStrictEqual(f.sections[1].key, 'cover');
+  assert.strictEqual(F.COVER_KEY, 'cover');
+});
 test('a section has a photo or a slide, never both', function () {
   var f = F.fromJSON(slideFilm({ kind: 'title', title: 'x', subtitle: '' }));
   F.setPhoto(f, 1, { move: 'auto' });

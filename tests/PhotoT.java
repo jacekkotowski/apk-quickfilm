@@ -149,6 +149,28 @@ public class PhotoT {
         ok("the page saves a depth map as PNG bytes and gets its path back", Parallax.save(root, "film1", "s1a", new byte[] { 1, 2 }).equals(df.getPath()) && df.length() == 2, df.length());
         ok("the page cannot save a depth map outside a section's folder", Parallax.save(root, "../x", "s1a", new byte[] { 1 }).startsWith("error:"), "");
 
+        // ---- 0.25: the opening card (the desktop's s00: his picture, 2.0 s, static) ----
+        File cf = Cover.file(root, "film1");
+        ok("the cover picture is films/<film>/cover/photo.jpg, kept and served like a section's photo",
+            cf != null && cf.getPath().endsWith("films/film1/cover/photo.jpg".replace('/', File.separatorChar)) && cf.equals(Takes.resolve(root, "film1/cover/photo.jpg")), cf);
+        ok("a film without a cover picture has no opening card", Cover.part(root, "film1") == null, "");
+        cf.getParentFile().mkdirs();
+        Files.write(cf.toPath(), new byte[] { 1, 2, 3 });
+        Cut.Part cp = Cover.part(root, "film1");
+        ok("the opening card lasts the desktop's 2.0 s: 48 frames over 96000 samples of silence",
+            cp != null && cp.frames == 48 && cp.samples == 96000 && Cut.wavSamples(cp.wav) == 96000 && Cover.is(cp) && cf.equals(cp.photo), cp == null ? null : cp.frames + " " + cp.samples);
+        byte[] sil = Files.readAllBytes(cp.wav.toPath());
+        boolean quiet = true; for (int i = 44; i < sil.length; i++) if (sil[i] != 0) quiet = false;
+        ok("the opening card is silent (the music, when there is some, plays under it)", quiet && sil.length == 44 + 96000 * 2, sil.length);
+        ok("the opening card shows the whole 9:16 picture, no zoom, no roll",
+            java.util.Arrays.equals(Moves.corners(1080, 1920, Cover.WINDOW), new float[] { 0, 1, 1, 1, 0, 0, 1, 0 }), java.util.Arrays.toString(Moves.corners(1080, 1920, Cover.WINDOW)));
+        float[] wide = Moves.corners(1920, 1080, Cover.WINDOW);
+        ok("a wide picture is cut to 9:16 around its centre, never squeezed (the desktop's cover.fill)",
+            Math.abs(wide[0] - (1920 - 607.5) / 2 / 1920) < 1e-4 && Math.abs(wide[2] - (1920 + 607.5) / 2 / 1920) < 1e-4 && wide[1] == 1 && wide[5] == 0, java.util.Arrays.toString(wide));
+        ok("a vertical 1080x1920 graphic is kept at its own size, pixel for pixel", java.util.Arrays.equals(Photos.fit(1080, 1920), new int[] { 1080, 1920 }), java.util.Arrays.toString(Photos.fit(1080, 1920)));
+        List<Cut.Part> withCard = new ArrayList<>(); withCard.add(cp);
+        ok("shortening pauses leaves the opening card's silence alone", Tighten.apply(withCard).isEmpty() && cp.samples == 96000 && cp.wav.getName().equals("silence.wav"), cp.samples);
+
         System.out.println("PhotoT: " + pass + " passed, " + fail + " failed");
         if (fail > 0) System.exit(1);
     }
