@@ -233,7 +233,9 @@ async function main() {
   await js('window.__st.next = { t: "done", task: "write", answer: JSON.stringify({ task: "write", changed: [], sections: [{ id: "intro", text: "-" }, { id: "1", text: "X." }, { id: "2", text: "-" }, { id: "3", text: "" }, { id: "4", text: "Y." }, { id: "outro", text: "Z." }] }) }');
   await tap('\u2622\ufe0f Write'); await sleep(400);
   const wcall = await js('window.__st.calls[window.__st.calls.length-1]');
-  check('the write request asks for one section per section of his draft, none empty', /one per section of my draft, \[1\] to \[2\]/.test(wcall[1]) && /never a section with no words/.test(wcall[1]), wcall[1]);
+  check('the write request asks for one section per point of his draft, a section with several points split, none merged, none empty',
+    /one per point of my draft, in my order/.test(wcall[1]) && /2 sections, \[1\] to \[2\]/.test(wcall[1]) && /several points is split, one point per section/.test(wcall[1])
+    && /never merged/.test(wcall[1]) && /never a section with no words/.test(wcall[1]), wcall[1]);
   check('the answer says how many empty sections are left out', /2 empty sections are left out/.test(await txt('#ai-out')), await txt('#ai-out'));
   await tap('Accept');
   check('Accept makes no empty middle section and keeps the empty intro as the intro', (await js('document.querySelectorAll("#sections textarea").length')) === 4 && (await val('#sec-0')) === '' && (await val('#sec-1')) === 'X.' && (await val('#sec-2')) === 'Y.' && (await val('#sec-3')) === 'Z.', await js('[...document.querySelectorAll("#sections textarea")].map(function(t){return t.value})'));

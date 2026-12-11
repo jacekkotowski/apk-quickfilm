@@ -36,6 +36,14 @@ public class MixT {
         return x;
     }
 
+    /** The pitch of a steady tone: rising zero crossings per second, in the middle half. */
+    static double hz(short[] x, int fs) {
+        int a = x.length / 4, b = 3 * x.length / 4, first = -1, last = -1, n = 0;
+        for (int i = a + 1; i < b; i++) if (x[i - 1] < 0 && x[i] >= 0) { if (first < 0) first = i; else n++; last = i; }
+        return n * fs / (double) (last - first);
+    }
+    static int steepest(short[] x) { int m = 0; for (int i = 1; i < x.length; i++) m = Math.max(m, Math.abs(x[i] - x[i - 1])); return m; }
+
     static short[] sine(double hz, double amp, double seconds) {
         short[] x = new short[(int) Math.round(seconds * FS)];
         for (int i = 0; i < x.length; i++) x[i] = (short) Math.round(amp * Math.sin(2 * Math.PI * hz * i / FS));
@@ -232,6 +240,31 @@ public class MixT {
         Films.musicSetName(root, "abc", "Lato – Vivaldi.mp3");
         ok("the music's name is kept as he picked it", Films.musicName(root, "abc").equals("Lato – Vivaldi.mp3"), Films.musicName(root, "abc"));
         ok("removing the music deletes the track and its name", Films.musicRemove(root, "abc").equals("ok") && !mf.exists() && Films.musicName(root, "abc").isEmpty(), mf.exists());
+
+        // ---------------------------------------------------------------- 0.27: his takes 1.25 times as fast (Speed)
+        ok("his takes play at the desktop's speed, 1.25 (record.REC_SPEED)", Speed.SPEED == 1.25, Speed.SPEED);
+        short[] sTone = sine(180, 8000, 4.0), quick = Speed.stretch(sTone, FS, 1.25);
+        ok("a 4.0 s take played 1.25 times as fast lasts 3.2 s", quick.length == 153600, quick.length);
+        ok("the voice keeps its pitch: a 180 Hz sTone is still 180 Hz", Math.abs(hz(quick, FS) - 180) < 1.0, hz(quick, FS));
+        ok("the voice keeps its loudness (within 0.5 dB)", Math.abs(db(rms(quick, FS / 2, quick.length - FS / 2) / rms(sTone, FS / 2, sTone.length - FS / 2))) < 0.5,
+            db(rms(quick, FS / 2, quick.length - FS / 2) / rms(sTone, FS / 2, sTone.length - FS / 2)));
+        ok("the joins between windows make no clicks (no step bigger than the tone's own steepest by a quarter)", steepest(quick) <= 1.25 * steepest(sTone), steepest(quick) + " vs " + steepest(sTone));
+        short[] sTwo = new short[FS * 3]; for (int i = 0; i < sTwo.length; i++) sTwo[i] = (short) Math.round(5000 * Math.sin(2 * Math.PI * 150 * i / FS) + 2500 * Math.sin(2 * Math.PI * 300 * i / FS));
+        short[] sTwoQ = Speed.stretch(sTwo, FS, 1.25);
+        ok("a voice with an overtone keeps its fundamental too (150 Hz)", Math.abs(hz(sTwoQ, FS) - 150) < 1.0, hz(sTwoQ, FS));
+        ok("a sound shorter than one window is still shortened to its share", Speed.stretch(new short[1000], FS, 1.25).length == 800, "");
+        ok("frame 24 of a camera section shows the take at 1.25 s, frame 48 at 2.5 s", Speed.sourceUs(24, 1.25) == 1_250_000 && Speed.sourceUs(48, 1.25) == 2_500_000, Speed.sourceUs(24, 1.25));
+        File sd = new File(root, "speed"); sd.mkdirs();
+        File sTake = new File(sd, "take2.wav"); Tighten.write(sTake, sTone, FS);
+        long sTakeBytes = sTake.length();
+        Cut.Part sp = new Cut.Part(); sp.kind = "middle"; sp.key = "s1"; sp.label = "1"; sp.take = "take2"; sp.wav = sTake; sp.samples = sTone.length; sp.frames = Cut.frames(sTone.length);
+        Cut.Part card = new Cut.Part(); card.kind = Cover.KEY; card.key = Cover.KEY; card.label = "Cover"; card.wav = sTake; card.samples = 96000; card.frames = 48;
+        List<Cut.Part> sps = new ArrayList<>(); sps.add(card); sps.add(sp);
+        List<String> sSaid = Speed.apply(sps, Speed.SPEED);
+        ok("a section points at fast-take2.wav beside the take, 3.2 s long, 77 frames, and the take itself is unchanged",
+            sp.wav.getName().equals("fast-take2.wav") && sp.wav.getParentFile().equals(sd) && sp.samples == 153600 && Cut.wavSamples(sp.wav) == 153600 && sp.frames == 77 && sp.speed == 1.25 && sTake.length() == sTakeBytes,
+            sp.wav + " " + sp.samples + " " + sp.frames);
+        ok("the opening card is not sped up: 2.0 s stays 2.0 s", card.samples == 96000 && card.frames == 48 && card.speed == 1.0 && sSaid.size() == 1, card.samples);
 
         System.out.println("MixT: " + pass + " passed, " + fail + " failed");
         if (fail > 0) System.exit(1);

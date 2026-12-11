@@ -450,7 +450,7 @@ final class Maker {
         return b;
     }
 
-    /** A camera section: its take's picture, frame by frame on the film's clock. False when the file cannot be read. */
+    /** A camera section: its take's picture, frame by frame on the film's clock (0.27: read p.speed times as fast, Speed.sourceUs). False when the file cannot be read. */
     private boolean video(Cut.Part p) throws Exception {
         int deg = 0, dw = 0, dh = 0;
         MediaMetadataRetriever r = new MediaMetadataRetriever();
@@ -512,7 +512,7 @@ final class Maker {
                 if (first < 0) first = bi.presentationTimeUs;
                 long rel = bi.presentationTimeUs - first;
                 // The frames of the film before this picture's time still show the previous picture.
-                while (have && out < p.frames && Cut.frameUs(out) < rel) { caption(out); emit(true, m, uv); out++; }
+                while (have && out < p.frames && Speed.sourceUs(out, p.speed) < rel) { caption(out); emit(true, m, uv); out++; }
                 if (out >= p.frames) { dec.releaseOutputBuffer(o, false); break; }
                 synchronized (got) { ready[0] = false; }
                 dec.releaseOutputBuffer(o, true);

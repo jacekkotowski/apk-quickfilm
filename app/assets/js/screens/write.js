@@ -465,8 +465,9 @@
     var allowed = F.budget(film).total.allowed, rate = film.rate || F.RATE;
     if (task === 'cut') return 'FORMAT: json\nTARGET: ' + film.length + ' seconds = ' + allowed + ' words (the total must be at most ' + allowed + ' words)\nRATE (words/s, if known): ' + rate + '\nSCRIPT ([intro] [1] \u2026 [outro]):\n' + scriptText();
     return 'FORMAT: json\nLENGTH: ' + (allowed == null ? 'none' : allowed + ' words') + '\nRATE (words/s, if known): ' + rate
-      + '\nPURPOSE AND AUDIENCE: (not given)\nPICTURES (in order, a few words each; or "decide"): one per section of my draft, [1] to [' + (film.sections.length - 2)
-      + '], in this order. Answer every section with words; never a section with no words or "-".\nNOTES / DRAFT:\n' + scriptText();
+      + '\nPURPOSE AND AUDIENCE: (not given)\nPICTURES (in order, a few words each; or "decide"): one per point of my draft, in my order. My draft has '
+      + (film.sections.length - 2) + ' sections, [1] to [' + (film.sections.length - 2) + ']; a section of mine holding several points is split, one point per section, and two of my points are never merged.'
+      + ' Answer every section with words; never a section with no words or "-".\nNOTES / DRAFT:\n' + scriptText();
   }
   function askAi(task) {
     $('ai-out').textContent = '';

@@ -39,6 +39,8 @@ The viewer must learn something new from every sentence.
   "in this video", rhetorical questions, sentences that only name the next thing.
 - Explain how, not who judged: replace "X found / warned / confirmed" with what
   was actually measured or done.
+- One point per section: each section is one picture, so a list of points
+  becomes that many sections, never one section listing them.
 - Each paragraph describes ITS picture; no point made twice; two pictures of the
   same thing get different texts. Every section has words; never answer a
   section with `-` or empty text.
@@ -56,9 +58,12 @@ Count the words of each section and give seconds = words / rate.
 
 `FORMAT: json` → only JSON. `changed`: one entry per cut, change or
 addition: `where` = section id, `what` = "cut", "changed" or "added", `was` =
-his words (empty for an addition), `why` = at most 8 words. `sections` = one
-text per section id of the INPUT: the same sections, never more, fewer, split
-or merged. Nothing else.
+his words (empty for an addition), `why` = at most 8 words. `sections` = intro,
+then ONE SECTION PER POINT of his draft, in his order, then outro. A point is
+one tip, step, fact or example: what one picture shows. A section of his draft
+that holds several points is split, one point per section; ids `1` … `n` are
+numbered again in order. Never merge two of his points into one section, never
+split one point over two. Nothing else.
 `FORMAT: text` → in this order, nothing else:
 1. **Changed** — one line each: where, what, why. "None" if none.
 2. **Script** — `[intro]`, `[1]` … `[n]`, `[outro]`, each followed by its plain

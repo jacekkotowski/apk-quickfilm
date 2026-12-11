@@ -457,6 +457,9 @@ public class MainActivity extends Activity {
                 try {
                     // 0.16: long pauses in voice sections shortened (Tighten), the film's music under the voices (Music).
                     for (String line : Tighten.apply(parts)) Log.i("QuickFilm", "QF pauses " + line);
+                    // 0.27: his voice and picture 1.25 times as fast, as on the desktop (Speed.SPEED = record.REC_SPEED).
+                    js("window.onMake&&window.onMake({t:'progress',done:0,what:'speed'})");
+                    for (String line : Speed.apply(parts, Speed.SPEED)) Log.i("QuickFilm", "QF speed " + Speed.SPEED + " " + line);
                     java.util.List<Cut.Part> sound = parts;
                     File music = Films.musicFile(getFilesDir(), filmId);
                     if (music != null && music.isFile()) {
