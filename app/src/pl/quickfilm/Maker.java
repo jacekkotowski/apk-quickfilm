@@ -4,6 +4,7 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Paint;
 import android.graphics.SurfaceTexture;
 import android.graphics.Typeface;
 import android.media.MediaCodec;
@@ -383,13 +384,14 @@ final class Maker {
         Log.i("QuickFilm", "QF photo " + p.label + ": " + pw + "x" + ph + ", " + p.move + ", " + p.frames + " frames, "
             + (deep ? "2.5D (subject's depth " + String.format(java.util.Locale.ROOT, "%.3f", parFocus) + ")" : "flat"));
         caps = captionsFor(p);
+        boolean titled = card && title(p.title); // 0.26: the film's title over the card, as the desktop's
         FloatBuffer uv = ByteBuffer.allocateDirect(8 * 4).order(ByteOrder.nativeOrder()).asFloatBuffer();
         try {
             for (int i = 0; i < p.frames; i++) {
                 double t = p.frames > 1 ? i / (double) (p.frames - 1) : 0;
                 uv.clear(); uv.put(Moves.corners(pw, ph, card ? Cover.WINDOW : Moves.window(p.move, t, p.key))); uv.position(0);
                 if (deep) par = Parallax.frame(pw, ph, p.move, t, p.key);
-                caption(i);
+                if (!titled) caption(i);
                 emit(false, ID, uv);
             }
         } finally { par = null; }
@@ -555,6 +557,52 @@ final class Maker {
             java.nio.ByteBuffer.wrap(b, 44, pcm.length * 2).order(java.nio.ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(pcm);
             return Captions.speech(pcm, FS);
         } catch (Exception e) { Log.w("QuickFilm", "QF speech " + p.label + ": the take's sound cannot be read (" + e + ")"); return null; }
+    }
+
+    /** 0.26: uploads the card's title (titleBitmap) in the caption's place, fully shown. False when the title is blank. */
+    private boolean title(String text) {
+        Bitmap b = titleBitmap(text);
+        if (b == null) { Log.i("QuickFilm", "QF cover: no title"); return false; }
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texCap);
+        GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, b, 0);
+        b.recycle();
+        capShown = null; capA = 1;
+        return true;
+    }
+
+    /**
+     * The title over the opening card, as the desktop's cover.compose (pos "bottom"): the rows under and just above the
+     * type darkened (Cover.scrim), then each line centred in white over a black shadow (alpha 170, offset 3.5 % of a
+     * line), the size and lines from Cover.layout. The desktop's face is Segoe UI regular; here the phone's regular face.
+     * Null when the title is blank.
+     */
+    static Bitmap titleBitmap(String text) {
+        final TextPaint tp = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
+        tp.setTypeface(Typeface.DEFAULT);
+        Cover.Title t = Cover.layout(text, W, H, new Cover.Measure() {
+            public float width(String s, float size) { tp.setTextSize(size); return tp.measureText(s); }
+            public float lineHeight(float size) { tp.setTextSize(size); Paint.FontMetrics f = tp.getFontMetrics(); return f.descent - f.ascent; }
+        });
+        if (t == null) return null;
+        Bitmap b = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(b);
+        float[] mask = Cover.scrim(H, t.scrimTop, t.y0 + t.blockH);
+        Paint dark = new Paint();
+        for (int y = 0; y < H; y++) {
+            if (mask[y] <= 0) continue;
+            dark.setColor(Color.argb(Math.round(mask[y] * 255), 0, 0, 0));
+            c.drawRect(0, y, W, y + 1, dark);
+        }
+        tp.setTextSize(t.size);
+        float ascent = -tp.getFontMetrics().ascent;
+        int off = Math.max(2, (int) (t.lh * 0.035));
+        for (int i = 0; i < t.lines.size(); i++) {
+            String ln = t.lines.get(i);
+            float x = (W - tp.measureText(ln)) / 2f, base = t.y0 + i * t.step + ascent;
+            tp.setColor(Color.argb(170, 0, 0, 0)); c.drawText(ln, x + off, base + off, tp);
+            tp.setColor(Color.WHITE); c.drawText(ln, x, base, tp);
+        }
+        return b;
     }
 
     private void noCaption() { caps = new ArrayList<>(); capShown = null; capA = 0; }

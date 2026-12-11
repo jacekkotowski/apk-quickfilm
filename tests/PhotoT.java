@@ -171,6 +171,30 @@ public class PhotoT {
         List<Cut.Part> withCard = new ArrayList<>(); withCard.add(cp);
         ok("shortening pauses leaves the opening card's silence alone", Tighten.apply(withCard).isEmpty() && cp.samples == 96000 && cp.wav.getName().equals("silence.wav"), cp.samples);
 
+        // ---- 0.26: the title on the opening card (the desktop's cover.compose, pos "bottom") ----
+        ok("the title numbers are the desktop's: 86 % wide, lines 1.04 apart, at most 3 lines, from 17 % of the height, 7 % margin, block at most 30 %, gradient 0.78 fading over 0.9",
+            near(Cover.TITLE_MAX_WIDTH, 0.86) && near(Cover.TITLE_LINE_SPACING, 1.04) && Cover.TITLE_MAX_LINES == 3 && near(Cover.TITLE_START, 0.17)
+            && near(Cover.TITLE_MARGIN, 0.07) && near(Cover.TITLE_MAX_BLOCK, 0.30) && near(Cover.SCRIM_STRENGTH, 0.78) && near(Cover.SCRIM_FADE, 0.9), "");
+        Cover.Measure fake = new Cover.Measure() {   // every letter 0.55 of the size wide, a line 1.2 of the size tall
+            public float width(String s, float size) { return 0.55f * size * s.length(); }
+            public float lineHeight(float size) { return 1.2f * size; }
+        };
+        Cut.Part ct = Cover.part(root, "film1", "  Kołobrzeg zimą ");
+        ok("the opening card carries the film's title as he typed it (the desktop writes the film's name)", ct != null && ct.title.equals("Kołobrzeg zimą"), ct == null ? null : ct.title);
+        ok("a blank title writes nothing on the card, the picture is shown alone", Cover.layout("   ", 1080, 1920, fake) == null && Cover.layout(null, 1080, 1920, fake) == null, "");
+        Cover.Title t1 = Cover.layout("Ab", 1080, 1920, fake);
+        ok("a short title is set at the desktop's first size, 17 % of the height, on one line", t1.size == 326 && t1.lines.size() == 1, t1);
+        ok("the title's block ends 7 % of the height above the bottom", t1.y0 + t1.blockH == 1920 - 134, t1.y0 + t1.blockH);
+        Cover.Title t3 = Cover.layout("Dlaczego test na dziewięćdziesiąt pięć procent dokładny myli się tak często", 1080, 1920, fake);
+        boolean fits = true; for (String ln : t3.lines) if (fake.width(ln, t3.size) > 1080 * 0.86) fits = false;
+        ok("a long title is made smaller until it is at most three lines, each inside 86 % of the width, the block at most 30 % of the height",
+            t3.lines.size() <= 3 && fits && t3.blockH <= 1920 * 0.30 && t3.size < 326 && String.join(" ", t3.lines).equals("Dlaczego test na dziewięćdziesiąt pięć procent dokładny myli się tak często"), t3);
+        ok("a line he broke himself stays broken", Cover.layout("Kołobrzeg\nzimą", 1080, 1920, fake).lines.size() == 2, Cover.layout("Kołobrzeg\nzimą", 1080, 1920, fake));
+        float[] sm = Cover.scrim(1920, 1500, 1700);
+        ok("the gradient darkens 0.78 from just above the type to the bottom, nothing high above it, and fades in as a square over 0.9 of the block",
+            near(sm[1500], (float) 0.78) && near(sm[1919], (float) 0.78) && sm[1500 - 181] == 0 && sm[1500 - 180] == 0 && near(sm[1499], (float) 0.78)
+            && Math.abs(sm[1410] - (float) (Math.pow(90 / 179.0, 2) * 0.78)) < 1e-6, sm[1410]);
+
         System.out.println("PhotoT: " + pass + " passed, " + fail + " failed");
         if (fail > 0) System.exit(1);
     }

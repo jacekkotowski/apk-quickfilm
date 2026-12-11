@@ -442,10 +442,10 @@ public class MainActivity extends Activity {
                 for (int i = 0; i < a.length(); i++) photos[i] = a.getJSONObject(i).optString("photo");
                 Log.i("QuickFilm", "QF photos in the film: " + Photos.attach(parts, getFilesDir(), filmId, photos));
                 if (cover) {
-                    Cut.Part c = Cover.part(getFilesDir(), filmId);
+                    Cut.Part c = Cover.part(getFilesDir(), filmId, title);
                     if (c == null) return "error:The cover picture is missing. Pick it again (Gallery cover) or choose No cover.";
                     parts.add(0, c);
-                    Log.i("QuickFilm", "QF cover: " + c.photo.length() + " B, " + c.frames + " frames before the intro");
+                    Log.i("QuickFilm", "QF cover: " + c.photo.length() + " B, " + c.frames + " frames before the intro, title \"" + c.title + "\"");
                 }
                 String t = Films.safeFolder(title == null ? "" : title.trim());
                 name = (t == null ? "QuickFilm" : t) + ".mp4";

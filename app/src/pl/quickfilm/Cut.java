@@ -14,6 +14,7 @@ final class Cut {
 
     static final class Part {
         String kind, key, label, text, take; File wav, mp4; long samples; int frames;
+        String title = ""; // 0.26: the film's title, written on the opening card (Cover.layout)
         File photo; String move; // 0.21: the section's photo and its move (Photos.attach, Moves.choose)
     }
 
