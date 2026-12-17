@@ -193,6 +193,13 @@ public class T {
         eq("a slide with a step picture missing is not used (the section is a text card)", null, Slides.read(sec));
         eq("an empty slide.json removes the slide", "removed false",
             Slides.save(sroot, "films/f1/s1/slide/slide.json", new byte[0]) + " " + new File(sec, "slide").exists());
+        Slides.save(sroot, "films/f1/s2/slide/step0.png", png);
+        Slides.save(sroot, "films/f1/s2/slide/slide.json", "{\"kind\":\"code\",\"steps\":1,\"texts\":[\"Najpierw x. Potem y.\"],\"columns\":true,\"parts\":[\"Najpierw x.\",\"Potem y.\"]}".getBytes(StandardCharsets.UTF_8));
+        Slides.Info bd = Slides.read(Takes.dir(sroot, "f1", "s2"));
+        eq("slide.json of a code board is read with its columns and his two parts", "true [Najpierw x., Potem y.] 1", bd == null ? "null" : bd.columns + " " + bd.parts + " " + bd.pngs.size());
+        eq("a board's parts are two texts or none: anything else is refused", true,
+            Slides.save(sroot, "films/f1/s2/slide/slide.json", "{\"kind\":\"code\",\"steps\":1,\"texts\":[\"a\"],\"columns\":true,\"parts\":[\"a\"]}".getBytes(StandardCharsets.UTF_8)).startsWith("error:"));
+        eq("a slide without columns is not a board and has no parts", "false []", Slides.parse("{\"kind\":\"points\",\"steps\":1,\"texts\":[\"a\"]}").columns + " " + Slides.parse("{\"kind\":\"points\",\"steps\":1,\"texts\":[\"a\"]}").parts);
         eq("a section without a slide folder has no slide", null, Slides.read(Takes.dir(sroot, "f1", "s9")));
 
         List<String> st = new ArrayList<>(); st.add(""); st.add("aaaa"); st.add("bbbb");

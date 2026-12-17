@@ -1,7 +1,7 @@
 // The slide engine (0.14, 0.19): a section's slide (film.js section.slide) drawn as one 1080x1920 PNG per step, for
 // Maker.java to show one after another on his speech.
 // Steps: title = [title, + subtitle]; points = [empty frame, + point 1, + point 2, ...]; number = [number, + caption];
-// code = [A, + B under it] (B where he says the cross word); chart = [empty frame, + one bar per row];
+// code (0.30) = one 2160x1920 board, A in the left column and B in the right, panned on his words; chart = [empty frame, + one bar per row];
 // diagram = [first box, + one arrow (and its new box) per line "A -> B"].
 // Each step's text (slide.json "texts") is what Maker shares the speaking time by (Captions.java, by letters).
 // Drawn with Canvas 2D (0.28; manim-web drew it before, the same layout). Text never overflows: one size per block, shrunk in 4 px steps
@@ -125,26 +125,41 @@
     }
     return null;
   }
+  // 0.30: his words above the first empty line and below it; null when there is no empty line with words on both sides.
+  function splitAtBlank(said) {
+    var m = /\n[ \t]*\n\s*/.exec(String(said || '').trim());
+    if (!m) return null;
+    var t = String(said).trim(), a = t.slice(0, m.index).trim(), b = t.slice(m.index).trim();
+    return a && b ? [a, b] : null;
+  }
   function codeLines(t) { return String(t || '').replace(/\s+$/, '').split('\n').map(function (l) { return l.replace(/\s+$/, ''); }); }
 
-  // Code A above, B below a line; one monospace size for both, as large as fits (at most 80 px). Lines never wrap.
+  // 0.30: code on a board of two columns, 2160x1920 (the desktop's pan boards): A in the left column, B in the right,
+  // each column the frame's shape with the frame's margins; one monospace size for both, as large as fits (at most
+  // 80 px), both starting at the same height. Lines never wrap. One step: the film's camera pans from A to B
+  // (Moves.columns) on his words, which are split into his part about A and his part about B at the cross word, or,
+  // failing that, at the empty line in his text (parts [] = neither: the camera pans by the clock).
+  var BOARD_W = 2 * W;
   function layoutCode(slide, measure, said) {
-    var a = codeLines(slide.a), b = codeLines(slide.b), gap, best = null;
+    var a = codeLines(slide.a), b = codeLines(slide.b), best = null, mono = function (t, p) { return measure(t, p, MONO); };
     for (var px = 80; px >= 4 && !best; px -= 4) {
-      var wa = widest(a, px, function (t, p) { return measure(t, p, MONO); }), wb = widest(b, px, function (t, p) { return measure(t, p, MONO); });
-      gap = Math.round(px * 1.6);
-      var h = (a.length + b.length) * px * LH + 2 * gap;
-      if (wa <= MAXW && wb <= MAXW && h <= MAXH) best = { px: px, wa: wa, wb: wb, h: h, gap: gap };
+      var wa = widest(a, px, mono), wb = widest(b, px, mono), h = Math.max(a.length, b.length) * px * LH;
+      if (wa <= MAXW && wb <= MAXW && h <= MAXH) best = { px: px, wa: wa, wb: wb, h: h };
     }
     if (!best) throw new Error('the code does not fit even at 4 px');
-    var y = Math.max(TOP, Math.round(H * 0.46 - best.h / 2)), ha = a.length * best.px * LH;
-    var items = [];
-    var ia = item(0, { px: best.px, lines: a, w: best.wa, h: ha }, MARGIN, y, 'left'); ia.font = MONO; items.push(ia);
-    var ly = Math.round(y + ha + best.gap - LINE / 2);
-    items.push({ type: 'rect', step: 1, x: MARGIN, y: ly, w: MAXW, h: LINE, fill: FG });
-    var ib = item(1, { px: best.px, lines: b, w: best.wb, h: b.length * best.px * LH }, MARGIN, y + ha + 2 * best.gap, 'left'); ib.font = MONO; items.push(ib);
-    var parts = splitAt(said, slide.cross);
-    return { kind: 'code', steps: 2, texts: parts || [a.join('\n'), b.join('\n')], items: items, cross: !!parts };
+    var y = Math.max(TOP, Math.round(H * 0.46 - best.h / 2));
+    var ia = item(0, { px: best.px, lines: a, w: best.wa, h: a.length * best.px * LH }, MARGIN, y, 'left'); ia.font = MONO;
+    var ib = item(0, { px: best.px, lines: b, w: best.wb, h: b.length * best.px * LH }, W + MARGIN, y, 'left'); ib.font = MONO;
+    var parts = splitAt(said, slide.cross) || splitAtBlank(said) || [];
+    var all = String(said || '').trim() || (a.join('\n') + '\n' + b.join('\n'));
+    return { kind: 'code', w: BOARD_W, steps: 1, texts: [all], items: [ia, ib], columns: true, parts: parts, cross: parts.length === 2 };
+  }
+  // Every item of a board inside its own column's margins.
+  function insideBoard(lay) {
+    return lay.items.every(function (it) {
+      var b = boundsOf(it), off = b[0] >= W - 1 ? W : 0;
+      return inside([b[0] - off, b[1], b[2] - off, b[3]]);
+    });
   }
 
   function numText(v) { return String(v); }
@@ -268,10 +283,10 @@
 
   // Canvas 2D: textBaseline top, line n at y + n * px * LH.
   function drawCanvas(lay) {
-    var c = document.createElement('canvas'); c.width = W; c.height = H;
+    var c = document.createElement('canvas'); c.width = lay.w || W; c.height = H;
     var x = c.getContext('2d'), out = [];
     for (var k = 0; k < lay.steps; k++) {
-      x.fillStyle = BG; x.fillRect(0, 0, W, H); x.textBaseline = 'top';
+      x.fillStyle = BG; x.fillRect(0, 0, c.width, H); x.textBaseline = 'top';
       lay.items.forEach(function (it) {
         if (it.step > k) return;
         if (it.type === 'rect') {
@@ -306,9 +321,10 @@
   async function render(slide, opts) {
     opts = opts || {};
     var lay = layout(slide, canvasMeasure(), opts.said), d = drawCanvas(lay);
-    var out = d.bounds.filter(function (b) { return !inside(b); });
+    var out = lay.columns ? (insideBoard(lay) ? [] : d.bounds) : d.bounds.filter(function (b) { return !inside(b); });
     if (out.length) throw new Error('slide text outside the frame: ' + JSON.stringify(out));
-    return { engine: 'canvas', why: '', kind: lay.kind, steps: lay.steps, texts: lay.texts, pngs: d.pngs, bounds: d.bounds, cross: lay.cross };
+    return { engine: 'canvas', why: '', kind: lay.kind, steps: lay.steps, texts: lay.texts, pngs: d.pngs, bounds: d.bounds, cross: lay.cross,
+      columns: !!lay.columns, parts: lay.parts || [] };
   }
 
   // ---- files on the phone: films/<film>/<key>/slide/stepN.png and slide.json (Slides.java) ----
@@ -321,14 +337,16 @@
       res = String(bridge.savePng(base + 'step' + k + '.png', r.pngs[k]));
       if (res.indexOf('error:') === 0) throw new Error('step ' + k + ' was not saved: ' + res.slice(6));
     }
-    res = String(bridge.saveResult(base + 'slide.json', JSON.stringify({ kind: r.kind, steps: r.steps, texts: r.texts, engine: r.engine })));
+    var info = { kind: r.kind, steps: r.steps, texts: r.texts, engine: r.engine };
+    if (r.columns) { info.columns = true; info.parts = r.parts; }   // 0.30: a board (Slides.java Info.columns)
+    res = String(bridge.saveResult(base + 'slide.json', JSON.stringify(info)));
     if (res.indexOf('error:') === 0) throw new Error('slide.json was not saved: ' + res.slice(6));
     return res;
   }
   // No slide for this section: the film shows the text card (an empty slide.json removes the folder).
   function remove(bridge, filmId, key) { return String(bridge.saveResult(folder(filmId, key) + 'slide.json', '')); }
 
-  var api = { W: W, H: H, MARGIN: MARGIN, TOP: TOP, LH: LH, KINDS: KINDS, BG: BG, FG: FG, ACCENT: ACCENT, LINE: LINE, splitAt: splitAt, boundsOf: boundsOf,
+  var api = { W: W, H: H, BOARD_W: BOARD_W, MARGIN: MARGIN, TOP: TOP, LH: LH, KINDS: KINDS, BG: BG, FG: FG, ACCENT: ACCENT, LINE: LINE, splitAt: splitAt, splitAtBlank: splitAtBlank, insideBoard: insideBoard, boundsOf: boundsOf,
     wrap: wrap, fitBlock: fitBlock, layout: layout, inside: inside, render: render, save: save, remove: remove, folder: folder };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.QFSlides = api;
 })(typeof window !== 'undefined' ? window : this);

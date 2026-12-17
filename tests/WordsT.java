@@ -70,6 +70,22 @@ public class WordsT {
         int[] st3 = Slides.starts(texts, null, 120, null, new ArrayList<>());
         ok("without word times the steps are timed by letters, as before", Arrays.equals(st3, Slides.starts(texts, null, 120)), Arrays.toString(st3));
 
+        // ---- 0.30: a code board's pan centred on B's first words, their time from Whisper ----
+        Slides.Info board = new Slides.Info(); board.kind = "code"; board.steps = 1; board.columns = true;
+        board.texts.add(text); board.parts.add("Ninety-five percent accurate."); board.parts.add("Sounds good, right?");
+        List<String> cm = new ArrayList<>();
+        ok("the pan is centred on the first word of B's part of his words, at its Whisper time", Math.abs(Slides.crossAt(board, null, 120, t, cm) - t.s[3]) < 1e-9 && cm.isEmpty(), Slides.crossAt(board, null, 120, t, cm));
+        ok("without word times the pan is centred where B's share of the letters of his speech begins",
+            Math.abs(Slides.crossAt(board, null, 120, null, new ArrayList<>()) - Captions.share(board.parts, null, 120)[0][1]) < 1e-9, Slides.crossAt(board, null, 120, null, new ArrayList<>()));
+        Slides.Info other = new Slides.Info(); other.kind = "code"; other.steps = 1; other.columns = true;
+        other.texts.add(text); other.parts.add("Ninety-five"); other.parts.add("something else entirely");
+        List<String> cm2 = new ArrayList<>();
+        double byLetters = Slides.crossAt(other, null, 120, t, cm2);
+        ok("B's words not among his timed words: the pan goes by letters, and the made film says so",
+            Math.abs(byLetters - Captions.share(other.parts, null, 120)[0][1]) < 1e-9 && cm2.size() == 1 && cm2.get(0).contains("something else"), byLetters + " " + cm2);
+        Slides.Info clock = new Slides.Info(); clock.kind = "code"; clock.steps = 1; clock.columns = true; clock.texts.add(text);
+        ok("a board without his two parts has no cross word: the camera pans by the clock", Double.isNaN(Slides.crossAt(clock, null, 120, t, new ArrayList<>())), "");
+
         // ---- the file beside the take ----
         File root = Files.createTempDirectory("qfw").toFile();
         File d = Takes.dir(root, "f1", "s1"); d.mkdirs();

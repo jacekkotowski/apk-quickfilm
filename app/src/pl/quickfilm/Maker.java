@@ -320,6 +320,7 @@ final class Maker {
     private boolean slide(Cut.Part p) {
         Slides.Info in = Slides.read(p.wav.getParentFile());
         if (in == null) return false;
+        if (in.columns) return board(p, in);
         boolean[] speech = speechOf(p);
         List<String> missing = new ArrayList<>();
         Words.Timed tw = timedOf(p);
@@ -345,6 +346,36 @@ final class Maker {
             emit(false, ID, CARD_UV);
         }
         noCaption();
+        return true;
+    }
+
+    /**
+     * 0.30: a code board (2160x1920, A left, B right): the camera holds on A, pans to B and holds there (Moves.columns,
+     * the desktop's columns move), the pan centred on B's first words as he says them (Slides.crossAt: Whisper's time,
+     * else letters, else the clock). False when the picture cannot be read (the card is shown).
+     */
+    private boolean board(Cut.Part p, Slides.Info in) {
+        BitmapFactory.Options o = new BitmapFactory.Options();
+        o.inPreferredConfig = Bitmap.Config.ARGB_8888; o.inScaled = false;
+        Bitmap b = BitmapFactory.decodeFile(in.pngs.get(0).getPath(), o);
+        if (b == null) { Log.w("QuickFilm", "QF slide " + p.label + ": the board cannot be read, shown as a card"); return false; }
+        int bw = b.getWidth(), bh = b.getHeight();
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, tex2d);
+        GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, b, 0);
+        b.recycle();
+        List<String> missing = new ArrayList<>();
+        Words.Timed tw = timedOf(p);
+        double dur = p.frames / (double) FPS, cross = Slides.crossAt(in, speechOf(p), p.frames, tw, missing);
+        if (!missing.isEmpty()) notes.add(p.label + ": code " + String.join(", ", missing) + " is not in your words; the view moves by its letters.");
+        Log.i("QuickFilm", "QF slide " + p.label + ": code board " + bw + "x" + bh + ", " + p.frames + " frames, pan "
+            + (Double.isNaN(cross) ? "by the clock (no cross word or empty line)" : String.format(java.util.Locale.ROOT, "centred at %.2f s", cross)
+            + (tw != null && missing.isEmpty() ? " (his words, Whisper)" : " (letters)")) + ", film frame " + frame);
+        noCaption();
+        FloatBuffer uv = ByteBuffer.allocateDirect(8 * 4).order(ByteOrder.nativeOrder()).asFloatBuffer();
+        for (int i = 0; i < p.frames; i++) {
+            uv.clear(); uv.put(Moves.corners(bw, bh, Moves.columns(i / (double) FPS, dur, cross))); uv.position(0);
+            emit(false, ID, uv);
+        }
         return true;
     }
 

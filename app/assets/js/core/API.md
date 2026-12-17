@@ -37,7 +37,7 @@ field of the wrong type; unfinished content is not an error (a draft must be sav
 | `title` | `title`, `subtitle` |
 | `points` | `points`: [strings], 2 to 5 when finished |
 | `number` | `number` (text, e.g. `"95%"`), `caption` |
-| `code` | `a`, `b` (text, lines of at most 18 characters), `cross` (the word where the view moves from A to B) |
+| `code` | `a`, `b` (text, lines of at most 18 characters), `cross` (the word where the view moves from A to B; empty: the empty line in his text) |
 | `chart` | `rows`: [{`label`, `value`}] from lines `name: value` (`parseChart`) |
 | `diagram` | `edges`: [{`from`, `to`}] from lines `A -> B` (`parseDiagram`) |
 
@@ -81,6 +81,12 @@ reads as `auto`. `setPhoto(film, i, photo|null)`. The picture is not in the film
 The Write screen draws every ready slide on Save and before Make film (once per change) and shows the steps small.
 Maker (`Slides.java`) shows step 0 from the section's start and each next step with a 0.4 s crossfade where its share
 of the speech in the take begins (Captions: speech by level, shared by letters).
+
+0.30, code: one 2160x1920 board (`layout` gives `w: 2160`, `steps: 1`, `columns: true`, `parts`), A in the left
+column and B in the right, each with the frame's margins, one monospace size. `parts` = his words before and from the
+cross word (`splitAt`), else above and below his first empty line (`splitAtBlank`), else `[]`. slide.json adds
+`columns: true, parts`. Maker pans the camera from A to B with the desktop's `columns` move (`Moves.columns`), the 2.0 s
+pan centred on B's first words (`Slides.crossAt`: Whisper's time, else letters; no parts: 0.375 held on each column).
 
 ## QFFilm (film.js)
 

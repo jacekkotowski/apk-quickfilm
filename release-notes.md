@@ -1,13 +1,13 @@
-## QuickFilm 0.29.1: captions and slide steps on your own words (Whisper base)
+## QuickFilm 0.30: code in two columns, the view moving from A to B on your words
 
 **What is new**
-- **Make film** now times every word of your takes before the film is made: Whisper base lays **your written text** on the picked take (no misheard words). Once per take; again only when you record a new take or change the text.
-  - The first time it downloads Whisper base, **79 MB**, once (Wi-Fi if you can).
-  - The screen may stop for a while on each section. How long on your phone is **not measured yet**.
-- **Captions** start on your first word of each line and stay until your last word of it (0.1 s before, 0.3 s after, as on the desktop), spelt as you wrote them.
-- **Slide steps** start on the first words of each step, when you say them. A step whose words you did not say is timed by its letters, as before, and the made film lists it.
-- A word that Whisper puts in a silence is moved to where your voice starts again (the desktop's rule), so the start of a long take is right too.
-- If Whisper cannot run, the film is still made, timed by letters as before, and says so under the film.
-- **Settings > Whisper test** is gone (your decision: base, your own text).
+- A **Code** slide is now one wide board: **code A on the left, code B on the right**, each as big as a whole screen.
+- In the film the view **holds on A, moves across to B and holds on B**, as the desktop's `columns` move does (2.0 s across, A and B shown 4 % closer than a whole column, opening out to one column while it moves).
+- The move is **centred on the moment you start talking about B**:
+  - the word in "Word where the view moves from A to B", if it is in your text;
+  - otherwise the **empty line** in your text: what you say above it is about A, below it about B.
+  - The time comes from Whisper (your words, 0.29.1); without word times it is estimated from the letters, and the film says so.
+  - With neither a cross word nor an empty line the view moves in the middle of the section (0.375 of it on A, 0.375 on B), and the slide's preview says so.
+- Not on the desktop: the move is kept at least 2 s from the section's start and end, so A and B are each seen whole for a second at least. A section shorter than 4 s moves by the clock.
 
-**Measured on the PC, not on a phone:** on 64 s of read English, base with your text gave word starts a median 0.02 s (p90 0.07 s) from the desktop's Whisper.
+**Not tested on a phone.** The film drawing (Maker) is first built by CI; the pan was tested on the PC only.

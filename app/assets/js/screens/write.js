@@ -141,7 +141,7 @@
     if (why) why.textContent = !auto ? '' : o.slide ? 'Picked from your text: ' + KIND_NAME[o.slide.kind] + '. Choose a kind to change it.'
       : 'Your text has no lines, arrows, "name: number" lines or a single number, so the film shows the text card. Choose a kind to make a slide.';
     var th = $('slidethumb-' + i), r = previews[s.key];
-    if (th) { th.textContent = ''; if (r && r.pngs.length) { var im = el('img'); im.src = r.pngs[r.pngs.length - 1]; im.alt = 'Slide ' + F.label(film, i); im.className = 'thumb'; th.appendChild(im); } }
+    if (th) { th.textContent = ''; if (r && r.pngs.length) { var im = el('img'); im.src = r.pngs[r.pngs.length - 1]; im.alt = 'Slide ' + F.label(film, i); im.className = r.columns ? 'thumb board' : 'thumb'; th.appendChild(im); } }
   }
   function slideBox(i) {
     var s = film.sections[i], box = el('div', 'slidebox'), lab = F.label(film, i);
@@ -305,19 +305,21 @@
     if (!r) return;
     var row = el('div', 'bar');
     r.pngs.forEach(function (png, k) {
-      var im = el('img'); im.src = png; im.alt = 'Step ' + k; im.style.width = '64px'; im.style.height = '114px'; im.style.border = '1px solid #4a5868';
+      var im = el('img'); im.src = png; im.alt = 'Step ' + k; im.style.width = r.columns ? '128px' : '64px'; im.style.height = '114px'; im.style.border = '1px solid #4a5868';
       row.appendChild(im);
     });
     box.appendChild(row);
     box.appendChild(el('div', 'small', r.steps + (r.steps === 1 ? ' step' : ' steps') + (r.auto ? ', picked from your text' : '')));
-    if (r.kind === 'code') box.appendChild(el('div', 'small' + (r.cross ? '' : ' bad'), r.cross ? 'B appears when you say the cross word.'
-      : 'The cross word is not in your text, so B appears after a share of your speech as long as A\'s code.'));
+    // 0.30: the code board: the camera holds on A, pans to B on his words, holds on B.
+    if (r.kind === 'code') box.appendChild(el('div', 'small' + (r.cross ? '' : ' bad'), r.cross
+      ? 'The view moves from A to B when you say "' + r.parts[1].split(/\s+/).slice(0, 3).join(' ') + '".'
+      : 'Your text has neither the cross word nor an empty line, so the view moves from A to B in the middle of the section.'));
   }
   function drawOne(i) {
     var s = film.sections[i], o = F.slideOf(s), sl = o.slide, br = window.Android && window.Android.savePng ? window.Android : null;
     // 0.28: a picked slide (Auto) only for a voice section; a camera section shows his face.
     if (o.auto && cameraOf(s) !== 'none') sl = null;
-    // A code slide's steps are timed by his words around the cross word, so his text is part of what was drawn.
+    // A code board's pan is timed by his words around the cross word (or his empty line), so his text is part of what was drawn.
     var ready = !!sl && S.KINDS.indexOf(sl.kind) >= 0 && !F.slideProblems(sl).length, sig = ready ? JSON.stringify(sl) + (sl.kind === 'code' ? '|' + s.text : '') : '';
     if (drawn[s.key] === sig) return Promise.resolve();
     if (!ready) {

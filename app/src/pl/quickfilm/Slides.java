@@ -77,9 +77,13 @@ final class Slides {
         d.delete();
     }
 
-    /** What slide.json says. */
+    /**
+     * What slide.json says. 0.30: a code slide is a board (columns true): one 2160x1920 picture, code A in the left
+     * column and B in the right, the camera panned from A to B (Moves.columns); parts = his words about A and about B
+     * (split by the page at the cross word or the empty line), or none.
+     */
     static final class Info {
-        String kind; int steps; final List<String> texts = new ArrayList<>(); final List<File> pngs = new ArrayList<>();
+        String kind; int steps; boolean columns; final List<String> texts = new ArrayList<>(), parts = new ArrayList<>(); final List<File> pngs = new ArrayList<>();
         @Override public String toString() { return kind + " " + steps + " steps " + texts; }
     }
 
@@ -92,6 +96,10 @@ final class Slides {
             in.kind = Json.str(m, "kind"); in.steps = (int) Json.num(m, "steps");
             for (Object o : t) in.texts.add(Json.str(o));
             if (in.steps < 1 || in.steps > MAX_STEPS || in.texts.size() != in.steps) return null;
+            in.columns = Boolean.TRUE.equals(m.get("columns"));
+            List<Object> pa = Json.list(m.get("parts"));
+            if (in.columns && pa != null) for (Object o : pa) in.parts.add(Json.str(o));
+            if (in.columns && (in.steps != 1 || (in.parts.size() != 0 && in.parts.size() != 2))) return null;
             return in;
         } catch (RuntimeException e) { return null; }
     }
@@ -148,6 +156,23 @@ final class Slides {
             s[k] = Math.min(f, frames - 1);
         }
         return s;
+    }
+
+    /**
+     * 0.30: when a board's pan is centred (seconds from the section's start): on the first of B's words found in his
+     * timed words (Words.find, from where A's words end), else where B's share of the letters of his speech begins
+     * (Captions.share, as the steps before 0.29). NaN when the page found no parts: the camera pans by the clock.
+     * B's words not found among timed words are added to `missing`.
+     */
+    static double crossAt(Info in, boolean[] speech, int frames, Words.Timed t, List<String> missing) {
+        if (in == null || !in.columns || in.parts.size() != 2 || in.parts.get(1).trim().isEmpty()) return Double.NaN;
+        if (t != null) {
+            int i = Words.find(t.words, in.parts.get(1), Words.split(in.parts.get(0)).size());
+            if (i < 0) i = Words.find(t.words, in.parts.get(1), 0);
+            if (i >= 0) return t.s[i];
+            if (missing != null) missing.add("B (\"" + in.parts.get(1).trim() + "\")");
+        }
+        return Captions.share(in.parts, speech, frames)[0][1];
     }
 
     /** The step shown on frame i (the last one that has started). */

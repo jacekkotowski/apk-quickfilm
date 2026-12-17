@@ -195,6 +195,31 @@ public class PhotoT {
             near(sm[1500], (float) 0.78) && near(sm[1919], (float) 0.78) && sm[1500 - 181] == 0 && sm[1500 - 180] == 0 && near(sm[1499], (float) 0.78)
             && Math.abs(sm[1410] - (float) (Math.pow(90 / 179.0, 2) * 0.78)) < 1e-6, sm[1410]);
 
+        // ---- 0.30: columns, a code board of two columns panned from A to B (moves.py _columns_at) ----
+        ok("the columns numbers are the desktop's: 0.375 of the section held on each column, 4 % tighter than a column, a 2.0 s pan",
+            near(Moves.COLUMNS_HOLD, 0.375) && near(Moves.COLUMNS_BREATH, 0.04) && near(Moves.COLUMNS_PAN, 2.0), "");
+        double N = Double.NaN;
+        double[] h0 = Moves.columns(0, 20, N), h1 = Moves.columns(0.37 * 20, 20, N), h2 = Moves.columns(0.63 * 20, 20, N), h3 = Moves.columns(20, 20, N);
+        ok("without a cross word the camera holds on the left column's middle until 0.375 of the section, 4 % tighter than the column",
+            near(h0[0], 0.25) && near(h1[0], 0.25) && near(h0[1], 0.5) && near(h0[2], 1.04) && near(h1[2], 1.04) && near(h0[3], 0), java.util.Arrays.toString(h1));
+        ok("without a cross word the camera holds on the right column from 0.625 of the section to its end", near(h2[0], 0.75) && near(h3[0], 0.75) && near(h3[2], 1.04), java.util.Arrays.toString(h2));
+        double[] hm = Moves.columns(10, 20, N);
+        ok("half way through the pan the camera is between the columns and opened out to exactly one column", near(hm[0], 0.5) && near(hm[2], 1.0), java.util.Arrays.toString(hm));
+        double[] c0 = Moves.columns(5.99, 20, 7.0), c1 = Moves.columns(7.0, 20, 7.0), c2 = Moves.columns(8.01, 20, 7.0);
+        ok("with a cross word the pan takes 2.0 s centred on it: left column until 1 s before, right column from 1 s after",
+            near(c0[0], 0.25) && near(c1[0], 0.5) && near(c2[0], 0.75) && near(c1[2], 1.0), c0[0] + " " + c1[0] + " " + c2[0]);
+        double[] q1 = Moves.columns(6.5, 20, 7.0);
+        ok("the pan starts slowly (sine in-out, as on the desktop)", q1[0] > 0.25 && q1[0] < 0.25 + 0.25 * 0.5, q1[0]);
+        double[] late = Moves.columns(9.0, 9.5, 9.2);
+        ok("a cross word too near the section's end is moved so the right column is still reached, held from its last second", near(Moves.columns(8.5, 9.5, 9.2)[0], 0.75) && near(late[0], 0.75), Moves.columns(8.5, 9.5, 9.2)[0]);
+        ok("a cross word too near the start is moved so the left column is held for the section's first second", near(Moves.columns(1.0, 9.5, 0.2)[0], 0.25) && near(Moves.columns(3.0, 9.5, 0.2)[0], 0.75), Moves.columns(1.0, 9.5, 0.2)[0]);
+        ok("a section shorter than two pans (4 s) pans by the clock, cross word or not", near(Moves.columns(0.75, 1.5, 0.5)[0], 0.5) && near(Moves.columns(0, 1.5, 0.5)[0], 0.25), Moves.columns(0.75, 1.5, 0.5)[0]);
+        float[] lc = Moves.corners(2160, 1920, h0), rc = Moves.corners(2160, 1920, h3);
+        ok("on a 2160x1920 board the left hold shows only the left column, 4 % inside it, and the right hold only the right",
+            lc[0] > 0 && lc[2] < 0.5 && Math.abs((lc[0] + lc[2]) / 2 - 0.25) < 1e-6 && Math.abs((lc[2] - lc[0]) - 0.5 / 1.04) < 1e-6 && rc[0] > 0.5 && rc[2] < 1, java.util.Arrays.toString(lc) + " " + java.util.Arrays.toString(rc));
+        float[] mc = Moves.corners(2160, 1920, hm);
+        ok("mid-pan the window is one whole column, top to bottom, never past the board's edge", Math.abs((mc[2] - mc[0]) - 0.5) < 1e-6 && Math.abs(mc[1] - 1) < 1e-6 && Math.abs(mc[5]) < 1e-6, java.util.Arrays.toString(mc));
+
         System.out.println("PhotoT: " + pass + " passed, " + fail + " failed");
         if (fail > 0) System.exit(1);
     }

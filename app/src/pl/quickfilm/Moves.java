@@ -103,6 +103,36 @@ final class Moves {
     }
 
     /**
+     * 0.30: `columns`, the desktop's move for a 2160x1920 board of two columns (moves.py COLUMNS_*, _columns_at): hold
+     * on the left column, pan to the right one, hold there. COLUMNS_HOLD of the section on each column (by the clock),
+     * or, with a cross word, a COLUMNS_PAN-second pan centred on it. The holds sit COLUMNS_BREATH tighter than a whole
+     * column; mid-pan the camera opens out to exactly one column (scale 1).
+     */
+    static final double COLUMNS_HOLD = 0.375, COLUMNS_BREATH = 0.04, COLUMNS_PAN = 2.0;
+
+    /**
+     * The camera on a board at `sec` seconds of a section `dur` seconds long: {cx, cy, scale, roll}. `cross` is when his
+     * words pass from A to B (seconds from the section's start), NaN for none: then the clock. Not on the desktop: the
+     * cross is kept COLUMNS_PAN from either end, so each column is held whole for at least a second; a section shorter
+     * than two pans goes by the clock.
+     */
+    static double[] columns(double sec, double dur, double cross) {
+        double u;
+        if (Double.isNaN(cross) || dur < 2 * COLUMNS_PAN) {
+            double t = dur > 0 ? sec / dur : 0;
+            u = (t - COLUMNS_HOLD) / Math.max(1.0 - 2 * COLUMNS_HOLD, 1e-6);
+        } else {
+            double c = Math.max(COLUMNS_PAN, Math.min(dur - COLUMNS_PAN, cross));
+            u = (sec - (c - COLUMNS_PAN / 2)) / COLUMNS_PAN;
+        }
+        u = Math.max(0, Math.min(1, u));
+        double s = 1.0 + COLUMNS_BREATH, e = ease(u);
+        double[] w = { 0.25 + 0.5 * e, 0.5, s, 0 };
+        if (u > 0 && u < 1) w[2] += (1.0 - w[2]) * Math.sin(Math.PI * u);
+        return w;
+    }
+
+    /**
      * Where the frame's four corners read the photo (W x H), as fractions (x right, y down), in the order of Maker's
      * quad: bottom-left, bottom-right, top-left, top-right of the frame. The window is kept inside the photo, roll
      * included (render.window_affine).

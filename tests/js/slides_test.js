@@ -30,15 +30,26 @@ check('sizes are whole multiples of 4 pixels', [pts, t1, n1, long, huge].every(f
 check('a kind without an engine is refused, not drawn wrong', throws(function () { S.layout({ kind: 'video', a: 'x' }, measure); }));
 // 0.19: code A|B, chart, diagram.
 const said = 'Najpierw pętla liczy po kolei. Potem wektor robi to naraz, bez pętli.';
+// 0.30: code in two columns on one 2160x1920 board, the camera panned from A to B on his words (the desktop's columns move).
 const code = S.layout({ kind: 'code', a: 'for (i in x)\n  s <- s + i', b: 'sum(x)', cross: 'potem' }, measure, said);
-check('a code slide shows A, then B under it', code.steps === 2 && code.items[0].step === 0 && code.items[2].step === 1 && code.items[2].y > code.items[0].y + code.items[0].h, code.items.map(function (i) { return [i.step, i.y]; }));
-check('the code keeps its lines and their indent, never wrapped, in monospace', JSON.stringify(code.items[0].lines) === JSON.stringify(['for (i in x)', '  s <- s + i']) && code.items[0].font === 'monospace');
-check('B is timed from the cross word: the steps\' texts are his words before it and from it', code.cross && code.texts[0] === 'Najpierw pętla liczy po kolei.' && code.texts[1].indexOf('Potem') === 0, code.texts);
-const nocross = S.layout({ kind: 'code', a: 'x <- 1', b: 'y <- 2', cross: 'nigdzie' }, measure, said);
-check('a cross word he does not say: the steps are timed by the code\'s own letters, and it is said', !nocross.cross && nocross.texts.join('|') === 'x <- 1|y <- 2', nocross.texts);
+const ca = code.items[0], cb = code.items[1];
+check('a code slide is one board 2160 by 1920 drawn in one step', code.w === 2160 && code.steps === 1 && code.columns === true, [code.w, code.steps, code.columns]);
+check('code A is in the left column and code B in the right one', ca.lines[0] === 'for (i in x)' && cb.lines[0] === 'sum(x)' && ca.x >= 90 && ca.x + ca.w <= 990 && cb.x >= 1080 + 90 && cb.x + cb.w <= 2160 - 90, [ca.x, ca.w, cb.x, cb.w]);
+check('both columns share one monospace size and start at the same height', ca.px === cb.px && ca.y === cb.y && ca.font === 'monospace' && cb.font === 'monospace', [ca.px, cb.px, ca.y, cb.y]);
+check('the code keeps its lines and their indent, never wrapped', JSON.stringify(ca.lines) === JSON.stringify(['for (i in x)', '  s <- s + i']));
+check('each column stays inside its own margins (90 px from its sides, 200 from top and bottom)', S.insideBoard(code), code.items.map(S.boundsOf));
+check('the cross word splits his words: the parts are his words before it and from it', JSON.stringify(code.parts) === JSON.stringify(['Najpierw pętla liczy po kolei.', 'Potem wektor robi to naraz, bez pętli.']), code.parts);
+check('the step\'s text is all his words', code.texts.length === 1 && code.texts[0] === said, code.texts);
+const para = S.layout({ kind: 'code', a: 'x <- 1', b: 'y <- 2', cross: '' }, measure, 'Najpierw x.\n\nPotem y, na drugiej kolumnie.');
+check('without a cross word, the empty line in his text splits it: A\'s words above it, B\'s below', JSON.stringify(para.parts) === JSON.stringify(['Najpierw x.', 'Potem y, na drugiej kolumnie.']), para.parts);
+const notSaid = S.layout({ kind: 'code', a: 'x <- 1', b: 'y <- 2', cross: 'nigdzie' }, measure, 'Najpierw x.\n\nPotem y.');
+check('a cross word he does not say gives way to the empty line', JSON.stringify(notSaid.parts) === JSON.stringify(['Najpierw x.', 'Potem y.']), notSaid.parts);
+const noSplit = S.layout({ kind: 'code', a: 'x <- 1', b: 'y <- 2', cross: 'nigdzie' }, measure, said);
+check('no cross word in his text and no empty line: no parts (the view moves by the clock, mid-section)', noSplit.parts.length === 0, noSplit.parts);
 check('the cross word matches only at a word\'s start, any case, past the first word', JSON.stringify(S.splitAt('Ala ma kota, KOTA nie.', 'kot')) === JSON.stringify(['Ala ma', 'kota, KOTA nie.']) && S.splitAt('Ala ma', 'la') === null);
+check('an empty line at the very start or end of his text does not split it', S.splitAtBlank('\n\nAla ma kota.\n\n') === null && JSON.stringify(S.splitAtBlank('A b.\n \n\nC d.')) === JSON.stringify(['A b.', 'C d.']));
 const eighteen = S.layout({ kind: 'code', a: new Array(9).join('ab').slice(0, 18) + '\nx', b: 'y' }, measure, '');
-check('18-character code lines are drawn large (at least 72 px) and inside the frame', eighteen.items[0].px >= 72 && allInside(eighteen), eighteen.items[0].px);
+check('18-character code lines are drawn large (at least 72 px) and inside their column', eighteen.items[0].px >= 72 && S.insideBoard(eighteen), eighteen.items[0].px);
 const chart = S.layout({ kind: 'chart', rows: [{ label: 'Polska', value: 38 }, { label: 'Niemcy', value: 84 }, { label: 'Czechy', value: 10.5 }] }, measure);
 const bars = chart.items.filter(function (i) { return i.type === 'rect'; });
 check('a chart is an empty frame, then one row per step: name, bar, value', chart.steps === 4 && chart.texts.join('|') === '|Polska 38|Niemcy 84|Czechy 10.5' && bars.map(function (b) { return b.step; }).join('') === '123', chart.texts);
@@ -164,7 +175,6 @@ async function main() {
 
   // ---- 0.19: code A|B, chart, diagram ----
   const three = [
-    ['code', { kind: 'code', a: 'for (i in x) {\n  s <- s + i\n}', b: 'sum(x)', cross: 'potem' }],
     ['chart', { kind: 'chart', rows: [{ label: 'Polska', value: 38 }, { label: 'Niemcy', value: 84 }, { label: 'Czechy', value: 10.5 }] }],
     ['diagram', { kind: 'diagram', edges: [{ from: 'Dane', to: 'Model' }, { from: 'Model', to: 'Wynik' }, { from: 'Wynik', to: 'Dane' }] }]];
   for (const [name, sl] of three) {
@@ -177,6 +187,21 @@ async function main() {
     check('the ' + name + ' slide\'s pixels are inside the margins', inBox(q.box), q.box);
     console.log('slides_test: ' + name + ' with ' + q.engine + ', steps ' + q.steps + ', bright ' + q.bright.join(' ') + ', box ' + q.box);
   }
+
+  // 0.30: the code board, 2160x1920, A's pixels in the left column and B's in the right.
+  const bd = await js(`(async function(){ var r = await QFSlides.render({kind: 'code', a: 'for (i in x) {\\n  s <- s + i\\n}', b: 'sum(x)', cross: 'potem'}, {said: 'Najpierw pętla. Potem wektor.'});
+      var p = await px(r.pngs[0]), L = 0, R = 0, lb = [1e9, 1e9, -1, -1], rb = [1e9, 1e9, -1, -1];
+      for (var y = 0; y < p.h; y++) for (var i = 0; i < p.w; i++) if (p.grey[y * p.w + i] > 120) { var b = i < 1080 ? lb : rb; if (i < 1080) L++; else R++;
+        b[0] = Math.min(b[0], i); b[1] = Math.min(b[1], y); b[2] = Math.max(b[2], i); b[3] = Math.max(b[3], y); }
+      if (${JSON.stringify(!!process.env.QF_SLIDE_PNGS)}) window.__board = r.pngs[0];
+      return { steps: r.steps, size: p.w + 'x' + p.h, L: L, R: R, lb: lb, rb: rb, columns: r.columns, parts: r.parts }; })()`);
+  if (process.env.QF_SLIDE_PNGS) fs.writeFileSync(path.join(process.env.QF_SLIDE_PNGS, 'code.png'), Buffer.from((await js('window.__board')).split(',')[1], 'base64'));
+  check('the code board is one 2160x1920 picture', bd.steps === 1 && bd.size === '2160x1920', [bd.steps, bd.size]);
+  check('the board has code A drawn in its left column and code B in its right column', bd.L > 0 && bd.R > 0, [bd.L, bd.R]);
+  check('the board\'s code pixels are inside each column\'s margins (left x 90-990, right x 1170-2070, y 200-1720)',
+    bd.lb[0] >= 90 && bd.lb[2] <= 990 && bd.rb[0] >= 1170 && bd.rb[2] <= 2070 && bd.lb[1] >= 200 && bd.rb[3] <= 1720 && bd.lb[3] <= 1720 && bd.rb[1] >= 200, [bd.lb, bd.rb]);
+  check('render gives the board\'s columns and his two parts', bd.columns === true && JSON.stringify(bd.parts) === JSON.stringify(['Najpierw pętla.', 'Potem wektor.']), bd.parts);
+  console.log('slides_test: code board, left box ' + bd.lb + ', right box ' + bd.rb);
 
   // ---- the Write screen: drawn on Save, saved through the bridge, previewed; removed when the slide goes ----
   const film = { version: 1, id: 'fsl1', title: 'Slajdy', length: 60, rate: 1.47, created: 'x', updated: 'x',
@@ -253,6 +278,14 @@ async function main() {
   check('such an answer cannot be accepted', (await js('(function(){var b=[].slice.call(document.querySelectorAll("button")).filter(function(x){return x.textContent==="Accept code 1"})[0];return !!b&&b.disabled})()')) === true);
   await tap('Reject code 1');
   check('Reject keeps A, B and the cross word as they were and clears the answer', (await js('document.getElementById("sl1-a").value')) === 'for (i in x) {\n  s <- s + i\n}' && (await js('document.getElementById("sl1-cross").value')) === 'Potem' && (await js('document.getElementById("codeai-1").textContent')) === '');
+  await js('__calls.length = 0');
+  await tap('Save');
+  for (let i = 0; i < 40 && (await js('__calls.filter(function(c){return /scod\\/slide\\/slide\\.json text/.test(c)}).length')) === 0; i++) await sleep(250);
+  const cj = JSON.parse(await js('__files["films/fsl2/scod/slide/slide.json"] || "{}"'));
+  check('Save writes the code slide as one board and slide.json with its columns and his two parts',
+    JSON.stringify(await js('__calls')) === JSON.stringify(['png films/fsl2/scod/slide/step0.png', 'json films/fsl2/scod/slide/slide.json text'])
+    && cj.kind === 'code' && cj.steps === 1 && cj.columns === true && JSON.stringify(cj.parts) === JSON.stringify(['Najpierw pętla.', 'Potem wektor.']), [await js('__calls'), cj]);
+  check('the preview says the view moves from A to B on his cross words', /moves from A to B when you say "Potem wektor\."/.test(await js('document.getElementById("slideprev-1").textContent')), await js('document.getElementById("slideprev-1").textContent'));
 
   ws.close(); proc.kill(); server.close();
   try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) {}
