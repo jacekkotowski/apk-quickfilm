@@ -148,6 +148,28 @@ async function main() {
   await tap('Settings');
   check('Settings opens', /settings\.html/.test(await js('location.href')));
   check('Settings without the phone says so and disables the buttons', /need the phone/.test(await txt('#err')) && (await js('document.querySelector("#b-save-set").disabled')) === true, await txt('#err'));
+  // 0.29, Whisper step 0: a test page under Settings.
+  await tap('Whisper test');
+  check('Whisper test opens from Settings', /whisper\.html/.test(await js('location.href')));
+  check('the Whisper test without the phone says it needs the phone', /needs the phone/.test(await txt('#err')), await txt('#err'));
+  const WSTUB = `(function(){
+    var film = { version: 1, id: 'fw', title: 'Whisper film', length: 60, rate: 1.47, created: '2026-12-17T00:00:00Z', updated: '2026-12-17T00:00:00Z',
+      sections: [{ kind: 'intro', text: 'Hello there.', key: 'intro' }, { kind: 'middle', text: 'Ninety-five percent.', key: 's1' }, { kind: 'outro', text: 'Bye.', key: 'outro' }] };
+    window.__dl = [];
+    window.Android = { log: function(){ return 'ok'; }, filmList: function(){ return '["fw"]'; }, filmLoad: function(){ return JSON.stringify(film); },
+      takeList: function(f, k){ return k === 's1' ? '{"pick":"take2","takes":[{"name":"take2","files":["take2.wav"],"info":null}]}' : '{"pick":"","takes":[]}'; },
+      download: function(u, s, n){ window.__dl.push(n); setTimeout(function(){ window.onDownload(n, 'done', 1, 1); }, 10); return 'started'; } };
+  })()`;
+  const wadded = await send('Page.addScriptToEvaluateOnNewDocument', { source: WSTUB });
+  await go('whisper.html');
+  check('the Whisper test lists only the sections that have a take, with his text', (await js('document.querySelectorAll("#take option").length')) === 1
+    && /Whisper film \/ 1 \(take2\)/.test(await txt('#take')) && /Ninety-five percent\./.test(await txt('#take-text')), await txt('#take'));
+  check('the Whisper test offers tiny (43 MB) and base (79 MB)', (await texts()).indexOf('Get tiny (43 MB)') >= 0 && (await texts()).indexOf('Get base (79 MB)') >= 0, await texts());
+  await tap('Get tiny (43 MB)'); await sleep(300);
+  check('Get tiny downloads the encoder, the decoder and the tokenizer, once each', JSON.stringify(await js('window.__dl')) === JSON.stringify(['whisper-tiny-encoder-int8.onnx', 'whisper-tiny-decoder-int8.onnx', 'whisper-tokenizer.json'])
+    && /tiny is on the phone/.test(await txt('#dl')), await js('window.__dl'));
+  await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: wadded.result.identifier });
+  await go('settings.html');
   // A stub phone, installed before the page's script runs.
   const STUB = `(function(){
     var st = { key: '', model: 'gemini-test', mine: {}, orig: 'ORIGINAL ', calls: [] };

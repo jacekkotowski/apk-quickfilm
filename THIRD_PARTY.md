@@ -31,6 +31,10 @@ CI uses the GitHub Action `reactivecircus/android-emulator-runner` (MIT) for the
   export, int8 `onnx/model_quantized.onnx`, 27258801 bytes, sha256
   `fcf51f1b230362b28690bb9d1809bf0431f29cad20534e3f589bd7285547f20d`, Apache-2.0),
   kept as `files/depth-small-int8.onnx`.
+- The Whisper models (0.29, step 0 test page only) are NOT in the repository or the APK either: Java downloads them
+  when he taps Get on the Whisper test page. OpenAI Whisper tiny and base (MIT), onnx-community `*_timestamped`
+  exports (they output the cross-attentions the word times need), int8 `onnx/encoder_model_int8.onnx` and
+  `onnx/decoder_model_merged_int8.onnx`, plus `tokenizer.json`; names, sizes and SHA-256 in `js/core/whisper.js`.
 
 ## Removed
 

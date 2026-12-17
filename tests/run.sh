@@ -24,3 +24,5 @@ node tests/js/record_test.js
 node tests/js/slides_test.js
 # 0.23: 2.5D, the depth page's numbers (the model itself runs only in a browser).
 node tests/js/depth_test.js
+# 0.29: Whisper step 0, the parts of js/core/whisper.js that need no model (the model ran in headless Chromium on the PC).
+node tests/js/whisper_test.js

@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>QuickFilm Whisper test</title>
+<link rel="stylesheet" href="css/screens.css">
+</head>
+<body>
+<div class="wrap">
+  <h1>Whisper test</h1>
+  <div class="bar"><a class="btn alt" id="b-back" href="settings.html">Back to settings</a></div>
+  <div class="small">Step 0 of 0.29: how long Whisper takes on this phone to time each word of one take, and the times it gives.
+    Nothing in your films changes. Tap Save and share when done and send the file.</div>
+  <div class="small bad" id="err"></div>
+
+  <h2>1. Model, downloaded once</h2>
+  <div class="bar" id="models"></div>
+  <div class="small" id="dl"></div>
+
+  <h2>2. Take</h2>
+  <select id="take"></select>
+  <div class="small" id="take-text"></div>
+
+  <h2>3. Test</h2>
+  <div class="small">Each test times your written words (Align) and then what you said (Transcribe). The screen may stop for a while.</div>
+  <div class="bar" id="tests"></div>
+  <div id="out"></div>
+  <div class="bar"><button type="button" id="b-share" class="alt" disabled>Save and share</button></div>
+  <div class="small" id="share-out"></div>
+</div>
+<script src="js/core/film.js"></script>
+<script src="js/core/store.js"></script>
+<script src="js/core/whisper.js"></script>
+<script src="js/screens/whisper.js"></script>
+</body>
+</html>
