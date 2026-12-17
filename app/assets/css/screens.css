@@ -34,3 +34,7 @@ details { margin: 5px 0 0; background: #1b2a3c; border: 1px solid #2a3a4e; borde
 summary { min-height: 30px; display: flex; align-items: center; font-weight: bold; font-size: 16px; color: #f5c26b; cursor: pointer; }
 .card .ctl button { min-width: 32px; }
 .card .ctl select { max-width: 150px; }
+/* 0.28: the slide row: "Slide N", the last step small, what the film shows; the panel opens under the card. */
+.slideopen { display: inline-flex; align-items: center; gap: 4px; }
+.slidethumb img.thumb { width: 27px; height: 48px; border: 1px solid #4a5868; display: block; }
+.slidepanel { border-left: 2px solid #4a5868; padding-left: 6px; margin: 4px 0; }

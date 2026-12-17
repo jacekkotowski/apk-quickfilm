@@ -469,5 +469,57 @@ test('a photo that is not an object is refused on load', function () {
   assert.throws(function () { F.fromJSON(o); }, /photo/);
 });
 
+// ---- 0.28: the slide picked from his text ----
+test('lines "A -> B" in his text make a diagram of those arrows', function () {
+  assert.deepStrictEqual(F.autoSlide('Dane -> Model\nModel -> Wynik'), { kind: 'diagram', edges: [{ from: 'Dane', to: 'Model' }, { from: 'Model', to: 'Wynik' }] });
+});
+test('two or more lines "name: number" make a chart', function () {
+  assert.deepStrictEqual(F.autoSlide('Polska: 38\nNiemcy: 84,5'), { kind: 'chart', rows: [{ label: 'Polska', value: 38 }, { label: 'Niemcy', value: 84.5 }] });
+});
+test('two to five lines make points, his lines word for word', function () {
+  assert.deepStrictEqual(F.autoSlide('Najpierw częstość.\n  Potem test.\nNa końcu Bayes.'), { kind: 'points', points: ['Najpierw częstość.', 'Potem test.', 'Na końcu Bayes.'] });
+});
+test('six lines make no points slide (a slide holds at most five)', function () {
+  assert.strictEqual(F.autoSlide('a\nb\nc\nd\ne\nf'), null);
+});
+test('one number in plain sentences makes a number slide with that number alone', function () {
+  assert.deepStrictEqual(F.autoSlide('Test jest trafny w 95% przypadków. To dużo.'), { kind: 'number', number: '95%', caption: '' });
+  assert.deepStrictEqual(F.autoSlide('Zbadano 1080 osób, a potem jeszcze raz 1080.'), { kind: 'number', number: '1080', caption: '' });
+});
+test('plain sentences with no number or with two numbers make no slide', function () {
+  assert.strictEqual(F.autoSlide('Zwykłe zdanie. I drugie zdanie.'), null);
+  assert.strictEqual(F.autoSlide('Jeden na 700, czyli 0,14%.'), null);
+  assert.strictEqual(F.autoSlide(''), null);
+});
+test('digits inside a word are not a number (H2O, mp4)', function () {
+  assert.deepStrictEqual(F.numbersIn('H2O i plik mp4, ale 12 osób'), ['12']);
+});
+test('his own slide wins over the picked one, a photo or None on his word shows none', function () {
+  var s = { kind: 'middle', text: 'a\nb', key: 'k' };
+  assert.deepStrictEqual(F.slideOf(s), { slide: { kind: 'points', points: ['a', 'b'] }, auto: true });
+  s.slide = { kind: 'title', title: 'T', subtitle: '' };
+  assert.deepStrictEqual(F.slideOf(s), { slide: s.slide, auto: false });
+  delete s.slide; s.noSlide = true;
+  assert.deepStrictEqual(F.slideOf(s), { slide: null, auto: false });
+  delete s.noSlide; s.photo = { move: 'auto' };
+  assert.deepStrictEqual(F.slideOf(s), { slide: null, auto: false });
+});
+test('setSlide none keeps "no slide" in the film, null goes back to Auto', function () {
+  var f = F.fromJSON(slideFilm(undefined));
+  F.setSlide(f, 1, { kind: 'none' });
+  assert.strictEqual(f.sections[1].noSlide, true);
+  assert.strictEqual(F.fromJSON(F.toJSON(f)).sections[1].noSlide, true);
+  F.setSlide(f, 1, null);
+  assert.strictEqual(f.sections[1].noSlide, undefined);
+  F.setSlide(f, 1, { kind: 'none' }); F.setSlide(f, 1, { kind: 'number', number: '5', caption: '' });
+  assert.strictEqual(f.sections[1].noSlide, undefined);
+});
+test('noSlide that is not true, or on the intro, is dropped on load', function () {
+  var o = slideFilm(undefined); o.sections[1].noSlide = 'yes'; o.sections[0].noSlide = true;
+  var g = F.fromJSON(o);
+  assert.strictEqual(g.sections[1].noSlide, undefined);
+  assert.strictEqual(g.sections[0].noSlide, undefined);
+});
+
 console.log('js: ' + pass + ' passed, ' + fail + ' failed');
 if (fail > 0) process.exit(1);

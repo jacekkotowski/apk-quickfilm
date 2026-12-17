@@ -1,5 +1,5 @@
 // 0.14 slide engine (app/assets/js/core/slides.js): the layout in plain node with a stand-in measure, then the drawing
-// in headless Chrome (manim-web on WebGL, the Canvas 2D fallback, pixels measured) and the Write screen with a stub
+// in headless Chrome (Canvas 2D since 0.28, pixels measured) and the Write screen with a stub
 // bridge (steps saved as films/<film>/<key>/slide/stepN.png + slide.json, a preview, drawn before Make film).
 // Needs google-chrome for the page part; skipped with a note when there is none. Run by tests/run.sh. Test names are sentences.
 'use strict';
@@ -26,7 +26,7 @@ const long = S.layout({ kind: 'points', points: [new Array(80).join('słowo '), 
 check('a long point and a word wider than the frame shrink the text until every line is inside', allInside(long) && long.items[0].px < 72, long.items[0].px);
 const huge = S.layout({ kind: 'title', title: new Array(400).join('word '), subtitle: new Array(200).join('word ') }, measure);
 check('a title of 400 words still fits inside the frame', allInside(huge), huge.items.map(function (i) { return [i.px, i.y, i.h]; }));
-check('sizes are whole multiples of 4 pixels (exact in manim-web points)', [pts, t1, n1, long, huge].every(function (l) { return l.items.every(function (i) { return i.px % 4 === 0; }); }));
+check('sizes are whole multiples of 4 pixels', [pts, t1, n1, long, huge].every(function (l) { return l.items.every(function (i) { return i.px % 4 === 0; }); }));
 check('a kind without an engine is refused, not drawn wrong', throws(function () { S.layout({ kind: 'video', a: 'x' }, measure); }));
 // 0.19: code A|B, chart, diagram.
 const said = 'Najpierw pętla liczy po kolei. Potem wektor robi to naraz, bez pętli.';
@@ -77,7 +77,7 @@ async function main() {
   await new Promise(function (r) { server.listen(0, '127.0.0.1', r); });
   const base = 'http://127.0.0.1:' + server.address().port + '/';
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qf-chrome-'));
-  // A phone's pixel ratio (his: about 2.6): manim-web draws its text textures at twice the ratio, so it matters.
+  // A phone's pixel ratio (his: about 2.6).
   const proc = cp.spawn(chrome, ['--headless=new', '--no-sandbox', '--disable-gpu', '--remote-debugging-port=0', '--user-data-dir=' + dir,
     '--window-size=412,915', '--force-device-scale-factor=2.625', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
   const wsUrl = await new Promise(function (resolve, reject) {
@@ -137,46 +137,45 @@ async function main() {
       ok({ w: c.width, h: c.height, n: n, box: b, step: step, bg: [d[0], d[1], d[2]], grey: g }); }; im.src = url; }); };
     window.diff = function (a, b) { var s = 0; for (var i = 0; i < a.length; i++) s += Math.abs(a[i] - b[i]); return s / a.length; };`);
   const slide = { kind: 'points', points: ['Base rate first', 'Then the test: sensitivity and specificity, a long point that must wrap', 'Then Bayes'] };
-  const r = await js(`(async function(){ var r = await QFSlides.render(${JSON.stringify(slide)}), c = await QFSlides.render(${JSON.stringify(slide)}, {engine: 'canvas'});
-      var p = []; for (var k = 0; k < r.pngs.length; k++) p.push(await px(r.pngs[k])); var q = await px(c.pngs[c.pngs.length - 1]);
+  const r = await js(`(async function(){ var r = await QFSlides.render(${JSON.stringify(slide)});
+      var p = []; for (var k = 0; k < r.pngs.length; k++) p.push(await px(r.pngs[k]));
       var last = p[p.length - 1];
-      return { engine: r.engine, why: r.why, steps: r.steps, texts: r.texts, bounds: r.bounds, sizes: p.map(function (x) { return x.w + 'x' + x.h; }),
-        bright: p.map(function (x) { return x.n; }), box: last.box, step: last.step, bg: last.bg, cEngine: c.engine, cStep: q.step, cBox: q.box, d: diff(last.grey, q.grey) }; })()`);
-  check('manim-web draws the slide in headless Chrome (WebGL), and says so', r.engine === 'manim-web', [r.engine, r.why]);
+      return { engine: r.engine, steps: r.steps, texts: r.texts, bounds: r.bounds, sizes: p.map(function (x) { return x.w + 'x' + x.h; }),
+        bright: p.map(function (x) { return x.n; }), box: last.box, step: last.step, bg: last.bg }; })()`);
+  check('the slide is drawn with Canvas 2D, and says so', r.engine === 'canvas', r.engine);
+  check('manim-web is no longer in the app', !fs.existsSync(path.join(root, 'vendor', 'manim-web')));
   check('the drawing is one 1080x1920 picture per step', r.steps === 4 && r.sizes.every(function (s) { return s === '1080x1920'; }), r.sizes);
   check('the frame is the text card\'s dark blue', Math.abs(r.bg[0] - 0x14) <= 1 && Math.abs(r.bg[1] - 0x20) <= 1 && Math.abs(r.bg[2] - 0x2e) <= 1, r.bg);
   check('step 0 is empty and every step adds text', r.bright[0] === 0 && r.bright[1] > 0 && r.bright[2] > r.bright[1] && r.bright[3] > r.bright[2], r.bright);
-  check('manim-web\'s own measure of every text block is inside the frame\'s margins', r.bounds.every(S.inside), r.bounds);
+  check('every text block\'s measured box is inside the frame\'s margins', r.bounds.every(S.inside), r.bounds);
   check('the drawn text pixels are inside the margins (x 90-990, y 200-1720)', r.box[0] >= 90 && r.box[2] <= 990 && r.box[1] >= 200 && r.box[3] <= 1720, r.box);
-  check('manim-web and Canvas 2D draw the same slide (mean difference under 2 of 255)', r.d < 2, r.d);
-  check('manim-web text is as sharp as Canvas 2D (steepest edge step at least 90 % of it)', r.step >= 0.9 * r.cStep, [r.step, r.cStep]);
-  check('the Canvas 2D fallback says it was used and why', r.cEngine === 'canvas', r.cEngine);
-  console.log('slides_test: points slide with ' + r.engine + ': edge step ' + r.step + ' (Canvas 2D ' + r.cStep + '), mean difference ' + r.d.toFixed(2) + ', text box ' + r.box);
+  // manim-web's sharpest edge step was 202 of 255 on this slide (c13a748, measured); Canvas 2D's was 205.
+  check('the text is sharp (steepest edge step at least 180 of 255)', r.step >= 180, r.step);
+  console.log('slides_test: points slide with ' + r.engine + ': edge step ' + r.step + ', text box ' + r.box);
   const kinds = await js(`(async function(){ var o = {};
       var t = await QFSlides.render({kind: 'title', title: 'Screening: 95 percent accurate', subtitle: 'and still mostly wrong'}); var tp = await px(t.pngs[1]);
       var m = await QFSlides.render({kind: 'number', number: '1 in 20', caption: 'positive tests are true'}); var mp = await px(m.pngs[1]);
       var h = await QFSlides.render({kind: 'title', title: new Array(120).join('Zażółć '), subtitle: ''}); var hp = await px(h.pngs[0]);
       return { t: [t.engine, t.steps, tp.box], m: [m.engine, m.steps, mp.box], h: [h.engine, h.steps, hp.box, h.bounds] }; })()`);
   const inBox = function (b) { return b[0] >= 90 && b[2] <= 990 && b[1] >= 200 && b[3] <= 1720; };
-  check('a title slide is drawn in two steps inside the margins', kinds.t[0] === 'manim-web' && kinds.t[1] === 2 && inBox(kinds.t[2]), kinds.t);
-  check('a number slide is drawn in two steps inside the margins', kinds.m[0] === 'manim-web' && kinds.m[1] === 2 && inBox(kinds.m[2]), kinds.m);
+  check('a title slide is drawn in two steps inside the margins', kinds.t[0] === 'canvas' && kinds.t[1] === 2 && inBox(kinds.t[2]), kinds.t);
+  check('a number slide is drawn in two steps inside the margins', kinds.m[0] === 'canvas' && kinds.m[1] === 2 && inBox(kinds.m[2]), kinds.m);
   check('a title of 120 Polish words is shrunk until its pixels are inside the margins', inBox(kinds.h[2]), kinds.h);
 
-  // ---- 0.19: code A|B, chart, diagram drawn by manim-web, compared with Canvas 2D ----
+  // ---- 0.19: code A|B, chart, diagram ----
   const three = [
     ['code', { kind: 'code', a: 'for (i in x) {\n  s <- s + i\n}', b: 'sum(x)', cross: 'potem' }],
     ['chart', { kind: 'chart', rows: [{ label: 'Polska', value: 38 }, { label: 'Niemcy', value: 84 }, { label: 'Czechy', value: 10.5 }] }],
     ['diagram', { kind: 'diagram', edges: [{ from: 'Dane', to: 'Model' }, { from: 'Model', to: 'Wynik' }, { from: 'Wynik', to: 'Dane' }] }]];
   for (const [name, sl] of three) {
-    const q = await js(`(async function(){ var r = await QFSlides.render(${JSON.stringify(sl)}, {said: 'Najpierw pętla. Potem wektor.'}), c = await QFSlides.render(${JSON.stringify(sl)}, {engine: 'canvas', said: 'Najpierw pętla. Potem wektor.'});
-        var p = []; for (var k = 0; k < r.pngs.length; k++) p.push(await px(r.pngs[k])); var cl = await px(c.pngs[c.pngs.length - 1]), last = p[p.length - 1];
-        return { engine: r.engine, why: r.why, steps: r.steps, bright: p.map(function (x) { return x.n; }), box: last.box, d: diff(last.grey, cl.grey), png: r.pngs[r.pngs.length - 1] }; })()`);
+    const q = await js(`(async function(){ var r = await QFSlides.render(${JSON.stringify(sl)}, {said: 'Najpierw pętla. Potem wektor.'});
+        var p = []; for (var k = 0; k < r.pngs.length; k++) p.push(await px(r.pngs[k])); var last = p[p.length - 1];
+        return { engine: r.engine, steps: r.steps, bright: p.map(function (x) { return x.n; }), box: last.box, png: r.pngs[r.pngs.length - 1] }; })()`);
     if (process.env.QF_SLIDE_PNGS) fs.writeFileSync(path.join(process.env.QF_SLIDE_PNGS, name + '.png'), Buffer.from(q.png.split(',')[1], 'base64'));
-    check('a ' + name + ' slide is drawn by manim-web, not the fallback', q.engine === 'manim-web', [q.engine, q.why]);
+    check('a ' + name + ' slide is drawn with Canvas 2D', q.engine === 'canvas', q.engine);
     check('every step of the ' + name + ' slide adds to the picture', q.bright.every(function (b, k) { return k === 0 || b > q.bright[k - 1]; }), q.bright);
     check('the ' + name + ' slide\'s pixels are inside the margins', inBox(q.box), q.box);
-    check('manim-web and Canvas 2D draw the same ' + name + ' slide (mean difference under 3 of 255)', q.d < 3, q.d);
-    console.log('slides_test: ' + name + ' with ' + q.engine + ', steps ' + q.steps + ', bright ' + q.bright.join(' ') + ', mean difference ' + q.d.toFixed(2) + ', box ' + q.box);
+    console.log('slides_test: ' + name + ' with ' + q.engine + ', steps ' + q.steps + ', bright ' + q.bright.join(' ') + ', box ' + q.box);
   }
 
   // ---- the Write screen: drawn on Save, saved through the bridge, previewed; removed when the slide goes ----
@@ -184,6 +183,9 @@ async function main() {
     sections: [{ kind: 'intro', text: 'Dzień dobry.', key: 'intro' }, { kind: 'middle', text: 'Trzy rzeczy.', key: 'sabc' }, { kind: 'outro', text: 'Do widzenia.', key: 'outro' }] };
   await js('sessionStorage.setItem("film.fsl1", ' + JSON.stringify(JSON.stringify(film)) + ')');
   await go('write.html?id=fsl1');
+  check('the slide panel is closed until "Slide 1" is tapped', (await js('document.getElementById("slidepanel-1").style.display')) === 'none');
+  await tap('Slide 1');
+  check('"Slide 1" opens the panel with the kind, starting at Auto', (await js('document.getElementById("slidepanel-1").style.display')) === '' && (await js('document.getElementById("slide-1").value')) === 'auto');
   await js('(function(){var p=document.getElementById("slide-1");p.value="points";p.dispatchEvent(new Event("change"))})()');
   await type('#sl1-points', 'Jeden\nDwa\nTrzy ąę');
   await tap('Save');
@@ -193,13 +195,23 @@ async function main() {
     JSON.stringify(calls.slice(-5)) === JSON.stringify(['png films/fsl1/sabc/slide/step0.png', 'png films/fsl1/sabc/slide/step1.png', 'png films/fsl1/sabc/slide/step2.png',
       'png films/fsl1/sabc/slide/step3.png', 'json films/fsl1/sabc/slide/slide.json text']), calls);
   const sj = JSON.parse(await js('__files["films/fsl1/sabc/slide/slide.json"]'));
-  check('slide.json names the kind, the steps and each step\'s text (his words as typed)', sj.kind === 'points' && sj.steps === 4 && JSON.stringify(sj.texts) === JSON.stringify(['', 'Jeden', 'Dwa', 'Trzy ąę']) && sj.engine === 'manim-web', sj);
+  check('slide.json names the kind, the steps and each step\'s text (his words as typed)', sj.kind === 'points' && sj.steps === 4 && JSON.stringify(sj.texts) === JSON.stringify(['', 'Jeden', 'Dwa', 'Trzy ąę']) && sj.engine === 'canvas', sj);
   check('a step is sent as a PNG data URL', /^data:image\/png;base64,/.test(await js('__files["films/fsl1/sabc/slide/step3.png"]')));
-  check('the Write screen shows a small preview of every step and the engine', (await js('document.querySelectorAll("#slideprev-1 img").length')) === 4 && /4 steps, drawn with manim-web/.test(await js('document.getElementById("slideprev-1").textContent')));
+  check('the Write screen shows a small preview of every step', (await js('document.querySelectorAll("#slideprev-1 img").length')) === 4 && /^4 steps$/.test(await js('document.getElementById("slideprev-1").textContent')), await js('document.getElementById("slideprev-1").textContent'));
+  check('next to "Slide 1" the row shows the last step small and the kind', (await js('document.querySelectorAll("#slidethumb-1 img").length')) === 1 && (await js('document.getElementById("slidestat-1").textContent')) === 'Points');
   const before = (await js('__calls')).length;
   await tap('Save');
   await sleep(800);
   check('an unchanged slide is not drawn again on the next Save', (await js('__calls')).length === before, (await js('__calls')).slice(before));
+  await js('(function(){var p=document.getElementById("slide-1");p.value="auto";p.dispatchEvent(new Event("change"))})()');
+  check('Auto on one sentence with no number says the film shows the text card', (await js('document.getElementById("slidestat-1").textContent')) === 'Auto: no slide' && /text card/.test(await js('document.getElementById("slideauto-1").textContent')));
+  await type('#sec-1', 'Pierwsza rzecz.\nDruga rzecz.');
+  check('Auto on two lines of his text picks points, and says so', (await js('document.getElementById("slidestat-1").textContent')) === 'Auto: Points' && /Picked from your text: Points/.test(await js('document.getElementById("slideauto-1").textContent')));
+  await js('__calls.length = 0');
+  await tap('Save');
+  for (let i = 0; i < 40 && (await js('__calls.filter(function(c){return /slide\\.json text/.test(c)}).length')) === 0; i++) await sleep(250);
+  const sa = JSON.parse(await js('__files["films/fsl1/sabc/slide/slide.json"]'));
+  check('Save draws the picked points slide from his two lines, word for word', sa.kind === 'points' && JSON.stringify(sa.texts) === JSON.stringify(['', 'Pierwsza rzecz.', 'Druga rzecz.']), sa);
   await js('(function(){var p=document.getElementById("slide-1");p.value="none";p.dispatchEvent(new Event("change"))})()');
   await tap('Save');
   await sleep(800);
@@ -217,6 +229,7 @@ async function main() {
     sections: [{ kind: 'intro', text: 'Dzień dobry.', key: 'intro' }, { kind: 'middle', text: 'Najpierw pętla. Potem wektor.', key: 'scod' }, { kind: 'outro', text: 'Do widzenia.', key: 'outro' }] };
   await js('sessionStorage.setItem("film.fsl2", ' + JSON.stringify(JSON.stringify(film2)) + ')');
   await go('write.html?id=fsl2');
+  await tap('Slide 1');
   await js('(function(){var p=document.getElementById("slide-1");p.value="code";p.dispatchEvent(new Event("change"))})()');
   await type('#sl1-a', 'moja pętla');
   await js('window.__next = {changed: [{where: "A", what: "changed", was: "moja pętla", why: "a loop needs its body"}], a: "for (i in x) {\\n  s <- s + i\\n}", b: "sum(x)", cross: "Potem"}');

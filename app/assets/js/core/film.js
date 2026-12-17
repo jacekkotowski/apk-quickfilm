@@ -217,6 +217,7 @@
     for (var j = 0; j < s.length; j++) if (typeof s[j].text !== 'string') throw new Error('section ' + j + ' has no text');
     for (var k = 1; k < s.length - 1; k++) if (s[k].slide != null) s[k].slide = checkSlide(s[k].slide, 'section ' + k);
     for (var q = 1; q < s.length - 1; q++) if (s[q].photo != null) s[q].photo = checkPhoto(s[q].photo, 'section ' + q);
+    for (var z = 0; z < s.length; z++) if (s[z].noSlide !== true || z === 0 || z === s.length - 1) delete s[z].noSlide;   // 0.28: only true means "no slide"
     if (o.cover !== true) delete o.cover;   // 0.25: only true means a cover
     o.length = checkLength(o.length);
     if (!(o.rate > 0)) o.rate = RATE;
@@ -313,11 +314,49 @@
     else if (!split(said, sl.cross)) p.push('The word "' + sl.cross + '" is not in your text after its first word, so B would never appear.');
     return { slide: sl, problems: p };
   }
-  // Sets (or with null / kind "none" removes) the slide of a middle section. A slide replaces a photo (0.21).
+  // Sets the slide of a middle section. A slide replaces a photo (0.21). 0.28: null = Auto (the slide is picked from his
+  // text, autoSlide); kind "none" = no slide on his word (section.noSlide, the film shows the text card).
   function setSlide(film, i, slide) {
     if (i < 1 || i > film.sections.length - 2) throw new Error('only a middle section has a slide');
-    if (!slide || slide.kind === 'none') delete film.sections[i].slide; else { film.sections[i].slide = checkSlide(slide, 'section ' + i); delete film.sections[i].photo; }
+    var s = film.sections[i];
+    if (!slide) { delete s.slide; delete s.noSlide; }
+    else if (slide.kind === 'none') { delete s.slide; s.noSlide = true; }
+    else { s.slide = checkSlide(slide, 'section ' + i); delete s.photo; delete s.noSlide; }
     return touch(film);
+  }
+
+  // ---- 0.28: the slide picked from his written text, by plain rules (no AI, no speech model): the text exists before
+  // he records. Only clear structure makes a slide; plain sentences make none (the text card, as before). His words
+  // are put on the slide as he wrote them, never shortened. ----
+  // Every number in the text: digits with an optional decimal part and an optional %, e.g. "95%", "3,5", "1080".
+  function numbersIn(text) {
+    var out = [], re = /(^|[^\p{L}\p{N}.,])(\d+(?:[.,]\d+)?)(\s?%)?(?![\p{L}\p{N}])/gu, m;
+    while ((m = re.exec(text))) out.push(m[2] + (m[3] ? '%' : ''));
+    return out;
+  }
+  // The slide his text asks for, or null. In this order:
+  //   every line "A -> B"                          -> diagram (1 to 11 arrows)
+  //   2 to 11 lines, every one "name: number"      -> chart
+  //   2 to 5 lines (he pressed Enter between them) -> points, one per line
+  //   exactly one number in the whole text         -> number (the number alone, no caption)
+  function autoSlide(text) {
+    var t = clean(text == null ? '' : String(text)), lines = t.split('\n').map(function (l) { return l.trim(); }).filter(function (l) { return l; });
+    if (!lines.length) return null;
+    var d = parseDiagram(t);
+    if (!d.bad.length && d.edges.length >= 1 && d.edges.length <= 11) return { kind: 'diagram', edges: d.edges };
+    var c = parseChart(t);
+    if (lines.length >= 2 && !c.bad.length && c.rows.length <= 11 && c.rows.every(function (r) { return r.value >= 0; })) return { kind: 'chart', rows: c.rows };
+    if (lines.length >= 2 && lines.length <= 5) return { kind: 'points', points: lines };
+    var nums = numbersIn(t).filter(function (x, k, a) { return a.indexOf(x) === k; });
+    if (nums.length === 1) return { kind: 'number', number: nums[0], caption: '' };
+    return null;
+  }
+  // What a middle section shows: {slide, auto}. A photo or "none" on his word -> no slide; his own slide -> it;
+  // otherwise the slide picked from his text (auto true), or null.
+  function slideOf(s) {
+    if (!s || s.kind !== 'middle' || s.photo || s.noSlide) return { slide: null, auto: false };
+    if (s.slide) return { slide: s.slide, auto: false };
+    return { slide: autoSlide(s.text), auto: true };
   }
 
   // ---- the cover (0.25): his picture for the film's first 2.0 s (the desktop's opening card, s00). film.cover = true
@@ -400,7 +439,7 @@
     clean: clean, wordsOf: wordsOf, countWords: countWords, paragraphs: paragraphs,
     newFilm: newFilm, split: split, fromText: fromText, setText: setText, setTitle: setTitle, setLength: setLength, setRate: setRate,
     answerPlan: answerPlan, applyAnswer: applyAnswer, addSection: addSection, removeSection: removeSection, moveSection: moveSection, label: label, ensureKeys: ensureKeys,
-    SLIDE_KINDS: SLIDE_KINDS, CODE_MAX: CODE_MAX, parseChart: parseChart, parseDiagram: parseDiagram, setSlide: setSlide,
+    SLIDE_KINDS: SLIDE_KINDS, CODE_MAX: CODE_MAX, parseChart: parseChart, parseDiagram: parseDiagram, setSlide: setSlide, autoSlide: autoSlide, slideOf: slideOf, numbersIn: numbersIn,
     PHOTO_MOVES: PHOTO_MOVES, setPhoto: setPhoto, COVER_KEY: COVER_KEY, setCover: setCover,
     longCodeLines: longCodeLines, slideProblems: slideProblems, codeProposal: codeProposal, allowance: allowance, budget: budget, toJSON: toJSON, fromJSON: fromJSON,
     folderName: folderName, slug: slug, exportFiles: exportFiles, utf8: utf8 };

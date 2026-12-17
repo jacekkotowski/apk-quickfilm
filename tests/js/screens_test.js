@@ -100,7 +100,8 @@ async function main() {
   const tallest = await js('Math.max.apply(null,[].slice.call(document.querySelectorAll("button,a.btn,select")).filter(function(e){return e.offsetParent}).map(function(e){return e.getBoundingClientRect().height}))');
   check('every button on the Write screen is at most 30 px tall', tallest <= 30, tallest);
   const rows = await js('document.querySelectorAll("#sections .card:nth-child(2) .bar").length');
-  check('a middle section has its Record, Slide, ↑ ↓ ✕ in one row', rows === 1 && (await js('!!document.querySelector("#sections .card:nth-child(2) .ctl select")')), rows);
+  check('a middle section has its Record, Slide, ↑ ↓ ✕ in one row', rows === 1 && (await js('[].slice.call(document.querySelectorAll("#sections .card:nth-child(2) .ctl button")).some(function(b){return b.textContent==="Slide 1"})')), rows);
+  check('a middle section shows no slide fields until its Slide button is tapped (0.28)', (await js('[].slice.call(document.querySelectorAll("#sections .card:nth-child(2) select, #sections .card:nth-child(2) .slidepanel textarea")).filter(function(e){return e.offsetParent}).length')) === 0);
   check('the top bar shows the seconds of speech against the target', /^· [\d.]+ \/ 60 s$/.test(await txt('#allow')), await txt('#allow'));
   await tap('Add section');
   await tap('✕ 2');
@@ -257,7 +258,8 @@ async function main() {
   await tap('Save');
   const pickKind = function (i, k) { return js('(function(){var s=document.getElementById("slide-' + i + '");s.value=' + JSON.stringify(k) + ';s.dispatchEvent(new Event("change"))})()'); };
   const savedSlide = async function () { return JSON.parse(await js('localStorage.getItem("qf.film.' + id2 + '")')).sections[1].slide; };
-  check('a voice section offers the slide picker, starting at None', (await val('#slide-1')) === 'none' && (await savedSlide()) === undefined);
+  await tap('Slide 1');
+  check('a voice section offers the slide picker, starting at Auto', (await val('#slide-1')) === 'auto' && (await savedSlide()) === undefined);
   await pickKind(1, 'code');
   await type('#sl1-a', 'x <- 1\nabcdefghijklmnopqrs');
   await type('#sl1-b', 'x + 1');
@@ -270,9 +272,10 @@ async function main() {
   await tap('Save');
   check('the good chart lines are saved as rows', JSON.stringify((await savedSlide()).rows) === JSON.stringify([{ label: 'Ala', value: 3 }, { label: 'Pies', value: 2.5 }]), JSON.stringify(await savedSlide()));
   await go('write.html?id=' + id2);
+  await tap('Slide 1');
   check('the slide survives a reload and shows its fields', (await val('#slide-1')) === 'chart' && (await val('#sl1-rows')) === 'Ala: 3\nPies: 2.5', await val('#sl1-rows'));
   await pickKind(1, 'none'); await tap('Save');
-  check('None removes the slide', (await savedSlide()) === undefined);
+  check('None removes the slide and keeps "no slide" in the film', (await savedSlide()) === undefined && JSON.parse(await js('localStorage.getItem("qf.film.' + id2 + '")')).sections[1].noSlide === true);
   // ---- 0.21: a photo on a voice section (a stub phone: the gallery, the camera and the copy are Java, not tested here) ----
   await js('(function(){var st=window.__st=window.__st||{}; window.Android=window.Android||{}; st.photoCalls=[]; st.made=null;'
     + ' window.Android.photoPick=function(id,key){st.photoCalls.push(["pick",id,key]);return "asking";};'

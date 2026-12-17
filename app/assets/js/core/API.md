@@ -69,10 +69,8 @@ reads as `auto`. `setPhoto(film, i, photo|null)`. The picture is not in the film
 | `points` | empty frame (`""`); + point 1; + point 2; ... (blank lines skipped) |
 | `number` | number; + caption (if any) |
 
-- `render(slide, {engine})` -> Promise of `{engine: 'manim-web'|'canvas', why, kind, steps, texts, pngs: [data URL], bounds}`.
-  Drawn with the vendored manim-web (one `Text` per block in a 5.625 x 10 unit scene, 192 px per unit, placed on whole
-  pixels: then as sharp as Canvas 2D, measured in `tests/js/slides_test.js`). If manim-web or WebGL fails, the same
-  layout is drawn with Canvas 2D and `why` says what failed; `{engine: 'canvas'}` asks for Canvas 2D. Dark frame
+- `render(slide, {said})` -> Promise of `{engine: 'canvas', why: '', kind, steps, texts, pngs: [data URL], bounds}`.
+  Drawn with Canvas 2D (0.28; manim-web until 0.27, removed: same layout, mean difference 0.06-0.56 of 255). Dark frame
   `#14202e`, text `#e8edf3`, serif (Maker's text card). Text is shrunk in 4 px steps until it fits x 90-990, y 200-1720,
   and the drawn bounds are checked again (throws if outside).
 - `layout(slide, measure)` -> `{kind, steps, texts, items}` (no DOM; `measure(text, px)` = line width).
@@ -164,3 +162,12 @@ file; only the three names are allowed). Errors start with `error:`. Files: `<fi
 The prompts pack (`prompts/` in the repo) is copied into the APK at build time as
 `assets/prompts/`, readable by the page at `prompts/write.md` etc. (`text/plain`). Not under
 `app/assets` in the repo, so on the PC the page does not see it.
+
+## 0.28: the slide picked from his text (film.js)
+
+- `autoSlide(text)` -> a slide or null, by plain rules on his written text, in this order: every line "A -> B" ->
+  diagram; 2-11 lines "name: number" -> chart; 2-5 lines -> points (his lines word for word); exactly one distinct
+  number in the text -> number (alone, no caption); else null (the text card). `numbersIn(text)` lists the numbers.
+- `slideOf(section)` -> `{slide, auto}`: a photo or `noSlide` -> null; his own `slide` -> it; else `autoSlide(text)`.
+- `section.noSlide = true`: None on his word. `setSlide(film, i, {kind: 'none'})` sets it, `setSlide(film, i, null)`
+  goes back to Auto, any real slide clears it.

@@ -1,11 +1,4 @@
 
-## Step 0 (d): slide test (app/assets/slide, app/assets/vendor/manim-web)
-
-| what | version | licence | where |
-|---|---|---|---|
-| manim-web (browser build + its two static chunks; three.js 0.186 is bundled inside) | 0.42.0, npm | MIT, (c) 2025 Narek Maloyan | app/assets/vendor/manim-web/ (LICENSE there) |
-| Open Sans (sans text; stands in for Segoe UI) | @fontsource/open-sans 5.3.1 | SIL OFL 1.1 | app/assets/slide/fonts/ (LICENSE-OpenSans.txt) |
-| JetBrains Mono (code; stands in for Consolas) | @fontsource/jetbrains-mono 5.3.1 | SIL OFL 1.1 | app/assets/slide/fonts/ (LICENSE-JetBrainsMono.txt) |
 # Third-party code
 
 The Android app uses no libraries. Vendored files (page code only):
@@ -38,3 +31,8 @@ CI uses the GitHub Action `reactivecircus/android-emulator-runner` (MIT) for the
   export, int8 `onnx/model_quantized.onnx`, 27258801 bytes, sha256
   `fcf51f1b230362b28690bb9d1809bf0431f29cad20534e3f589bd7285547f20d`, Apache-2.0),
   kept as `files/depth-small-int8.onnx`.
+
+## Removed
+
+- manim-web 0.42.0 (MIT) and the step 0 (d) fonts: removed in 0.28. Slides are drawn with Canvas 2D, which drew
+  the same layout (mean difference 0.06-0.56 of 255 on the four test slides, measured at c13a748).

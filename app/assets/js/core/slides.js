@@ -4,8 +4,7 @@
 // code = [A, + B under it] (B where he says the cross word); chart = [empty frame, + one bar per row];
 // diagram = [first box, + one arrow (and its new box) per line "A -> B"].
 // Each step's text (slide.json "texts") is what Maker shares the speaking time by (Captions.java, by letters).
-// Drawn with the vendored manim-web (three.js WebGL); where WebGL or manim-web fails the same layout is drawn with
-// Canvas 2D, and the result names the engine used. Text never overflows: one size per block, shrunk in 4 px steps
+// Drawn with Canvas 2D (0.28; manim-web drew it before, the same layout). Text never overflows: one size per block, shrunk in 4 px steps
 // until every line is inside the frame, then the drawn bounds are measured again.
 // Plain script (window.QFSlides; node: require). layout() needs no DOM; render() needs a browser.
 (function (root) {
@@ -17,14 +16,10 @@
   var MARGIN = 90, TOP = 200;                   // the text stays in x 90..990, y 200..1720
   var MAXW = W - 2 * MARGIN, MAXH = H - 2 * TOP;
   var LH = 1.25;                                // line height, times the font size
-  // manim-web: 192 pixels per scene unit. At this scale (and at whole-pixel positions) its text texture lands one
-  // texel per pixel; measured in headless Chrome at pixel ratio 1 and 2.625: the steepest edge step 206 of 255, as
-  // Canvas 2D's fillText (without the snap: 134, visibly soft).
-  var UNIT = 192;
   var KINDS = ['title', 'points', 'number', 'code', 'chart', 'diagram'];
   var MONO = 'monospace';                       // code
   var ACCENT = '#f2b134';                       // the chart's bars
-  var LINE = 6;                                 // pixels of a box's edge or an arrow; manim-web strokeWidth 3 (measured: 2 px per unit)
+  var LINE = 6;                                 // pixels of a box's edge or an arrow
   var MAX_STEPS = 12;                           // Slides.MAX_STEPS
 
   function fontOf(px, font) { return px + 'px ' + (font || FONT); }
@@ -45,8 +40,7 @@
   }
   function widest(lines, px, measure) { return lines.reduce(function (m, l) { return Math.max(m, measure(l, px)); }, 0); }
 
-  // Sizes are multiples of 4: manim-web sets the font in whole points of size * 2 or * 4 (its pixel ratio), so these
-  // sizes come out exact there as well.
+  // Sizes are multiples of 4 (kept from manim-web, 0.14-0.27, so the layouts stay as they were).
   function down4(px) { return Math.max(4, Math.floor(px / 4) * 4); }
 
   // One block of text, as large as allowed (maxPx) and no larger than fits maxW x maxH.
@@ -272,7 +266,7 @@
     return [b[0] - dx / l * TIP, b[1] - dy / l * TIP];
   }
 
-  // Canvas 2D: the same lines at the same places as manim-web draws them (textBaseline top, line n at y + n * px * LH).
+  // Canvas 2D: textBaseline top, line n at y + n * px * LH.
   function drawCanvas(lay) {
     var c = document.createElement('canvas'); c.width = W; c.height = H;
     var x = c.getContext('2d'), out = [];
@@ -306,87 +300,15 @@
     return { pngs: out, bounds: lay.items.map(boundsOf) };
   }
 
-  var manim = null;
-  function loadManim() {
-    if (!manim) manim = import(new URL('vendor/manim-web/manim-web.browser.js', document.baseURI).href);
-    return manim;
-  }
-
-  // Bright pixels in a 54 x 96 copy of the WebGL canvas: zero means it drew nothing.
-  function brightPixels(canvas) {
-    var s = document.createElement('canvas'); s.width = 54; s.height = 96;
-    var x = s.getContext('2d'); x.drawImage(canvas, 0, 0, 54, 96);
-    var d = x.getImageData(0, 0, 54, 96).data, n = 0;
-    for (var i = 0; i < d.length; i += 4) if (d[i] + d[i + 1] + d[i + 2] > 360) n++;
-    return n;
-  }
-
-  // manim-web: one Text per item in a 1080x1920 scene of 5.625 x 10 units, placed on whole pixels, one capture per step.
-  async function drawManim(lay) {
-    var M = await loadManim();
-    var box = document.createElement('div');
-    box.style.cssText = 'position:fixed;left:-20000px;top:0;width:' + W + 'px;height:' + H + 'px;pointer-events:none';
-    document.body.appendChild(box);
-    var scene = null;
-    try {
-      scene = new M.Scene(box, { width: W, height: H, frameWidth: W / UNIT, frameHeight: H / UNIT, backgroundColor: BG,
-        preserveDrawingBuffer: true, autoResize: false, autoRender: false, pixelRatio: 1, pauseRenderingWhenHidden: false });
-      var canvas = box.querySelector('canvas');
-      if (!canvas || canvas.width !== W || canvas.height !== H) throw new Error('manim-web made no 1080x1920 canvas');
-      var U = function (px, py) { return [(px - W / 2) / UNIT, (H / 2 - py) / UNIT, 0]; };
-      var objs = lay.items.map(function (it) {
-        if (it.type === 'rect') {
-          var c = U(it.x + it.w / 2, it.y + it.h / 2), o = { width: it.w / UNIT, height: it.h / UNIT, center: c,
-            color: it.fill || it.stroke, fillOpacity: it.fill ? 1 : 0, strokeWidth: it.stroke ? LINE / 2 : 0 };
-          it.drawn = boundsOf(it);
-          if (it.radius) { o.cornerRadius = it.radius / UNIT; return [new M.RoundedRectangle(o)]; }
-          return [new M.Rectangle(o)];
-        }
-        if (it.type === 'arrow') {
-          it.drawn = boundsOf(it);
-          var p = it.pts, segs = [];
-          for (var i = 0; i < p.length - 2; i++) segs.push(new M.Line({ start: U(p[i][0], p[i][1]), end: U(p[i + 1][0], p[i + 1][1]), color: FG, strokeWidth: LINE / 2 }));
-          var a = p[p.length - 2], b = p[p.length - 1];
-          segs.push(new M.Arrow({ start: U(a[0], a[1]), end: U(b[0], b[1]), color: FG, strokeWidth: LINE / 2, tipLength: TIP / UNIT, tipWidth: TIPW / UNIT }));
-          return segs;
-        }
-        // manim-web 0.42 sets the font in points (size x 4/3 pixels) but spaces lines and pads by the point number, so
-        // its line height is given as LH / 0.75 and its padding is 0.2 x 0.75 of the pixel size (Text._measureText).
-        var t = new M.Text({ text: it.lines.join('\n'), fontSize: it.px * 72 / UNIT, color: FG, fontFamily: it.font || FONT, lineHeight: LH / 0.75, textAlign: it.align });
-        // The text's own box on whole pixels.
-        var mw = t.getWidth() * UNIT, mh = t.getHeight() * UNIT, pad = 0.15 * it.px;
-        var left = Math.round(it.x - pad), top = Math.round(it.y - pad);
-        t.moveTo([(left + mw / 2 - W / 2) / UNIT, (H / 2 - (top + mh / 2)) / UNIT, 0]);
-        it.drawn = [left + pad, top + pad, left + mw - pad, top + mh - pad];
-        return [t];
-      });
-      var out = [];
-      for (var k = 0; k < lay.steps; k++) {
-        lay.items.forEach(function (it, i) { if (it.step === k) objs[i].forEach(function (o) { scene.add(o); }); });
-        scene.render();
-        if (lay.items.some(function (it) { return it.step <= k && (it.type || it.lines.join('').trim()); }) && brightPixels(canvas) === 0) throw new Error('manim-web drew nothing');
-        out.push(canvas.toDataURL('image/png'));
-      }
-      return { pngs: out, bounds: lay.items.map(function (it) { return it.drawn; }) };
-    } finally {
-      try { if (scene) scene.dispose(); } catch (e) {}
-      box.remove();
-    }
-  }
-
-  // Draws the slide: {engine: 'manim-web'|'canvas', why (why not manim-web), kind, steps, texts, pngs: [data URL],
-  // bounds: [[left, top, right, bottom]] of every text block as drawn}. opts.engine 'canvas' skips manim-web.
+  // Draws the slide: {engine: 'canvas', kind, steps, texts, pngs: [data URL], bounds: [[left, top, right, bottom]] of every
+  // text block}. 0.28: Canvas 2D only (manim-web removed, 3.4 MB; it drew the same layout, mean difference under 3 of 255).
   // opts.said: the section's words (a code slide's B appears where he says its cross word).
   async function render(slide, opts) {
     opts = opts || {};
-    var lay = layout(slide, canvasMeasure(), opts.said), d = null, engine = 'manim-web', why = '';
-    if (opts.engine !== 'canvas') {
-      try { d = await drawManim(lay); } catch (e) { why = String(e && e.message || e); d = null; }
-    } else why = 'asked for Canvas 2D';
-    if (!d) { engine = 'canvas'; d = drawCanvas(lay); }
+    var lay = layout(slide, canvasMeasure(), opts.said), d = drawCanvas(lay);
     var out = d.bounds.filter(function (b) { return !inside(b); });
     if (out.length) throw new Error('slide text outside the frame: ' + JSON.stringify(out));
-    return { engine: engine, why: why, kind: lay.kind, steps: lay.steps, texts: lay.texts, pngs: d.pngs, bounds: d.bounds, cross: lay.cross };
+    return { engine: 'canvas', why: '', kind: lay.kind, steps: lay.steps, texts: lay.texts, pngs: d.pngs, bounds: d.bounds, cross: lay.cross };
   }
 
   // ---- files on the phone: films/<film>/<key>/slide/stepN.png and slide.json (Slides.java) ----
@@ -406,7 +328,7 @@
   // No slide for this section: the film shows the text card (an empty slide.json removes the folder).
   function remove(bridge, filmId, key) { return String(bridge.saveResult(folder(filmId, key) + 'slide.json', '')); }
 
-  var api = { W: W, H: H, MARGIN: MARGIN, TOP: TOP, LH: LH, UNIT: UNIT, KINDS: KINDS, BG: BG, FG: FG, ACCENT: ACCENT, LINE: LINE, splitAt: splitAt, boundsOf: boundsOf,
+  var api = { W: W, H: H, MARGIN: MARGIN, TOP: TOP, LH: LH, KINDS: KINDS, BG: BG, FG: FG, ACCENT: ACCENT, LINE: LINE, splitAt: splitAt, boundsOf: boundsOf,
     wrap: wrap, fitBlock: fitBlock, layout: layout, inside: inside, render: render, save: save, remove: remove, folder: folder };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.QFSlides = api;
 })(typeof window !== 'undefined' ? window : this);

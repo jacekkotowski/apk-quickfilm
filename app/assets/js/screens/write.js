@@ -66,16 +66,16 @@
       card.appendChild(head);
       var ta = el('textarea'); ta.id = 'sec-' + i; ta.value = s.text;
       ta.setAttribute('aria-label', (i === 0 ? 'Intro' : i === n - 1 ? 'Outro' : 'Section ' + name) + ' text');
-      ta.addEventListener('input', function () { F.setText(film, i, ta.value); touchDirty(); refreshNumbers(); grow(ta); });
+      ta.addEventListener('input', function () { F.setText(film, i, ta.value); touchDirty(); refreshNumbers(); grow(ta); slideStat(i); });
       card.appendChild(ta);
       var ov = el('div', 'overtext'); card.appendChild(ov);
-      // One row of controls: Record, Camera, the slide's kind, then ↑ ↓ ✕ (✕ always asks first).
+      // One row of controls: Record, Camera, Slide (0.28: opens the slide's panel), then ↑ ↓ ✕ (✕ always asks first).
       var bar = recordRow(i);
       bar.className = 'bar ctl';
       card.appendChild(bar);
       if (i > 0 && i < n - 1) {
-        var sb = slideBox(i), pick = sb.querySelector('select');
-        if (pick) bar.insertBefore(pick, bar.lastChild);
+        var sb = slideBox(i), open = sb.querySelector('.slideopen');
+        if (open) bar.insertBefore(open, bar.lastChild);
         var up = btn('↑ ' + name, 'alt', function () { F.moveSection(film, i, i - 1); touchDirty(); renderSections(); });
         var down = btn('↓ ' + name, 'alt', function () { F.moveSection(film, i, i + 1); touchDirty(); renderSections(); });
         var rm = btn('✕ ' + name, 'alt', function () { askRemove(i, bar); });
@@ -119,8 +119,10 @@
     bar.appendChild(el('span', 'count', takesText(s.key)));
     return bar;
   }
-  // ---- slide (0.14): a voice section (camera None) may have a template instead of the text card. ----
-  var KIND_NAME = { none: 'None', photo: 'Photo', title: 'Title', points: 'Points', number: 'Number', code: 'Code', chart: 'Chart', diagram: 'Diagram' };
+  // ---- slide (0.14): a voice section (camera None) may have a template instead of the text card. 0.28: Auto (the
+  // default) picks it from his text (film.js autoSlide); the kind and its fields sit in a panel that "Slide N" opens,
+  // so the page shows one row per section. Next to the button: what the film will show, and the last step small. ----
+  var KIND_NAME = { auto: 'Auto', none: 'None', photo: 'Photo', title: 'Title', points: 'Points', number: 'Number', code: 'Code', chart: 'Chart', diagram: 'Diagram' };
   function field(box, id, labelText, value, multi, onInput) {
     var lab = el('label', '', labelText); lab.setAttribute('for', id);
     var f = multi ? el('textarea') : el('input'); f.id = id; if (!multi) f.type = 'text';
@@ -128,13 +130,39 @@
     f.addEventListener('input', function () { onInput(f.value); });
     box.appendChild(lab); box.appendChild(f); return f;
   }
+  var openSlide = {};   // section key -> its panel is open
+  // What the section will show, in a few words: "Auto: Points", "Auto: no slide", "Chart", "None", "Photo".
+  function slideStat(i) {
+    var s = film.sections[i], st = $('slidestat-' + i);
+    if (!st || !s) return;
+    var o = F.slideOf(s), auto = !s.photo && !s.slide && !s.noSlide;
+    st.textContent = s.photo ? 'Photo' : auto ? 'Auto: ' + (o.slide ? KIND_NAME[o.slide.kind] : 'no slide') : s.noSlide ? 'None' : KIND_NAME[s.slide.kind];
+    var why = $('slideauto-' + i);
+    if (why) why.textContent = !auto ? '' : o.slide ? 'Picked from your text: ' + KIND_NAME[o.slide.kind] + '. Choose a kind to change it.'
+      : 'Your text has no lines, arrows, "name: number" lines or a single number, so the film shows the text card. Choose a kind to make a slide.';
+    var th = $('slidethumb-' + i), r = previews[s.key];
+    if (th) { th.textContent = ''; if (r && r.pngs.length) { var im = el('img'); im.src = r.pngs[r.pngs.length - 1]; im.alt = 'Slide ' + F.label(film, i); im.className = 'thumb'; th.appendChild(im); } }
+  }
   function slideBox(i) {
-    var s = film.sections[i], box = el('div', 'slidebox');
+    var s = film.sections[i], box = el('div', 'slidebox'), lab = F.label(film, i);
     if (cameraOf(s) !== 'none') return box;   // a camera section shows its own picture
-    var sl = s.slide, kind = s.photo ? 'photo' : sl ? sl.kind : 'none';
-    var pick = el('select'); pick.id = 'slide-' + i; pick.setAttribute('aria-label', 'Slide of section ' + F.label(film, i));
+    var sl = s.slide, kind = s.photo ? 'photo' : sl ? sl.kind : s.noSlide ? 'none' : 'auto';
+    var panel = el('div', 'slidepanel'); panel.id = 'slidepanel-' + i;
+    var head = el('span', 'slideopen');
+    var openBtn = btn('Slide ' + lab, openSlide[s.key] ? 'on' : 'alt', function () {
+      openSlide[s.key] = !openSlide[s.key]; panel.style.display = openSlide[s.key] ? '' : 'none'; openBtn.className = openSlide[s.key] ? 'on' : 'alt';
+    });
+    openBtn.setAttribute('aria-expanded', openSlide[s.key] ? 'true' : 'false');
+    var stat = el('span', 'count'); stat.id = 'slidestat-' + i;
+    var thumb = el('span', 'slidethumb'); thumb.id = 'slidethumb-' + i;
+    head.appendChild(openBtn); head.appendChild(thumb); head.appendChild(stat);
+    box.appendChild(head);
+    panel.style.display = openSlide[s.key] ? '' : 'none';
+    box.appendChild(panel);
+    var pick = el('select'); pick.id = 'slide-' + i; pick.setAttribute('aria-label', 'Slide of section ' + lab);
     Object.keys(KIND_NAME).forEach(function (k) { var o = el('option', '', 'Slide: ' + KIND_NAME[k]); o.value = k; if (k === kind) o.selected = true; pick.appendChild(o); });
-    box.appendChild(pick);
+    panel.appendChild(pick);
+    var autoWhy = el('div', 'small'); autoWhy.id = 'slideauto-' + i; panel.appendChild(autoWhy);
     var fields = el('div'), problems = el('div', 'overtext slideprob');
     // The fields are text boxes; what is parsed from them is saved in the film. A chart or diagram line that does not parse is named, and not saved.
     function put(next) {
@@ -143,6 +171,7 @@
       if (cur && cur.kind === 'chart') msg = msg.concat(F.parseChart(chartText).bad.map(function (b) { return 'Line ' + b.line + ' is not "name: value": ' + b.text; }));
       if (cur && cur.kind === 'diagram') msg = msg.concat(F.parseDiagram(diagramText).bad.map(function (b) { return 'Line ' + b.line + ' is not "A -> B": ' + b.text; }));
       problems.textContent = msg.join(' ');
+      slideStat(i);
     }
     var chartText = sl && sl.kind === 'chart' ? sl.rows.map(function (r) { return r.label + ': ' + r.value; }).join('\n') : '';
     var diagramText = sl && sl.kind === 'diagram' ? sl.edges.map(function (e) { return e.from + ' -> ' + e.to; }).join('\n') : '';
@@ -171,19 +200,23 @@
       }
       var cs = film.sections[i].slide;
       problems.textContent = F.slideProblems(cs).join(' ');
+      slideStat(i);
     }
     pick.addEventListener('change', function () {
       kind = pick.value; var old = film.sections[i].slide;
       if (kind === 'photo') { F.setPhoto(film, i, film.sections[i].photo || { move: 'auto' }); touchDirty(); build(); return; }
       if (film.sections[i].photo) F.setPhoto(film, i, null);
-      if (kind === 'none') F.setSlide(film, i, null);
+      if (kind === 'auto') F.setSlide(film, i, null);
+      else if (kind === 'none') F.setSlide(film, i, { kind: 'none' });
       else if (!old || old.kind !== kind) F.setSlide(film, i, { kind: kind });
       touchDirty(); build();
     });
-    build();
     var prev = el('div', 'slideprev'); prev.id = 'slideprev-' + i;
-    box.appendChild(fields); box.appendChild(problems); box.appendChild(prev);
+    panel.appendChild(fields); panel.appendChild(problems); panel.appendChild(prev);
     showPreview(prev, s.key);
+    // The panel is not in the page yet: slideStat finds its parts by id once renderSections has added the card.
+    build();
+    setTimeout(function () { slideStat(i); }, 0);
     return box;
   }
 
@@ -276,24 +309,26 @@
       row.appendChild(im);
     });
     box.appendChild(row);
-    box.appendChild(el('div', 'small', r.steps + (r.steps === 1 ? ' step' : ' steps') + ', drawn with ' + r.engine + (r.why && r.engine === 'canvas' ? ' (' + r.why + ')' : '')));
+    box.appendChild(el('div', 'small', r.steps + (r.steps === 1 ? ' step' : ' steps') + (r.auto ? ', picked from your text' : '')));
     if (r.kind === 'code') box.appendChild(el('div', 'small' + (r.cross ? '' : ' bad'), r.cross ? 'B appears when you say the cross word.'
       : 'The cross word is not in your text, so B appears after a share of your speech as long as A\'s code.'));
   }
   function drawOne(i) {
-    var s = film.sections[i], sl = s.slide, br = window.Android && window.Android.savePng ? window.Android : null;
+    var s = film.sections[i], o = F.slideOf(s), sl = o.slide, br = window.Android && window.Android.savePng ? window.Android : null;
+    // 0.28: a picked slide (Auto) only for a voice section; a camera section shows his face.
+    if (o.auto && cameraOf(s) !== 'none') sl = null;
     // A code slide's steps are timed by his words around the cross word, so his text is part of what was drawn.
     var ready = !!sl && S.KINDS.indexOf(sl.kind) >= 0 && !F.slideProblems(sl).length, sig = ready ? JSON.stringify(sl) + (sl.kind === 'code' ? '|' + s.text : '') : '';
     if (drawn[s.key] === sig) return Promise.resolve();
     if (!ready) {
       if (br) S.remove(br, film.id, s.key);
-      delete previews[s.key]; drawn[s.key] = ''; showPreview($('slideprev-' + i), s.key);
+      delete previews[s.key]; drawn[s.key] = ''; showPreview($('slideprev-' + i), s.key); slideStat(i);
       return Promise.resolve();
     }
     return S.render(sl, { said: s.text }).then(function (r) {
       if (br) S.save(br, film.id, s.key, r);
-      previews[s.key] = r; drawn[s.key] = sig; showPreview($('slideprev-' + i), s.key);
-      log('QF slide drawn ' + s.key + ' ' + r.kind + ' ' + r.steps + ' steps with ' + r.engine + (r.why ? ' (' + r.why + ')' : ''));
+      r.auto = o.auto; previews[s.key] = r; drawn[s.key] = sig; showPreview($('slideprev-' + i), s.key); slideStat(i);
+      log('QF slide drawn ' + s.key + ' ' + r.kind + ' ' + r.steps + ' steps' + (o.auto ? ' (picked from the text)' : ''));
     }, function (e) {
       if (br) S.remove(br, film.id, s.key);
       delete previews[s.key]; drawn[s.key] = '';
