@@ -83,11 +83,33 @@ final class Captions {
      * When speech is null (none found), the lines share the whole section.
      */
     static List<Cap> place(List<String> lines, boolean[] speech, int sectionFrames) {
-        List<Cap> out = new ArrayList<>();
-        if (lines.isEmpty() || sectionFrames <= 0) return out;
-        double secs = sectionFrames / (double) Cut.FPS;
+        if (lines.isEmpty() || sectionFrames <= 0) return new ArrayList<>();
         double[][] sh = share(lines, speech, sectionFrames);
-        double[] start = sh[0], end = sh[1];
+        return placeAt(lines, sh[0], sh[1], sectionFrames);
+    }
+
+    /**
+     * 0.29: the lines on his words' times (Words.timed): a line from its first word's start to its last word's end,
+     * then the same lead, tail, reading time and hold as the letters rule. Null when the lines do not hold exactly his
+     * timed words (then the caller uses place).
+     */
+    static List<Cap> timed(List<String> lines, Words.Timed t, int sectionFrames) {
+        if (t == null || lines.isEmpty() || sectionFrames <= 0) return null;
+        double[] start = new double[lines.size()], end = new double[lines.size()];
+        int at = 0;
+        for (int i = 0; i < lines.size(); i++) {
+            int n = lines.get(i).split(" ").length;
+            if (at + n > t.words.size()) return null;
+            start[i] = t.s[at]; end[i] = t.e[at + n - 1]; at += n;
+        }
+        if (at != t.words.size()) return null;
+        return placeAt(lines, start, end, sectionFrames);
+    }
+
+    /** Lines with the speech each one covers (seconds from the section's start) as captions on film frames. */
+    private static List<Cap> placeAt(List<String> lines, double[] start, double[] end, int sectionFrames) {
+        List<Cap> out = new ArrayList<>();
+        double secs = sectionFrames / (double) Cut.FPS;
         for (int i = 0; i < lines.size(); i++) {
             double s = Math.max(0, start[i] - LEAD);
             double next = i + 1 < lines.size() ? Math.max(0, start[i + 1] - LEAD) : secs;

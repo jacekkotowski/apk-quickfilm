@@ -6,7 +6,7 @@ export LC_ALL=C.UTF-8
 cd "$(dirname "$0")/.."
 S=app/src/pl/quickfilm; O=out_test; rm -rf $O; mkdir -p $O
 CORE=$(sed "s#^#$S/#" tests/core.txt)
-javac -nowarn --release 11 -encoding UTF-8 -d $O $CORE tests/T.java tests/RecT.java tests/AiT.java tests/MixT.java tests/PhotoT.java 2>&1 | grep -v "^Picked up" || true
+javac -nowarn --release 11 -encoding UTF-8 -d $O $CORE tests/T.java tests/RecT.java tests/AiT.java tests/MixT.java tests/PhotoT.java tests/WordsT.java 2>&1 | grep -v "^Picked up" || true
 [ -f $O/pl/quickfilm/T.class ] || { echo "Test compile failed"; exit 1; }
 java -cp $O pl.quickfilm.T 2>&1 | grep -v "^Picked up"; [ "${PIPESTATUS[0]}" = 0 ]
 # Step 2 (record): the voice chain at 48 kHz, the second gate, the prompter's follow, WAV, takes.
@@ -17,6 +17,8 @@ java -cp $O pl.quickfilm.AiT 2>&1 | grep -v "^Picked up"; [ "${PIPESTATUS[0]}" =
 java -cp $O pl.quickfilm.MixT 2>&1 | grep -v "^Picked up"; [ "${PIPESTATUS[0]}" = 0 ]
 # 0.21: photo moves (the desktop's moves.py) and a section's photo file.
 java -cp $O pl.quickfilm.PhotoT 2>&1 | grep -v "^Picked up"; [ "${PIPESTATUS[0]}" = 0 ]
+# 0.29: his words timed by Whisper (the page), moved onto the film, captions and slide steps on them.
+java -cp $O pl.quickfilm.WordsT 2>&1 | grep -v "^Picked up"; [ "${PIPESTATUS[0]}" = 0 ]
 # The page's core (app/assets/js/core): plain node, no packages.
 node tests/js/core_test.js
 node tests/js/screens_test.js

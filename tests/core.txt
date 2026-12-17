@@ -24,3 +24,4 @@ Photos.java
 Parallax.java
 Cover.java
 Speed.java
+Words.java

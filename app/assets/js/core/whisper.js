@@ -1,4 +1,4 @@
-// 0.29, Whisper step 0: when each word of a take is said, on the phone, to measure before anything is built on it.
+// 0.29: when each word of a take is said, on the phone. Since 0.29.1 Make film uses base + align (his decision, 2026-12-17).
 // Two ways, both on the same model (openai Whisper tiny or base, int8 ONNX from onnx-community/whisper-*_timestamped,
 // MIT), on the onnxruntime-web 1.31.1 already in the APK (wasm, 1 thread, as depth):
 //  - transcribe: greedy decoding of what he said, then each word's time from the cross-attention (the same DTW as

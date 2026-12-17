@@ -1,0 +1,92 @@
+package pl.quickfilm;
+
+import java.io.File;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+
+/** PC tests for 0.29 proper: his words timed by Whisper (Words), captions and slide steps on those times.
+ *  Synthetic data only. Each test's name is a sentence that must be true. */
+public class WordsT {
+    static int pass = 0, fail = 0;
+    static void ok(String sentence, boolean cond, Object detail) {
+        if (cond) pass++; else { fail++; System.out.println("FAIL " + sentence + " -> " + detail); }
+    }
+    static Words.W w(String t, double s, double e) { return new Words.W(t, s, e); }
+    static List<double[]> spans(double... a) { List<double[]> l = new ArrayList<>(); for (int i = 0; i + 1 < a.length; i += 2) l.add(new double[] { a[i], a[i + 1] }); return l; }
+
+    public static void main(String[] args) throws Exception {
+        // ---- the desktop's snap_to_pauses (film/ffilm/voice.py), same numbers ----
+        List<Words.W> sn = Words.snap(Arrays.asList(w("Hello", 0.0, 0.9), w("world", 1.0, 1.4)), spans(0.0, 0.5));
+        ok("a window's first word, put at 0 by the alignment, moves to where the pause before it ends", Math.abs(sn.get(0).s - 0.5) < 1e-9, sn.get(0));
+        ok("a word not touching a pause keeps its start", Math.abs(sn.get(1).s - 1.0) < 1e-9, sn.get(1));
+        List<Words.W> sn2 = Words.snap(Arrays.asList(w("a", 1.0, 1.1), w("b", 1.2, 1.5)), spans(0.9, 1.15));
+        ok("a word that ends inside the pause was said before it and does not move", Math.abs(sn2.get(0).s - 1.0) < 1e-9, sn2.get(0));
+        List<Words.W> sn3 = Words.snap(Arrays.asList(w("a", 1.0, 2.0), w("b", 1.1, 2.5)), spans(0.9, 1.3));
+        ok("a word never moves onto the next word's start", Math.abs(sn3.get(0).s - 1.0) < 1e-9, sn3.get(0));
+        List<Words.W> sn4 = Words.snap(Arrays.asList(w("a", 0.8, 2.0)), spans(1.0, 1.3));
+        ok("a word up to 0.25 s ahead of a pause moves to its end", Math.abs(sn4.get(0).s - 1.3) < 1e-9, sn4.get(0));
+        List<Words.W> sn5 = Words.snap(Arrays.asList(w("a", 0.7, 2.0)), spans(1.0, 1.3));
+        ok("a word more than 0.25 s ahead of a pause stays", Math.abs(sn5.get(0).s - 0.7) < 1e-9, sn5.get(0));
+
+        // ---- from the take's clock to the section's clock: pauses cut (Tighten), then faster (Speed) ----
+        List<double[]> cuts = spans(2.0, 3.0, 5.0, 5.5);
+        ok("a time before any cut only gets faster", Math.abs(Words.toSection(1.0, cuts, 1.25) - 0.8) < 1e-9, Words.toSection(1.0, cuts, 1.25));
+        ok("a time after a cut loses the cut's length", Math.abs(Words.toSection(4.0, cuts, 1.0) - 3.0) < 1e-9, Words.toSection(4.0, cuts, 1.0));
+        ok("a time after two cuts loses both", Math.abs(Words.toSection(6.0, cuts, 1.25) - 4.5 / 1.25) < 1e-9, Words.toSection(6.0, cuts, 1.25));
+        ok("a time inside a cut goes to the join", Math.abs(Words.toSection(2.5, cuts, 1.0) - 2.0) < 1e-9, Words.toSection(2.5, cuts, 1.0));
+
+        // ---- his words with their times ----
+        String text = "Ninety-five percent accurate. Sounds good, right?";
+        List<Words.W> raw = Arrays.asList(w("Ninety-five", 0.0, 0.6), w("percent", 0.6, 1.0), w("accurate.", 1.0, 1.6),
+            w("Sounds", 3.0, 3.6), w("good,", 3.6, 3.9), w("right?", 3.9, 4.3));
+        Words.Timed t = Words.timed(raw, text, spans(0.0, 0.3, 1.6, 3.1), spans(2.0, 2.9), 1.25);
+        ok("each of his words keeps its spelling from his text", t != null && t.words.equals(Arrays.asList("Ninety-five", "percent", "accurate.", "Sounds", "good,", "right?")), t == null ? null : t.words);
+        ok("his first word starts where the silence before it ends, on the section's clock", t != null && Math.abs(t.s[0] - 0.3 / 1.25) < 1e-9, t == null ? null : t.s[0]);
+        ok("a word Whisper started inside a pause starts at its end, less the shortened pause, 1.25 times sooner", t != null && Math.abs(t.s[3] - (3.1 - 0.9) / 1.25) < 1e-9, t == null ? null : t.s[3]);
+        ok("Whisper's words not matching his word count give no times (the letters rule is used)", Words.timed(raw.subList(0, 5), text, spans(), spans(), 1.0) == null, "");
+
+        // ---- captions on the word times ----
+        List<String> lines = Captions.lines(text);
+        List<Captions.Cap> caps = Captions.timed(lines, t, 120);
+        ok("there is a caption per line of his text", caps.size() == 2, caps);
+        ok("a caption starts 0.1 s before its first word", caps.size() == 2 && caps.get(1).from == (int) Math.round((t.s[3] - Captions.LEAD) * Cut.FPS), caps);
+        ok("a caption's text is his line, word for word", caps.size() == 2 && caps.get(0).text.equals("Ninety-five percent accurate."), caps);
+        ok("a caption stays until 0.3 s after its last word unless the next one starts", caps.size() == 2 && caps.get(0).to == (int) Math.round((t.e[2] + Captions.TAIL) * Cut.FPS), caps);
+
+        // ---- slide steps on the first words of each step ----
+        List<String> texts = Arrays.asList("", "ninety-five percent", "Sounds good");
+        List<String> missing = new ArrayList<>();
+        int[] st = Slides.starts(texts, null, 120, t, missing);
+        ok("a step starts 0.1 s before its first word is said", st[2] == (int) Math.round((t.s[3] - Captions.LEAD) * Cut.FPS), Arrays.toString(st));
+        ok("case and punctuation do not stop a step's words being found", st[1] == Math.max(0, (int) Math.round((t.s[0] - Captions.LEAD) * Cut.FPS)) || st[1] == (int) Math.ceil(Slides.fadeFrames()), Arrays.toString(st));
+        ok("every step found means nothing to report", missing.isEmpty(), missing);
+        List<String> miss2 = new ArrayList<>();
+        int[] st2 = Slides.starts(Arrays.asList("", "something else entirely", "Sounds good"), null, 120, t, miss2);
+        ok("a step whose words he did not say is reported by its text", miss2.size() == 1 && miss2.get(0).contains("something else"), miss2);
+        ok("the steps after a missing one are still found", st2[2] == (int) Math.round((t.s[3] - Captions.LEAD) * Cut.FPS), Arrays.toString(st2));
+        int[] st3 = Slides.starts(texts, null, 120, null, new ArrayList<>());
+        ok("without word times the steps are timed by letters, as before", Arrays.equals(st3, Slides.starts(texts, null, 120)), Arrays.toString(st3));
+
+        // ---- the file beside the take ----
+        File root = Files.createTempDirectory("qfw").toFile();
+        File d = Takes.dir(root, "f1", "s1"); d.mkdirs();
+        File wav = new File(d, "take2.wav"); Files.write(wav.toPath(), new byte[100]);
+        Files.write(new File(d, "pick.txt").toPath(), "take2".getBytes(StandardCharsets.UTF_8));
+        ok("a take with no word times needs them", Words.state(root, "f1", "s1", text).equals("needed"), Words.state(root, "f1", "s1", text));
+        String json = "{\"take\":\"take2\",\"text\":\"" + text + "\",\"model\":\"base\",\"words\":[{\"w\":\"Ninety-five\",\"s\":0,\"e\":0.6}]}";
+        String r = Words.save(root, "f1", "s1", json);
+        ok("the word times are saved beside the picked take", new File(d, "words-take2.json").isFile(), r);
+        ok("saved word times for the same take and text are current", Words.state(root, "f1", "s1", text).equals("current"), Words.state(root, "f1", "s1", text));
+        ok("changing his text makes the word times old", Words.state(root, "f1", "s1", text + " More.").equals("needed"), "");
+        ok("word times for a take that is not the picked one are refused", Words.save(root, "f1", "s1", json.replace("take2", "take1")).startsWith("error:"), "");
+        ok("the words read back are the ones saved", Words.read(d, "take2", text) != null && Words.read(d, "take2", text).get(0).w.equals("Ninety-five"), "");
+        ok("a section without a take has no word times to make", Words.state(root, "f1", "s9", text).equals("no take"), Words.state(root, "f1", "s9", text));
+        ok("a section without words has no word times to make", Words.state(root, "f1", "s1", "  ").equals("no text"), "");
+
+        System.out.println("WordsT: " + pass + " passed, " + fail + " failed");
+        if (fail > 0) System.exit(1);
+    }
+}

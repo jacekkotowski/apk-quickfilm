@@ -456,12 +456,65 @@
       log('QF depth error ' + (e && e.message || e));
     });
   }
+  // ---- 0.29: his words timed by Whisper base (js/core/whisper.js), once per take and text, before the film is made:
+  // align = HIS TEXT laid on the picked take (no misheard words). Saved beside the take (Words.java); Maker puts the
+  // captions and the slide steps on those times. Measured on the PC only: base, align, median 0.02 s from the desktop.
+  var MODEL = 'base';
+  function whisperModel() {
+    var A = window.Android, files = window.QFWhisper.MODELS[MODEL].files, k = 0;
+    function one(f) {
+      return new Promise(function (ok, bad) {
+        window.onDownload = function (name, state, done, total) {
+          if (name !== f.name) return;
+          if (state === 'done') { ok(); return; }
+          if (state === 'bad-sha' || state.indexOf('error') === 0) { bad(new Error('Whisper was not downloaded (' + state.replace(/^error:?/, '') + ')')); return; }
+          makeMsg('Captions: downloading Whisper ' + MODEL + ', once: ' + f.name + ' ' + Math.round(done / 1e6) + ' of ' + Math.round((total > 0 ? total : f.bytes) / 1e6) + ' MB');
+        };
+        var r = String(A.download(f.url, f.sha, f.name));
+        if (r.indexOf('error:') === 0) bad(new Error('Whisper was not downloaded (' + r.slice(6) + ')'));
+      });
+    }
+    function next() { return k >= files.length ? Promise.resolve() : one(files[k++]).then(next); }
+    return next();
+  }
+  function timeWords() {
+    var A = window.Android, W = window.QFWhisper;
+    if (!A || !A.wordsState || !A.wordsSave || !W) return Promise.resolve();
+    var need = [];
+    film.sections.forEach(function (s, i) { if (String(A.wordsState(film.id, s.key, s.text || '')) === 'needed') need.push(i); });
+    if (!need.length) return Promise.resolve();
+    function note(i, why) {
+      depthNotes.push('Section ' + F.label(film, i) + ': captions and slide timed by letters, the words were not timed (' + why + ').');
+      log('QF words error ' + film.sections[i].key + ' ' + why);
+    }
+    makeMsg('Captions: checking Whisper ' + MODEL);
+    return whisperModel().then(function () {
+      var p = Promise.resolve();
+      need.forEach(function (i, n) {
+        var s = film.sections[i], pick = '';
+        p = p.then(function () {
+          try { pick = JSON.parse(String(A.takeList(film.id, s.key))).pick || ''; } catch (e) {}
+          if (!pick) throw new Error('no picked take');
+          makeMsg('Captions: timing your words in section ' + F.label(film, i) + ' (' + (n + 1) + ' of ' + need.length + '; the screen may stop for a while)');
+          return new Promise(function (go) { setTimeout(go, 60); });
+        }).then(function () {
+          var wav = 'takes/' + encodeURIComponent(film.id) + '/' + encodeURIComponent(s.key) + '/' + encodeURIComponent(pick) + '.wav';
+          return W.run({ model: MODEL, base: 'files/', wav: wav, mode: 'align', text: s.text || '' });
+        }).then(function (r) {
+          var w = String(A.wordsSave(film.id, s.key, JSON.stringify({ take: pick, text: s.text || '', model: MODEL, audio: r.audio, ms: r.ms, words: r.words })));
+          if (w.indexOf('error:') === 0) throw new Error(w.slice(6));
+          log('QF words ' + s.key + ' ' + r.words.length + ' words, ' + r.audio + ' s in ' + r.ms.total + ' ms');
+        }).catch(function (e) { note(i, e && e.message || e); });
+      });
+      return p;
+    }, function (e) { need.forEach(function (i) { note(i, e && e.message || e); }); });
+  }
   $('b-make').addEventListener('click', function () {
     try { save(); } catch (e) { fail(e); return; }
     if (!window.Android || !window.Android.filmMake) { makeMsg('Making the film needs the phone.', 'bad'); return; }
     $('b-make').disabled = true; makeMsg('Drawing the slides');
     depthNotes = [];
-    drawSlides().then(depthPhotos).then(function () {
+    drawSlides().then(depthPhotos).then(timeWords).then(function () {
       var secs = film.sections.map(function (s, i) { return { kind: s.kind, key: s.key, label: F.label(film, i), text: s.text, photo: s.photo ? s.photo.move : '' }; });
       if (film.cover) secs.unshift({ kind: 'cover', key: F.COVER_KEY, label: 'Cover', text: '', photo: '' });   // 0.25: the opening card
       var r = String(window.Android.filmMake(film.id, film.title, JSON.stringify(secs)));
@@ -475,7 +528,7 @@
     $('b-make').disabled = false;
     if (e.t === 'error') { makeMsg('The film was not made: ' + e.message, 'bad'); return; }
     var out = makeMsg('Made: ' + e.seconds + ' s, ' + (e.bytes / 1e6).toFixed(1) + ' MB, in ' + Math.round(e.ms / 1000) + ' s. Saved to ' + e.where + '.', 'ok');
-    depthNotes.forEach(function (n) { out.appendChild(el('div', 'small bad', n)); });
+    depthNotes.concat(e.notes || []).forEach(function (n) { out.appendChild(el('div', 'small bad', n)); });
     var v = el('video'); v.controls = true; v.setAttribute('playsinline', ''); v.preload = 'metadata';
     // What the player says goes to the log (the emulator test reads it) and a failure under the film, with its code.
     v.addEventListener('loadedmetadata', function () { log('QF play ok film ' + v.duration + ' s ' + v.videoWidth + 'x' + v.videoHeight); });

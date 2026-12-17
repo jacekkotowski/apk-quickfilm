@@ -469,17 +469,20 @@ public class MainActivity extends Activity {
                         Log.i("QuickFilm", "QF music under the voices: " + Films.musicName(getFilesDir(), filmId) + ", " + mixed.samples + " samples");
                     }
                     final long[] last = { 0 };
-                    new Maker((done, what) -> {
+                    Maker mk = new Maker((done, what) -> {
                         long now = System.currentTimeMillis();
                         if (now - last[0] < 300 && done < 1) return;
                         last[0] = now;
                         js("window.onMake&&window.onMake({t:'progress',done:" + String.format(java.util.Locale.ROOT, "%.3f", done) + ",what:" + JSONObject.quote(what) + "})");
-                    }).make(parts, sound, out);
+                    });
+                    mk.make(parts, sound, out);
+                    JSONArray notes = new JSONArray();
+                    for (String n : mk.notes) { notes.put(n); Log.i("QuickFilm", "QF note " + n); }
                     String where = toMovies(out);
                     double sec = Cut.totalSamples(parts) / (double) Cut.FS;
                     Log.i("QuickFilm", "QF film made " + out.getName() + " " + out.length() + " B " + sec + " s in " + (System.currentTimeMillis() - t0) + " ms");
                     js("window.onMake&&window.onMake({t:'done',file:" + JSONObject.quote("made/" + Uri.encode(name)) + ",where:" + JSONObject.quote(where)
-                        + ",bytes:" + out.length() + ",seconds:" + String.format(java.util.Locale.ROOT, "%.1f", sec) + ",ms:" + (System.currentTimeMillis() - t0) + "})");
+                        + ",notes:" + notes + ",bytes:" + out.length() + ",seconds:" + String.format(java.util.Locale.ROOT, "%.1f", sec) + ",ms:" + (System.currentTimeMillis() - t0) + "})");
                 } catch (Throwable e) {
                     Log.w("QuickFilm", "QF film make failed", e);
                     js("window.onMake&&window.onMake({t:'error',message:" + JSONObject.quote(String.valueOf(e.getMessage())) + "})");
@@ -530,6 +533,9 @@ public class MainActivity extends Activity {
             try { return Parallax.save(getFilesDir(), filmId, key, Base64.decode(b, Base64.DEFAULT)); }
             catch (IllegalArgumentException e) { return "error:" + e.getMessage(); }
         }
+        // 0.29: his words timed by Whisper (Words.java). "no text", "no take", "current" or "needed" for the picked take.
+        @JavascriptInterface public String wordsState(String filmId, String key, String text) { return Words.state(getFilesDir(), filmId, key, text); }
+        @JavascriptInterface public String wordsSave(String filmId, String key, String json) { return Words.save(getFilesDir(), filmId, key, json == null ? "" : json); }
         @JavascriptInterface public String filmShare() {
             Uri u = madeUri;
             if (u == null) return "error:no film made yet";

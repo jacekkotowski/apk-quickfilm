@@ -119,7 +119,7 @@ final class Tighten {
             File t = new File(p.wav.getParentFile(), "tight-" + p.take + ".wav");
             write(t, y, Cut.FS);
             said.add(p.label + ": " + c.size() + " pause(s) shortened, " + String.format(java.util.Locale.ROOT, "%.1f", (x.length - y.length) / (double) Cut.FS) + " s");
-            p.wav = t; p.samples = y.length; p.frames = Cut.frames(p.samples);
+            p.wav = t; p.samples = y.length; p.frames = Cut.frames(p.samples); p.cuts = c;
         }
         return said;
     }

@@ -321,9 +321,12 @@ final class Maker {
         Slides.Info in = Slides.read(p.wav.getParentFile());
         if (in == null) return false;
         boolean[] speech = speechOf(p);
-        int[] st = Slides.starts(in.texts, speech, p.frames);
+        List<String> missing = new ArrayList<>();
+        Words.Timed tw = timedOf(p);
+        int[] st = Slides.starts(in.texts, speech, p.frames, tw, missing);
+        if (!missing.isEmpty()) notes.add(p.label + ": slide " + String.join(", ", missing) + " is not in your words; timed by its letters.");
         Log.i("QuickFilm", "QF slide " + p.label + ": " + in.kind + ", " + in.steps + " steps at frames " + java.util.Arrays.toString(st)
-            + " of " + p.frames + ", film frame " + frame + (speech == null ? ", NO SPEECH FOUND: shared over the section" : ", on the speech"));
+            + " of " + p.frames + ", film frame " + frame + (tw != null ? ", on his words (Whisper), not found: " + missing : speech == null ? ", NO SPEECH FOUND: shared over the section" : ", on the speech"));
         noCaption();
         int shown = -1;
         for (int i = 0; i < p.frames; i++) {
@@ -543,10 +546,41 @@ final class Maker {
     private List<Captions.Cap> captionsFor(Cut.Part p) {
         List<String> lines = Captions.lines(p.text);
         if (lines.isEmpty()) { Log.i("QuickFilm", "QF captions " + p.label + ": no script, no captions"); return new ArrayList<>(); }
+        List<Captions.Cap> c = Captions.timed(lines, timedOf(p), p.frames);
+        if (c != null) { Log.i("QuickFilm", "QF captions " + p.label + ": " + c.size() + " lines on his words (Whisper) " + c); return c; }
         boolean[] speech = speechOf(p);
-        List<Captions.Cap> c = Captions.place(lines, speech, p.frames);
+        c = Captions.place(lines, speech, p.frames);
         Log.i("QuickFilm", "QF captions " + p.label + ": " + c.size() + " lines" + (speech == null ? ", NO SPEECH FOUND: spread over the section" : " on the speech") + " " + c);
         return c;
+    }
+
+    /** 0.29: what the made film should tell him (a slide step not found in his words, word times not usable). */
+    final List<String> notes = new ArrayList<>();
+    private final java.util.Map<Cut.Part, Words.Timed> timedCache = new java.util.HashMap<>();
+
+    /**
+     * 0.29: his words' times on the section's clock (Words): the page's words-takeN.json, snapped to the pauses of the
+     * take itself, moved through Tighten's cuts and Speed. Null when there are none or they do not match his text.
+     */
+    private Words.Timed timedOf(Cut.Part p) {
+        if (timedCache.containsKey(p)) return timedCache.get(p);
+        Words.Timed t = null;
+        File d = p.wav.getParentFile();
+        List<Words.W> raw = p.take == null || p.text == null || p.text.trim().isEmpty() ? null : Words.read(d, p.take, p.text);
+        if (raw == null) {
+            if (p.take != null && p.text != null && !p.text.trim().isEmpty()) Log.i("QuickFilm", "QF words " + p.label + ": no word times for " + p.take + ", by letters");
+        } else {
+            try {
+                byte[] b = java.nio.file.Files.readAllBytes(new File(d, p.take + ".wav").toPath());
+                short[] pcm = new short[Math.max(0, (b.length - 44) / 2)];
+                java.nio.ByteBuffer.wrap(b, 44, pcm.length * 2).order(java.nio.ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(pcm);
+                t = Words.timed(raw, p.text, Words.pauses(pcm, FS), p.cuts, p.speed);
+            } catch (Exception e) { Log.w("QuickFilm", "QF words " + p.label + ": the take cannot be read (" + e + ")"); }
+            if (t == null) notes.add(p.label + ": the word times do not match your text; captions and slide timed by letters.");
+            else Log.i("QuickFilm", "QF words " + p.label + ": " + t.words.size() + " words timed, first at " + String.format(java.util.Locale.ROOT, "%.2f", t.s[0]) + " s");
+        }
+        timedCache.put(p, t);
+        return t;
     }
 
     /** The speech in the section's take (Captions.speech), or null when none stands out or the file cannot be read. */

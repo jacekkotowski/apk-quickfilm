@@ -119,14 +119,31 @@ final class Slides {
      * the speech, 0.1 s early (as a caption), and at least one crossfade after the step before it while the section
      * lasts. speech null = none found: the shares are of the whole section.
      */
-    static int[] starts(List<String> texts, boolean[] speech, int frames) {
+    static int[] starts(List<String> texts, boolean[] speech, int frames) { return starts(texts, speech, frames, null, null); }
+
+    /**
+     * 0.29: step k (k > 0) starts on the first of its words found in his timed words (Words.find, after the step
+     * before it), 0.1 s early. A step not found, or every step when there are no word times, gets its letters share as
+     * before; each step not found is added to `missing` (with its text) when words were timed.
+     */
+    static int[] starts(List<String> texts, boolean[] speech, int frames, Words.Timed t, List<String> missing) {
         int n = texts.size();
         int[] s = new int[n];
         if (n == 0 || frames <= 0) return s;
         double[][] sh = Captions.share(texts, speech, frames);
+        double[] at = sh[0].clone();
+        if (t != null) {
+            int from = 0;
+            for (int k = 1; k < n; k++) {
+                if (texts.get(k).trim().isEmpty()) continue;
+                int i = Words.find(t.words, texts.get(k), from);
+                if (i < 0) { if (missing != null) missing.add("step " + (k + 1) + " (\"" + texts.get(k).trim() + "\")"); continue; }
+                at[k] = t.s[i]; from = i + 1;
+            }
+        }
         int fade = (int) Math.ceil(fadeFrames());
         for (int k = 1; k < n; k++) {
-            int f = (int) Math.round(Math.max(0, sh[0][k] - Captions.LEAD) * Cut.FPS);
+            int f = (int) Math.round(Math.max(0, at[k] - Captions.LEAD) * Cut.FPS);
             f = Math.max(f, s[k - 1] + fade);
             s[k] = Math.min(f, frames - 1);
         }
