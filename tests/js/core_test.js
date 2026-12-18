@@ -521,5 +521,27 @@ test('noSlide that is not true, or on the intro, is dropped on load', function (
   assert.strictEqual(g.sections[0].noSlide, undefined);
 });
 
+// ---- 0.31.1: what he says in a section: his text, or, when it is empty, the words of his own slide ----
+test('a section with words says its own text, whatever its slide', function () {
+  assert.strictEqual(F.spoken({ kind: 'middle', text: 'Moje słowa.', slide: { kind: 'points', points: ['a', 'b'] } }), 'Moje słowa.');
+});
+test('an empty section with his points says the points, one per line, as he typed them', function () {
+  assert.strictEqual(F.spoken({ kind: 'middle', text: '  \n', slide: { kind: 'points', points: ['Pierwszy punkt', ' ', 'Drugi punkt'] } }), 'Pierwszy punkt\nDrugi punkt');
+});
+test('an empty section with a title, number or chart slide says its words in step order', function () {
+  assert.strictEqual(F.spoken({ kind: 'middle', text: '', slide: { kind: 'title', title: 'Bayes', subtitle: 'in odds form' } }), 'Bayes\nin odds form');
+  assert.strictEqual(F.spoken({ kind: 'middle', text: '', slide: { kind: 'number', number: '95%', caption: 'are false' } }), '95%\nare false');
+  assert.strictEqual(F.spoken({ kind: 'middle', text: '', slide: { kind: 'chart', rows: [{ label: 'Polska', value: 38 }, { label: 'Czechy', value: 10.5 }] } }), 'Polska 38\nCzechy 10.5');
+});
+test('a diagram, a code slide, a photo or no slide give an empty section no words (arrows and code are not read)', function () {
+  assert.strictEqual(F.spoken({ kind: 'middle', text: '', slide: { kind: 'diagram', edges: [{ from: 'A', to: 'B' }] } }), '');
+  assert.strictEqual(F.spoken({ kind: 'middle', text: '', slide: { kind: 'code', a: 'x', b: 'y', cross: '' } }), '');
+  assert.strictEqual(F.spoken({ kind: 'middle', text: '' }), '');
+  assert.strictEqual(F.spoken({ kind: 'middle', text: '', noSlide: true, slide: undefined }), '');
+});
+test('the slide\'s words are used only from his own slide, not from one set to None', function () {
+  assert.strictEqual(F.spoken({ kind: 'middle', text: '', noSlide: true }), '');
+});
+
 console.log('js: ' + pass + ' passed, ' + fail + ' failed');
 if (fail > 0) process.exit(1);

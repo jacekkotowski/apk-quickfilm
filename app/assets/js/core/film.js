@@ -359,6 +359,21 @@
     return { slide: autoSlide(s.text), auto: true };
   }
 
+  // ---- 0.31.1: what he says in a section. His own text; when it is empty, the words of HIS OWN slide in step order
+  // (points one per line, title + subtitle, number + caption, chart "name value" lines), so the prompter, Whisper and the
+  // film have words when he typed the points only on the slide. A diagram's arrows and code are not read: none. ----
+  function spoken(s) {
+    if (!s) return '';
+    if (countWords(s.text)) return s.text;
+    var sl = s.slide, lines = [];
+    if (!sl || s.noSlide || s.photo) return '';
+    if (sl.kind === 'points') lines = sl.points || [];
+    else if (sl.kind === 'title') lines = [sl.title, sl.subtitle];
+    else if (sl.kind === 'number') lines = [sl.number, sl.caption];
+    else if (sl.kind === 'chart') lines = (sl.rows || []).map(function (r) { return r.label + ' ' + r.value; });
+    return lines.map(function (l) { return String(l == null ? '' : l).trim(); }).filter(function (l) { return l; }).join('\n');
+  }
+
   // ---- the cover (0.25): his picture for the film's first 2.0 s (the desktop's opening card, s00). film.cover = true
   // while it is in; the picture is films/<film>/cover/photo.jpg on the phone, kept like a photo (Cover.java). ----
   var COVER_KEY = 'cover';
@@ -436,7 +451,7 @@
   }
 
   var api = { MODEL_VERSION: MODEL_VERSION, RATE: RATE, LENGTHS: LENGTHS, SHARE: SHARE, FILES: FILES, NO_WORDS: NO_WORDS,
-    clean: clean, wordsOf: wordsOf, countWords: countWords, paragraphs: paragraphs,
+    clean: clean, wordsOf: wordsOf, countWords: countWords, spoken: spoken, paragraphs: paragraphs,
     newFilm: newFilm, split: split, fromText: fromText, setText: setText, setTitle: setTitle, setLength: setLength, setRate: setRate,
     answerPlan: answerPlan, applyAnswer: applyAnswer, addSection: addSection, removeSection: removeSection, moveSection: moveSection, label: label, ensureKeys: ensureKeys,
     SLIDE_KINDS: SLIDE_KINDS, CODE_MAX: CODE_MAX, parseChart: parseChart, parseDiagram: parseDiagram, setSlide: setSlide, autoSlide: autoSlide, slideOf: slideOf, numbersIn: numbersIn,

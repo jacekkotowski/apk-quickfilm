@@ -26,7 +26,8 @@
   var cam = P.cameraFor(sec.kind, choice);
   var wpm = P.WPM; try { wpm = Number(localStorage.getItem('qf.rec.wpm')) || P.WPM; } catch (e) {}
   var words = $('words'), prompt = $('prompt'), y = 0, moving = false, state = 'closed', last = 0, startY = 0;
-  words.textContent = sec.text.replace(/^\s+|\s+$/g, '') || '(This section has no words yet.)';
+  // 0.31.1: his text, or, when it is empty, his slide's words (film.js spoken).
+  words.textContent = F.spoken(sec).replace(/^\s+|\s+$/g, '') || '(This section has no words yet.)';
 
   function layout() {
     var lens = cam !== 'none';

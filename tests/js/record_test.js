@@ -93,6 +93,14 @@ async function main() {
   await go('films.html');
   await js('sessionStorage.setItem("film.frec1", ' + JSON.stringify(JSON.stringify(film)) + ')');
 
+  // 0.31.1: points typed only in Slide 1's Points field, the section's own text empty: the prompter shows the points.
+  const film2 = { version: 1, id: 'frec2', title: 'Punkty', length: 60, rate: 1.47, created: 'x', updated: 'x',
+    sections: [{ kind: 'intro', text: 'Dzień dobry.', key: 'intro' }, { kind: 'middle', text: '', key: 'spts', slide: { kind: 'points', points: ['Pierwszy punkt', 'Drugi punkt'] } }, { kind: 'outro', text: 'Do widzenia.', key: 'outro' }] };
+  await js('sessionStorage.setItem("film.frec2", ' + JSON.stringify(JSON.stringify(film2)) + ')');
+  await go('record.html?id=frec2&key=spts');
+  check('a section whose text is empty but whose slide has points shows the points in the prompter', (await txt('#words')) === 'Pierwszy punkt\nDrugi punkt', await txt('#words'));
+  await go('write.html?id=frec2');
+  check('its empty text box says the prompter will show the slide\'s points', /Slide 1/.test(await js('document.getElementById("sec-1").placeholder')), await js('document.getElementById("sec-1").placeholder'));
   await go('write.html?id=frec1');
   const t1 = await texts();
   check('the write screen has one Record button per section', ['Record Intro', 'Record 1', 'Record Outro'].every(function (b) { return t1.indexOf(b) >= 0; }), t1);

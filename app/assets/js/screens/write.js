@@ -64,9 +64,9 @@
       head.appendChild(el('b', '', i === 0 || i === n - 1 ? name : 'Section ' + name));
       var cnt = el('span', 'count', ''); head.appendChild(cnt);
       card.appendChild(head);
-      var ta = el('textarea'); ta.id = 'sec-' + i; ta.value = s.text;
+      var ta = el('textarea'); ta.id = 'sec-' + i; ta.value = s.text; placeholderOf(ta, i);
       ta.setAttribute('aria-label', (i === 0 ? 'Intro' : i === n - 1 ? 'Outro' : 'Section ' + name) + ' text');
-      ta.addEventListener('input', function () { F.setText(film, i, ta.value); touchDirty(); refreshNumbers(); grow(ta); slideStat(i); });
+      ta.addEventListener('input', function () { F.setText(film, i, ta.value); touchDirty(); refreshNumbers(); grow(ta); slideStat(i); placeholderOf(ta, i); });
       card.appendChild(ta);
       var ov = el('div', 'overtext'); card.appendChild(ov);
       // One row of controls: Record, Camera, Slide (0.28: opens the slide's panel), then ↑ ↓ ✕ (✕ always asks first).
@@ -91,6 +91,11 @@
       grow(ta);
     });
     refreshNumbers();
+  }
+  // 0.31.1: an empty middle section with words on its own slide reads them (film.js spoken); its text box says so.
+  function placeholderOf(ta, i) {
+    var s = film.sections[i];
+    ta.placeholder = s && !F.countWords(s.text) && F.countWords(F.spoken(s)) ? 'Empty: you will read the words of Slide ' + F.label(film, i) + '.' : '';
   }
   // A section's text box is as tall as its text (at least the stylesheet's 64 px), so short sections take little room.
   function grow(ta) { ta.style.height = 'auto'; if (ta.scrollHeight) ta.style.height = (ta.scrollHeight + 2) + 'px'; }
@@ -167,6 +172,7 @@
     // The fields are text boxes; what is parsed from them is saved in the film. A chart or diagram line that does not parse is named, and not saved.
     function put(next) {
       try { F.setSlide(film, i, next); touchDirty(); } catch (e) { fail(e); return; }
+      if ($('sec-' + i)) placeholderOf($('sec-' + i), i);
       var cur = film.sections[i].slide, msg = F.slideProblems(cur);
       if (cur && cur.kind === 'chart') msg = msg.concat(F.parseChart(chartText).bad.map(function (b) { return 'Line ' + b.line + ' is not "name: value": ' + b.text; }));
       if (cur && cur.kind === 'diagram') msg = msg.concat(F.parseDiagram(diagramText).bad.map(function (b) { return 'Line ' + b.line + ' is not "A -> B": ' + b.text; }));
@@ -349,7 +355,7 @@
   function doRemove(i) { try { F.removeSection(film, i); touchDirty(); renderSections(); ok(); } catch (e) { fail(e); } }
   function askRemove(i, bar) {
     bar.textContent = '';
-    bar.appendChild(el('span', 'red', F.countWords(film.sections[i].text) > 0 ? 'This section has words. Remove it?' : 'Remove this section?'));
+    bar.appendChild(el('span', 'red', F.countWords(F.spoken(film.sections[i])) > 0 ? 'This section has words. Remove it?' : 'Remove this section?'));
     bar.appendChild(btn('Yes, remove ' + F.label(film, i), 'danger', function () { doRemove(i); }));
     bar.appendChild(btn('Keep ' + F.label(film, i), 'alt', function () { renderSections(); }));
   }
@@ -483,7 +489,7 @@
     var A = window.Android, W = window.QFWhisper;
     if (!A || !A.wordsState || !A.wordsSave || !W) return Promise.resolve();
     var need = [];
-    film.sections.forEach(function (s, i) { if (String(A.wordsState(film.id, s.key, s.text || '')) === 'needed') need.push(i); });
+    film.sections.forEach(function (s, i) { if (String(A.wordsState(film.id, s.key, F.spoken(s))) === 'needed') need.push(i); });
     if (!need.length) return Promise.resolve();
     function note(i, why) {
       depthNotes.push('Section ' + F.label(film, i) + ': captions and slide timed by letters, the words were not timed (' + why + ').');
@@ -501,9 +507,9 @@
           return new Promise(function (go) { setTimeout(go, 60); });
         }).then(function () {
           var wav = 'takes/' + encodeURIComponent(film.id) + '/' + encodeURIComponent(s.key) + '/' + encodeURIComponent(pick) + '.wav';
-          return W.run({ model: MODEL, base: 'files/', wav: wav, mode: 'align', text: s.text || '' });
+          return W.run({ model: MODEL, base: 'files/', wav: wav, mode: 'align', text: F.spoken(s) });
         }).then(function (r) {
-          var w = String(A.wordsSave(film.id, s.key, JSON.stringify({ take: pick, text: s.text || '', model: MODEL, audio: r.audio, ms: r.ms, words: r.words })));
+          var w = String(A.wordsSave(film.id, s.key, JSON.stringify({ take: pick, text: F.spoken(s), model: MODEL, audio: r.audio, ms: r.ms, words: r.words })));
           if (w.indexOf('error:') === 0) throw new Error(w.slice(6));
           log('QF words ' + s.key + ' ' + r.words.length + ' words, ' + r.audio + ' s in ' + r.ms.total + ' ms');
         }).catch(function (e) { note(i, e && e.message || e); });
@@ -517,7 +523,7 @@
     $('b-make').disabled = true; makeMsg('Drawing the slides');
     depthNotes = [];
     drawSlides().then(depthPhotos).then(timeWords).then(function () {
-      var secs = film.sections.map(function (s, i) { return { kind: s.kind, key: s.key, label: F.label(film, i), text: s.text, photo: s.photo ? s.photo.move : '' }; });
+      var secs = film.sections.map(function (s, i) { return { kind: s.kind, key: s.key, label: F.label(film, i), text: F.spoken(s), photo: s.photo ? s.photo.move : '' }; });
       if (film.cover) secs.unshift({ kind: 'cover', key: F.COVER_KEY, label: 'Cover', text: '', photo: '' });   // 0.25: the opening card
       var r = String(window.Android.filmMake(film.id, film.title, JSON.stringify(secs)));
       if (r.indexOf('error:') === 0) { $('b-make').disabled = false; makeMsg(r.slice(6), 'bad'); return; }
