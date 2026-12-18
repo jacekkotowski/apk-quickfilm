@@ -49,10 +49,13 @@ final class Parallax {
         return f.getPath();
     }
 
-    /** render.focus_depth: the median of a patch 2% of the long side around the middle, as 0..1 (grey is 0..255, row by row). */
-    static double atFocus(int[] grey, int w, int h) {
+    /** render.focus_depth with the focus in the middle. */
+    static double atFocus(int[] grey, int w, int h) { return atFocus(grey, w, h, 0.5, 0.5); }
+
+    /** render.focus_depth: the median of a patch 2% of the long side around the focus (0.31: Focus), as 0..1 (grey is 0..255, row by row). */
+    static double atFocus(int[] grey, int w, int h, double fx, double fy) {
         int r = Math.max(1, (int) (0.02 * Math.max(w, h)));
-        int x = Math.max(0, Math.min(w - 1, (int) (0.5 * w))), y = Math.max(0, Math.min(h - 1, (int) (0.5 * h)));
+        int x = Math.max(0, Math.min(w - 1, (int) (fx * w))), y = Math.max(0, Math.min(h - 1, (int) (fy * h)));
         int x0 = Math.max(0, x - r), x1 = Math.min(w - 1, x + r), y0 = Math.max(0, y - r), y1 = Math.min(h - 1, y + r);
         int[] v = new int[(x1 - x0 + 1) * (y1 - y0 + 1)];
         int n = 0;
@@ -68,8 +71,11 @@ final class Parallax {
      * t 0.5 = the desktop's window_mid, SETTLE x 0.5 of the way), each axis capped at TRAVEL x the window's width in pixels;
      * zoom = scale / mid-move scale - 1.
      */
-    static float[] frame(int W, int H, String move, double t, String seed) {
-        double[] win = Moves.window(move, t, seed), mid = Moves.window(move, 0.5, seed);
+    static float[] frame(int W, int H, String move, double t, String seed) { return frame(W, H, move, t, seed, 0.5, 0.5); }
+
+    /** As frame(), the camera moving towards the photo's focus (0.31, Moves.window with fx, fy). */
+    static float[] frame(int W, int H, String move, double t, String seed, double fx, double fy) {
+        double[] win = Moves.window(move, t, seed, fx, fy), mid = Moves.window(move, 0.5, seed, fx, fy);
         float[] c = Moves.corners(W, H, win), m = Moves.corners(W, H, mid);
         double cx = (c[0] + c[2] + c[4] + c[6]) / 4, cy = (c[1] + c[3] + c[5] + c[7]) / 4;
         double mx = (m[0] + m[2] + m[4] + m[6]) / 4, my = (m[1] + m[3] + m[5] + m[7]) / 4;

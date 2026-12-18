@@ -220,7 +220,67 @@ public class PhotoT {
         float[] mc = Moves.corners(2160, 1920, hm);
         ok("mid-pan the window is one whole column, top to bottom, never past the board's edge", Math.abs((mc[2] - mc[0]) - 0.5) < 1e-6 && Math.abs(mc[1] - 1) < 1e-6 && Math.abs(mc[5]) < 1e-6, java.util.Arrays.toString(mc));
 
+        // ---- 0.31: the photo's focus (a face, else detail energy), the desktop's ingest.find_focus and windows_for ----
+        double[] fo0 = Moves.window("push_in", 0, "k1", 0.8, 0.3), fo1 = Moves.window("push_in", 1, "k1", 0.8, 0.3);
+        double jx1 = Moves.window("push_in", 1, "k1")[0] - 0.5 - 0 * 0, mx = 0.5 + 0.3 * 0.35, nx = 0.5 + 0.3 * 0.85;
+        ok("a push in starts 0.35 of the way from the middle to the focus and moves towards 0.85 of the way, as the desktop's still",
+            near(fo0[0], mx) && near(fo0[1], 0.5 - 0.2 * 0.35) && near(fo1[0], mx + (nx + jx1 / 0.85 - mx) * 0.85), fo0[0] + " " + fo0[1] + " " + fo1[0]);
+        boolean same = true;
+        for (String mv : Moves.CHOICES) for (double tt : new double[] { 0, 0.3, 1 }) same &= java.util.Arrays.equals(Moves.window(mv, tt, "k3", 0.5, 0.5), Moves.window(mv, tt, "k3"));
+        ok("a focus in the middle gives exactly the moves of 0.21-0.30", same, "");
+        ok("a rise ignores the focus: bottom to top over the whole photo", java.util.Arrays.equals(Moves.window("rise", 0.4, "k1", 0.9, 0.1), Moves.window("rise", 0.4, "k1")), "");
+        double[] pl = Moves.window("pan_left", 0.5, "k1", 0.2, 0.5), pc = Moves.window("pan_left", 0.5, "k1");
+        ok("a pan, a tilt, a drift and static are moved by 0.35 of the focus's distance from the middle",
+            near(pl[0] - pc[0], -0.3 * 0.35) && near(Moves.window("static", 0, "k1", 0.5, 0.9)[1], 0.5 + 0.4 * 0.35)
+            && near(Moves.window("drift_right", 0, "k1", 0.7, 0.5)[0] - Moves.window("drift_right", 0, "k1")[0], 0.2 * 0.35)
+            && near(Moves.window("tilt_up", 0, "k1", 0.5, 0.2)[1] - Moves.window("tilt_up", 0, "k1")[1], -0.3 * 0.35), pl[0] + " " + pc[0]);
+
+        Focus.Result ff = Focus.fromFaces(new float[] { 100, 400 }, new float[] { 300, 200 }, new float[] { 30, 60 }, 600, 800);
+        ok("of several faces the largest (eyes farthest apart) is the focus, at the midpoint between its eyes", ff != null && near(ff.x, 400 / 600.0) && near(ff.y, 200 / 800.0) && ff.how.equals("face"), ff);
+        ok("no face found gives no focus from faces", Focus.fromFaces(new float[0], new float[0], new float[0], 600, 800) == null, "");
+        int[] argb = { 0xffff0000, 0xff00ff00, 0xff0000ff, 0xff808080 };
+        int[] gr = Focus.grey(argb);
+        ok("grey is OpenCV's BGR2GRAY: (4899 R + 9617 G + 1868 B + 8192) >> 14", gr[0] == 76 && gr[1] == 150 && gr[2] == 29 && gr[3] == 128, java.util.Arrays.toString(gr));
+        // The desktop's find_focus (ingest.py, OpenCV 4.14) on the same synthetic pictures, measured 2026-12-17:
+        // p1 0.298152 0.290350, p2 0.690605 0.655485, p3 0.499000 0.499000, p4 0.685540 0.661938 (all "detail").
+        double[][] want = { { 0.298152, 0.290350 }, { 0.690605, 0.655485 }, { 0.499, 0.499 }, { 0.685540, 0.661938 } };
+        int[][] pics = { pic1(), pic2(), pic3(), pic4() }; int[][] dims = { { 600, 800 }, { 900, 600 }, { 400, 400 }, { 500, 700 } };
+        StringBuilder fgot = new StringBuilder(); boolean close = true;
+        for (int pi = 0; pi < 4; pi++) {
+            Focus.Result r = Focus.detail(pics[pi], dims[pi][0], dims[pi][1]);
+            fgot.append(String.format(java.util.Locale.ROOT, "p%d %.6f %.6f %s; ", pi + 1, r.x, r.y, r.how));
+            close &= Math.abs(r.x - want[pi][0]) < 0.002 && Math.abs(r.y - want[pi][1]) < 0.002 && r.how.equals("detail");
+        }
+        System.out.println("PhotoT: detail focus " + fgot);
+        ok("the detail focus is the desktop's find_focus within 0.002 on four test pictures", close, fgot);
+        ok("detail in the upper left of a picture puts its focus there, pulled 20 % back towards the middle", Focus.detail(pic1(), 600, 800).x < 0.35 && Focus.detail(pic1(), 600, 800).y < 0.35, "");
+        int[] depthMap = new int[100 * 100];
+        for (int y = 0; y < 100; y++) for (int x = 0; x < 100; x++) depthMap[y * 100 + x] = x < 50 ? 40 : 200;
+        ok("the subject's depth is read at the focus, not at the middle (render.focus_depth)", near(Parallax.atFocus(depthMap, 100, 100, 0.2, 0.5), 40 / 255.0) && near(Parallax.atFocus(depthMap, 100, 100, 0.8, 0.5), 200 / 255.0), "");
+        float[] pfo = Parallax.frame(1000, 1500, "push_in", 0.7, "k1", 0.8, 0.3), pno = Parallax.frame(1000, 1500, "push_in", 0.7, "k1");
+        ok("the 2.5D camera follows the focus too", pfo[2] > pno[2] && pfo[3] < pno[3], pfo[2] + " " + pno[2]);
+
         System.out.println("PhotoT: " + pass + " passed, " + fail + " failed");
         if (fail > 0) System.exit(1);
+    }
+
+    // ---- 0.31: synthetic pictures, built as /tmp focus_ref.py builds them for the desktop (grey 0-255, row by row) ----
+    static int[] pic1() {
+        int w = 600, h = 800; int[] g = new int[w * h]; java.util.Arrays.fill(g, 128);
+        for (int y = 80; y < 300; y++) for (int x = 60; x < 240; x++) g[y * w + x] = ((x / 8) + (y / 8)) % 2 == 1 ? 255 : 0;
+        return g;
+    }
+    static int[] pic2() {
+        int w = 900, h = 600; int[] g = new int[w * h]; java.util.Arrays.fill(g, 90);
+        for (int y = 350; y < 560; y++) for (int x = 600; x < 860; x++) g[y * w + x] = ((x / 10) + (y / 10)) % 2 == 1 ? 255 : 20;
+        for (int y = 50; y < 120; y++) for (int x = 50; x < 150; x++) g[y * w + x] = (x / 3) % 2 == 1 ? 200 : 60;
+        return g;
+    }
+    static int[] pic3() { int[] g = new int[400 * 400]; java.util.Arrays.fill(g, 77); return g; }
+    static int[] pic4() {
+        int w = 500, h = 700; int[] g = new int[w * h];
+        for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) g[y * w + x] = (int) (x * 0.2 + y * 0.1);
+        for (int y = 455; y < 530; y++) for (int x = 333; x < 401; x++) g[y * w + x] = 240;
+        return g;
     }
 }

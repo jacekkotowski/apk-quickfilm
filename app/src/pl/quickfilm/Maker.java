@@ -5,9 +5,11 @@ import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
+import android.graphics.PointF;
 import android.graphics.SurfaceTexture;
 import android.graphics.Typeface;
 import android.media.MediaCodec;
+import android.media.FaceDetector;
 import android.media.MediaCodecInfo;
 import android.media.MediaExtractor;
 import android.media.MediaFormat;
@@ -410,12 +412,14 @@ final class Maker {
         Bitmap b = BitmapFactory.decodeFile(p.photo.getPath(), o);
         if (b == null) { Log.w("QuickFilm", "QF photo " + p.label + ": the photo cannot be read, not shown"); return false; }
         int pw = b.getWidth(), ph = b.getHeight();
+        boolean card = Cover.is(p); // 0.25: the opening card: the whole picture, still, flat
+        Focus.Result fo = card ? null : focusOf(b, p); // 0.31: a face, else detail (the desktop's find_focus)
+        double fx = fo == null ? 0.5 : fo.x, fy = fo == null ? 0.5 : fo.y;
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, tex2d);
         GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, b, 0);
         b.recycle();
-        boolean card = Cover.is(p); // 0.25: the opening card: the whole picture, still, flat
-        boolean deep = !card && depth(p);
-        Log.i("QuickFilm", "QF photo " + p.label + ": " + pw + "x" + ph + ", " + p.move + ", " + p.frames + " frames, "
+        boolean deep = !card && depth(p, fx, fy);
+        Log.i("QuickFilm", "QF photo " + p.label + ": " + pw + "x" + ph + ", " + p.move + ", " + p.frames + " frames, focus " + (fo == null ? "middle" : fo) + ", "
             + (deep ? "2.5D (subject's depth " + String.format(java.util.Locale.ROOT, "%.3f", parFocus) + ")" : "flat"));
         caps = captionsFor(p);
         boolean titled = card && title(p.title); // 0.26: the film's title over the card, as the desktop's
@@ -423,8 +427,8 @@ final class Maker {
         try {
             for (int i = 0; i < p.frames; i++) {
                 double t = p.frames > 1 ? i / (double) (p.frames - 1) : 0;
-                uv.clear(); uv.put(Moves.corners(pw, ph, card ? Cover.WINDOW : Moves.window(p.move, t, p.key))); uv.position(0);
-                if (deep) par = Parallax.frame(pw, ph, p.move, t, p.key);
+                uv.clear(); uv.put(Moves.corners(pw, ph, card ? Cover.WINDOW : Moves.window(p.move, t, p.key, fx, fy))); uv.position(0);
+                if (deep) par = Parallax.frame(pw, ph, p.move, t, p.key, fx, fy);
                 if (!titled) caption(i);
                 emit(false, ID, uv);
             }
@@ -435,7 +439,7 @@ final class Maker {
 
     /** 0.23: uploads the photo's depth map (depth.png beside it, made by the page) and its subject's depth. False when
      *  there is none, or it is older than the photo, or it cannot be read: the photo is then drawn flat. */
-    private boolean depth(Cut.Part p) {
+    private boolean depth(Cut.Part p, double fx, double fy) {
         File d = new File(p.photo.getParentFile(), Parallax.NAME);
         if (progDepth == 0) return false;
         if (!Parallax.current(p.photo, d)) { Log.w("QuickFilm", "QF photo " + p.label + ": no current depth map, drawn flat"); return false; }
@@ -447,11 +451,43 @@ final class Maker {
         int[] px = new int[w * h];
         b.getPixels(px, 0, w, 0, 0, w, h);
         for (int i = 0; i < px.length; i++) px[i] = (px[i] >> 16) & 0xff;   // grey: the red channel
-        parFocus = (float) Parallax.atFocus(px, w, h);
+        parFocus = (float) Parallax.atFocus(px, w, h, fx, fy);
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texDepth);
         GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, b, 0);
         b.recycle();
         return true;
+    }
+
+    /**
+     * 0.31: where the photo's subject is (Focus): the photo at most 900 wide (even, as FaceDetector needs), the largest
+     * face's eye midpoint from android.media.FaceDetector, else the desktop's detail energy. Null when it cannot be found
+     * (the camera then aims at the middle, as before 0.31).
+     */
+    private static Focus.Result focusOf(Bitmap b, Cut.Part p) {
+        try {
+            int w = b.getWidth(), h = b.getHeight();
+            int sw = Math.max(2, Math.min(Focus.WIDTH, w) & ~1), sh = Math.max(1, Math.round(sw * h / (float) w));
+            Bitmap s = Bitmap.createScaledBitmap(b, sw, sh, true);
+            Bitmap s565 = s.copy(Bitmap.Config.RGB_565, false);
+            FaceDetector.Face[] fs = new FaceDetector.Face[8];
+            int n = new FaceDetector(sw, sh, fs.length).findFaces(s565, fs);
+            s565.recycle();
+            float[] mx = new float[n], my = new float[n], eyes = new float[n];
+            PointF pt = new PointF();
+            for (int i = 0; i < n; i++) { fs[i].getMidPoint(pt); mx[i] = pt.x; my[i] = pt.y; eyes[i] = fs[i].eyesDistance(); }
+            Focus.Result r = Focus.fromFaces(mx, my, eyes, sw, sh);
+            if (r == null) {
+                int[] px = new int[sw * sh];
+                s.getPixels(px, 0, sw, 0, 0, sw, sh);
+                r = Focus.detail(Focus.grey(px), sw, sh);
+            }
+            if (s != b) s.recycle();
+            Log.i("QuickFilm", "QF focus " + p.label + ": " + n + " faces, " + r);
+            return r;
+        } catch (Exception e) {
+            Log.w("QuickFilm", "QF focus " + p.label + ": not found (" + e + "), the middle");
+            return null;
+        }
     }
 
     /** Uploads a step picture into a texture. False when the file cannot be decoded. */

@@ -6,7 +6,8 @@ import java.util.Random;
 
 /**
  * 0.21: the camera on a photo, as the desktop moves it (ai-film-lab-v2 film/ffilm/moves.py: windows_for, window_at,
- * choose_moves; render.py: window_affine, is_too_tall). Same names, same taste numbers, focus in the middle, amount 1,
+ * choose_moves; render.py: window_affine, is_too_tall). Same names, same taste numbers, amount 1, the focus from
+ * Focus (0.31; the middle before),
  * sine in-out easing. A window is {cx, cy, scale, roll}: its centre as a fraction of the photo, its tightness (1 = the
  * largest 9:16 window that fits the photo) and its tilt in degrees. No Android imports: tested on the PC (PhotoT).
  */
@@ -67,8 +68,16 @@ final class Moves {
     /** The desktop's sine in-out ease. */
     static double ease(double t) { t = Math.max(0, Math.min(1, t)); return 0.5 * (1 - Math.cos(Math.PI * t)); }
 
-    /** The camera at time t (0..1) of the section: {cx, cy, scale, roll}. The jitter is seeded by `seed` (the section's key). */
-    static double[] window(String move, double t, String seed) {
+    /** The camera at time t (0..1) of the section: {cx, cy, scale, roll}, the focus in the middle. */
+    static double[] window(String move, double t, String seed) { return window(move, t, seed, 0.5, 0.5); }
+
+    /**
+     * The camera at time t (0..1) of the section: {cx, cy, scale, roll}. The jitter is seeded by `seed` (the section's
+     * key). 0.31: (fx, fy) is the photo's focus (Focus); as the desktop's still, the move starts 0.35 of the way from the
+     * middle to it and a push ends 0.85 of the way (windows_for: lead_mid, lead_near). A rise ignores it.
+     */
+    static double[] window(String move, double t, String seed, double fx, double fy) {
+        double mx = 0.5 + (fx - 0.5) * 0.35, my = 0.5 + (fy - 0.5) * 0.35, nx = 0.5 + (fx - 0.5) * 0.85, ny = 0.5 + (fy - 0.5) * 0.85;
         Random rng = new Random(seed == null ? 0 : seed.hashCode());
         double jx = (rng.nextDouble() * 2 - 1) * 0.012, jy = (rng.nextDouble() * 2 - 1) * 0.012;
         double rd = rng.nextBoolean() ? 1 : -1;
@@ -76,25 +85,25 @@ final class Moves {
         String m = clean(move);
         switch (m) {
             case "auto": case "push_in":
-                f = new double[] { 0.5, 0.5, BASE, 0 }; to = new double[] { 0.5 + jx, 0.5 + jy, BASE + PUSH, ROLL * rd * 0.4 }; break;
+                f = new double[] { mx, my, BASE, 0 }; to = new double[] { nx + jx, ny + jy, BASE + PUSH, ROLL * rd * 0.4 }; break;
             case "pull_out":
-                f = new double[] { 0.5, 0.5, BASE + PUSH, ROLL * rd * 0.4 }; to = new double[] { 0.5 + jx, 0.5 + jy, BASE, 0 }; break;
+                f = new double[] { nx, ny, BASE + PUSH, ROLL * rd * 0.4 }; to = new double[] { mx + jx, my + jy, BASE, 0 }; break;
             case "pan_left": case "pan_right": {
                 double d = m.equals("pan_left") ? -1 : 1, s = BASE + 0.06;
-                f = new double[] { 0.5 - d * PAN * 0.5, 0.5, s, -ROLL * 0.5 * d }; to = new double[] { 0.5 + d * PAN * 0.5, 0.5 + jy, s, ROLL * 0.5 * d }; break;
+                f = new double[] { mx - d * PAN * 0.5, my, s, -ROLL * 0.5 * d }; to = new double[] { mx + d * PAN * 0.5, my + jy, s, ROLL * 0.5 * d }; break;
             }
             case "tilt_up": case "tilt_down": {
                 double d = m.equals("tilt_up") ? -1 : 1, s = BASE + 0.06;
-                f = new double[] { 0.5, 0.5 - d * PAN * 0.45, s, 0 }; to = new double[] { 0.5 + jx, 0.5 + d * PAN * 0.45, s, 0 }; break;
+                f = new double[] { mx, my - d * PAN * 0.45, s, 0 }; to = new double[] { mx + jx, my + d * PAN * 0.45, s, 0 }; break;
             }
             case "drift_left": case "drift_right": {
                 double d = m.equals("drift_left") ? -1 : 1, s = BASE + 0.03;
-                f = new double[] { 0.5 - d * DRIFT, 0.5, s, 0 }; to = new double[] { 0.5 + d * DRIFT, 0.5, s + 0.012, ROLL * 0.3 * d }; break;
+                f = new double[] { mx - d * DRIFT, my, s, 0 }; to = new double[] { mx + d * DRIFT, my, s + 0.012, ROLL * 0.3 * d }; break;
             }
             case "rise": // bottom to top over the whole photo, no zoom; reaches the top at SETTLE
                 f = new double[] { 0.5, 1.0, 1.0, 0 }; to = new double[] { 0.5, 1.0 - 1.0 / SETTLE, 1.0, 0 }; break;
             default: // static
-                f = new double[] { 0.5, 0.5, BASE, 0 }; to = f.clone();
+                f = new double[] { mx, my, BASE, 0 }; to = f.clone();
         }
         double e = ease(t) * SETTLE;
         double[] w = new double[4];
