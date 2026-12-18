@@ -56,6 +56,21 @@ public class WordsT {
         ok("a caption's text is his line, word for word", caps.size() == 2 && caps.get(0).text.equals("Ninety-five percent accurate."), caps);
         ok("a caption stays until 0.3 s after its last word unless the next one starts", caps.size() == 2 && caps.get(0).to == (int) Math.round((t.e[2] + Captions.TAIL) * Cut.FPS), caps);
 
+        // ---- 0.33: the word being said is lit, as the desktop's render.lit_word ----
+        Captions.Cap c1 = caps.get(1);   // "Sounds good, right?"
+        int beforeFirst = (int) Math.floor(t.s[3] * Cut.FPS) - 1;
+        ok("before a caption's first word starts, no word is lit", Captions.lit(c1, beforeFirst) == -1, Captions.lit(c1, beforeFirst));
+        int onSecond = (int) Math.ceil(t.s[4] * Cut.FPS);
+        ok("from a word's start until the next word starts, that word is lit", Captions.lit(c1, onSecond) == 1, Captions.lit(c1, onSecond));
+        ok("after the last word starts, the last word stays lit", Captions.lit(c1, c1.to - 1) == 2, Captions.lit(c1, c1.to - 1));
+        ok("a caption's word times are its own words' starts", caps.get(0).words != null && caps.get(0).words.length == 3 && Math.abs(caps.get(0).words[1] - t.s[1]) < 1e-9, caps.get(0).words == null ? null : Arrays.toString(caps.get(0).words));
+        List<Captions.Cap> capsLetters = Captions.place(lines, null, 120);
+        ok("a caption laid by letters lights no word (the desktop lights only heard words)", Captions.lit(capsLetters.get(0), 60) == -1, Captions.lit(capsLetters.get(0), 60));
+        Captions.Cap odd = new Captions.Cap("one two three four", 0, 48, new double[] { 0.0, 1.0 });
+        ok("when the shown words outnumber the timed ones, the light moves through them in proportion", Captions.lit(odd, 0) == 0 && Captions.lit(odd, 30) == 2, Captions.lit(odd, 0) + " " + Captions.lit(odd, 30));
+        ok("a lit word's letters are found in its caption", Arrays.equals(Captions.wordSpan("Sounds good, right?", 1), new int[] { 7, 12 }), Arrays.toString(Captions.wordSpan("Sounds good, right?", 1)));
+        ok("a word number past the caption's words has no letters", Captions.wordSpan("Sounds good", 2) == null, "");
+
         // ---- slide steps on the first words of each step ----
         List<String> texts = Arrays.asList("", "ninety-five percent", "Sounds good");
         List<String> missing = new ArrayList<>();

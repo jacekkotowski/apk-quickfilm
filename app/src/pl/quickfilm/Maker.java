@@ -709,25 +709,33 @@ final class Maker {
         return b;
     }
 
-    private void noCaption() { caps = new ArrayList<>(); capShown = null; capA = 0; }
+    private void noCaption() { caps = new ArrayList<>(); capShown = null; capA = 0; litShown = -1; }
+    private int litShown = -1;
+    /** 0.33: the colour of the word being said, the desktop's render.CAPTION_LIT. */
+    static final int CAPTION_LIT = Color.rgb(255, 210, 60);
 
-    /** Sets the caption for frame `out` of the section: uploads its picture when it changes, and its opacity. */
+    /**
+     * Sets the caption for frame `out` of the section: uploads its picture when it or its lit word changes (0.33,
+     * Captions.lit), and its opacity.
+     */
     private void caption(int out) {
         Captions.Cap c = Captions.at(caps, out);
-        if (c != null && c != capShown) {
-            Bitmap b = captionBitmap(c.text);
+        int lit = Captions.lit(c, out);
+        if (c != null && (c != capShown || lit != litShown)) {
+            Bitmap b = captionBitmap(c.text, lit);
             GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texCap);
             GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, b, 0);
             b.recycle();
         }
-        capShown = c; capA = c == null ? 0 : Captions.alpha(c, out);
+        capShown = c; litShown = lit; capA = c == null ? 0 : Captions.alpha(c, out);
     }
 
     /**
      * One caption: white type with a soft shadow, centred, at most 84 % of the width, the block ending 10 % above
      * the bottom, 4.2 % of the height tall, shrunk by 10 % steps past three rows (the desktop's render.py numbers).
+     * 0.33: word `lit` (-1: none) in CAPTION_LIT; the colour changes no width, so the rows break as without it.
      */
-    static Bitmap captionBitmap(String text) {
+    static Bitmap captionBitmap(String text, int lit) {
         Bitmap b = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(b);
         TextPaint tp = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
@@ -745,6 +753,12 @@ final class Maker {
         tp.setColor(Color.argb(140, 0, 0, 0));
         c.save(); c.translate(left + 2, top + 2); l.draw(c); c.restore();
         tp.setColor(Color.WHITE);
+        int[] span = lit < 0 ? null : Captions.wordSpan(text, lit);
+        if (span != null) {   // the face again, with the said word coloured; the shadow above stays one colour
+            android.text.SpannableString sp = new android.text.SpannableString(text);
+            sp.setSpan(new android.text.style.ForegroundColorSpan(CAPTION_LIT), span[0], span[1], android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            l = StaticLayout.Builder.obtain(sp, 0, sp.length(), tp, width).setAlignment(Layout.Alignment.ALIGN_CENTER).setLineSpacing(0, 1.22f).build();
+        }
         c.save(); c.translate(left, top); l.draw(c); c.restore();
         return b;
     }

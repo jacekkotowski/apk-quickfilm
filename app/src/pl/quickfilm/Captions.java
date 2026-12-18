@@ -19,7 +19,10 @@ final class Captions {
 
     static final class Cap {
         final String text; final int from, to; // film frames from the section's start, to exclusive
-        Cap(String text, int from, int to) { this.text = text; this.from = from; this.to = to; }
+        /** 0.33: the start of each of its words, seconds from the section's start (Whisper), or null (laid by letters). */
+        final double[] words;
+        Cap(String text, int from, int to) { this(text, from, to, null); }
+        Cap(String text, int from, int to, double[] words) { this.text = text; this.from = from; this.to = to; this.words = words; }
         @Override public String toString() { return from + "-" + to + " " + text; }
     }
 
@@ -96,18 +99,53 @@ final class Captions {
     static List<Cap> timed(List<String> lines, Words.Timed t, int sectionFrames) {
         if (t == null || lines.isEmpty() || sectionFrames <= 0) return null;
         double[] start = new double[lines.size()], end = new double[lines.size()];
+        double[][] words = new double[lines.size()][];
         int at = 0;
         for (int i = 0; i < lines.size(); i++) {
             int n = lines.get(i).split(" ").length;
             if (at + n > t.words.size()) return null;
-            start[i] = t.s[at]; end[i] = t.e[at + n - 1]; at += n;
+            start[i] = t.s[at]; end[i] = t.e[at + n - 1]; words[i] = Arrays.copyOfRange(t.s, at, at + n); at += n;
         }
         if (at != t.words.size()) return null;
-        return placeAt(lines, start, end, sectionFrames);
+        return placeAt(lines, start, end, sectionFrames, words);
+    }
+
+    /**
+     * 0.33: which word of the caption is being said on frame i of the section (the desktop's render.lit_word): -1 before
+     * its first word starts and for a caption with no word times. When it shows more or fewer words than were timed,
+     * the light moves through it in proportion.
+     */
+    static int lit(Cap c, int i) {
+        if (c == null || c.words == null || c.words.length == 0) return -1;
+        double t = i / (double) Cut.FPS;
+        if (t < c.words[0]) return -1;
+        int heard = 0;
+        while (heard + 1 < c.words.length && c.words[heard + 1] <= t) heard++;
+        int shown = c.text.trim().isEmpty() ? 0 : c.text.trim().split("\\s+").length;
+        if (shown == 0) return -1;
+        if (shown == c.words.length) return heard;
+        return Math.min(shown - 1, heard * shown / c.words.length);
+    }
+
+    /** 0.33: {first letter, end} of word k of a caption (words between spaces, punctuation kept), or null. */
+    static int[] wordSpan(String text, int k) {
+        int i = 0, n = text.length(), w = 0;
+        while (i < n) {
+            while (i < n && Character.isWhitespace(text.charAt(i))) i++;
+            if (i >= n) break;
+            int a = i; while (i < n && !Character.isWhitespace(text.charAt(i))) i++;
+            if (w == k) return new int[] { a, i };
+            w++;
+        }
+        return null;
     }
 
     /** Lines with the speech each one covers (seconds from the section's start) as captions on film frames. */
     private static List<Cap> placeAt(List<String> lines, double[] start, double[] end, int sectionFrames) {
+        return placeAt(lines, start, end, sectionFrames, null);
+    }
+
+    private static List<Cap> placeAt(List<String> lines, double[] start, double[] end, int sectionFrames, double[][] words) {
         List<Cap> out = new ArrayList<>();
         double secs = sectionFrames / (double) Cut.FPS;
         for (int i = 0; i < lines.size(); i++) {
@@ -117,7 +155,7 @@ final class Captions {
             if (e - s > MAX_HOLD && e > end[i]) e = Math.max(end[i], s + MAX_HOLD);
             e = Math.min(e, secs);
             int from = (int) Math.round(s * Cut.FPS), to = (int) Math.round(e * Cut.FPS);
-            if (to > from) out.add(new Cap(lines.get(i), from, to));
+            if (to > from) out.add(new Cap(lines.get(i), from, to, words == null ? null : words[i]));
         }
         return out;
     }
