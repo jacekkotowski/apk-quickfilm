@@ -229,6 +229,8 @@ async function main() {
   await sleep(800);
   check('an unchanged slide is not drawn again on the next Save', (await js('__calls')).length === before, (await js('__calls')).slice(before));
   await js('(function(){var p=document.getElementById("slide-1");p.value="auto";p.dispatchEvent(new Event("change"))})()');
+  check('0.34: Auto on the first section\'s one short line picks a title, and says so', (await js('document.getElementById("slidestat-1").textContent')) === 'Auto: Title', await js('document.getElementById("slidestat-1").textContent'));
+  await type('#sec-1', 'To jest jedno zwykłe zdanie bez żadnej liczby w środku.');
   check('Auto on one sentence with no number says the film shows the text card', (await js('document.getElementById("slidestat-1").textContent')) === 'Auto: no slide' && /text card/.test(await js('document.getElementById("slideauto-1").textContent')));
   await type('#sec-1', 'Pierwsza rzecz.\nDruga rzecz.');
   check('Auto on two lines of his text picks points, and says so', (await js('document.getElementById("slidestat-1").textContent')) === 'Auto: Points' && /Picked from your text: Points/.test(await js('document.getElementById("slideauto-1").textContent')));

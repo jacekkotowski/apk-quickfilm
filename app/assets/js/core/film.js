@@ -339,7 +339,8 @@
   //   2 to 11 lines, every one "name: number"      -> chart
   //   2 to 5 lines (he pressed Enter between them) -> points, one per line
   //   exactly one number in the whole text         -> number (the number alone, no caption)
-  function autoSlide(text) {
+  // opts.first (0.34): the film's first middle section, where one short line is a title.
+  function autoSlide(text, opts) {
     var t = clean(text == null ? '' : String(text)), lines = t.split('\n').map(function (l) { return l.trim(); }).filter(function (l) { return l; });
     if (!lines.length) return null;
     var d = parseDiagram(t);
@@ -349,14 +350,23 @@
     if (lines.length >= 2 && lines.length <= 5) return { kind: 'points', points: lines };
     var nums = numbersIn(t).filter(function (x, k, a) { return a.indexOf(x) === k; });
     if (nums.length === 1) return { kind: 'number', number: nums[0], caption: '' };
+    if (opts && opts.first && lines.length === 1 && countWords(lines[0]) <= TITLE_WORDS) return { kind: 'title', title: lines[0], subtitle: '' };
     return null;
   }
+  var TITLE_WORDS = 8;   // 0.34: a heading, not a sentence (reasoned; the slide shrinks the type to fit anyway)
+  // The film's title words, for "is this line the title the cover already shows": lower case, letters and digits only.
+  function titleKey(t) { return String(t || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim(); }
   // What a middle section shows: {slide, auto}. A photo or "none" on his word -> no slide; his own slide -> it;
   // otherwise the slide picked from his text (auto true), or null.
-  function slideOf(s) {
+  // film (0.34, optional): to know the first middle section (a title there) and the cover (its title not shown twice).
+  function slideOf(s, film) {
     if (!s || s.kind !== 'middle' || s.photo || s.noSlide) return { slide: null, auto: false };
     if (s.slide) return { slide: s.slide, auto: false };
-    return { slide: autoSlide(s.text), auto: true };
+    var first = false;
+    if (film && film.sections) { for (var k = 0; k < film.sections.length; k++) if (film.sections[k].kind === 'middle') { first = film.sections[k] === s; break; } }
+    var sl = autoSlide(s.text, { first: first });
+    if (sl && sl.kind === 'title' && film && film.cover && titleKey(sl.title) === titleKey(film.title)) sl = null;
+    return { slide: sl, auto: true };
   }
 
   // ---- 0.31.1: what he says in a section. His own text; when it is empty, the words of HIS OWN slide in step order

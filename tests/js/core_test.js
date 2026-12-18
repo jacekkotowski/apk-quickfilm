@@ -494,6 +494,30 @@ test('plain sentences with no number or with two numbers make no slide', functio
 test('digits inside a word are not a number (H2O, mp4)', function () {
   assert.deepStrictEqual(F.numbersIn('H2O i plik mp4, ale 12 osób'), ['12']);
 });
+test('0.34: the first middle section, one short line, gets a title slide', function () {
+  var film = { title: 'Screening', cover: false, sections: [{ kind: 'intro', text: 'Hi.' }, { kind: 'middle', text: 'Three reasons to test twice', key: 'a' }, { kind: 'middle', text: 'Only one line', key: 'b' }, { kind: 'outro', text: 'Bye.' }] };
+  assert.deepStrictEqual(F.slideOf(film.sections[1], film), { slide: { kind: 'title', title: 'Three reasons to test twice', subtitle: '' }, auto: true });
+});
+test('0.34: a later section with one short line gets no title slide', function () {
+  var film = { title: 'S', sections: [{ kind: 'intro', text: '' }, { kind: 'middle', text: 'a\nb', key: 'a' }, { kind: 'middle', text: 'Only one line', key: 'b' }, { kind: 'outro', text: '' }] };
+  assert.deepStrictEqual(F.slideOf(film.sections[2], film), { slide: null, auto: true });
+});
+test('0.34: a first section of more than 8 words, or of two lines, is not a title', function () {
+  var film = { title: 'S', sections: [{ kind: 'intro', text: '' }, { kind: 'middle', text: 'This line has nine words in it, which is long', key: 'a' }, { kind: 'outro', text: '' }] };
+  assert.deepStrictEqual(F.slideOf(film.sections[1], film), { slide: null, auto: true });
+  film.sections[1].text = 'First line\nSecond line';
+  assert.strictEqual(F.slideOf(film.sections[1], film).slide.kind, 'points');
+});
+test('0.34: a short first line with one number is a number card, not a title', function () {
+  var film = { title: 'S', sections: [{ kind: 'intro', text: '' }, { kind: 'middle', text: 'Accurate in 95% of cases', key: 'a' }, { kind: 'outro', text: '' }] };
+  assert.strictEqual(F.slideOf(film.sections[1], film).slide.kind, 'number');
+});
+test('0.34: the film\'s own title on its cover is not shown again as a title slide', function () {
+  var film = { title: 'Three reasons', cover: true, sections: [{ kind: 'intro', text: '' }, { kind: 'middle', text: 'Three reasons.', key: 'a' }, { kind: 'outro', text: '' }] };
+  assert.deepStrictEqual(F.slideOf(film.sections[1], film), { slide: null, auto: true });
+  film.cover = false;
+  assert.strictEqual(F.slideOf(film.sections[1], film).slide.kind, 'title');
+});
 test('his own slide wins over the picked one, a photo or None on his word shows none', function () {
   var s = { kind: 'middle', text: 'a\nb', key: 'k' };
   assert.deepStrictEqual(F.slideOf(s), { slide: { kind: 'points', points: ['a', 'b'] }, auto: true });

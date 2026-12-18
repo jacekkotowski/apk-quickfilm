@@ -133,7 +133,7 @@
   function slideStat(i) {
     var s = film.sections[i], st = $('slidestat-' + i);
     if (!st || !s) return;
-    var o = F.slideOf(s), auto = !s.photo && !s.slide && !s.noSlide;
+    var o = F.slideOf(s, film), auto = !s.photo && !s.slide && !s.noSlide;
     st.textContent = s.photo ? 'Photo' : auto ? 'Auto: ' + (o.slide ? KIND_NAME[o.slide.kind] : 'no slide') : s.noSlide ? 'None' : KIND_NAME[s.slide.kind];
     var why = $('slideauto-' + i);
     if (why) why.textContent = !auto ? '' : o.slide ? 'Picked from your text: ' + KIND_NAME[o.slide.kind] + '. Choose a kind to change it.'
@@ -315,7 +315,7 @@
       : 'Your text has neither the cross word nor an empty line, so the view moves from A to B in the middle of the section.'));
   }
   function drawOne(i) {
-    var s = film.sections[i], o = F.slideOf(s), sl = o.slide, br = window.Android && window.Android.savePng ? window.Android : null;
+    var s = film.sections[i], o = F.slideOf(s, film), sl = o.slide, br = window.Android && window.Android.savePng ? window.Android : null;
     // 0.28: a picked slide (Auto) only for a voice section; a camera section shows his face.
     if (o.auto && cameraOf(s) !== 'none') sl = null;
     // A code board's pan is timed by his words around the cross word (or his empty line), so his text is part of what was drawn.

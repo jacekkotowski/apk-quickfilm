@@ -1,7 +1,8 @@
-## QuickFilm 0.33: the word being said lights up in the caption
+## QuickFilm 0.34: a short first section gets a title slide
 
 **What is new**
-- **The spoken word is lit:** in a caption, the word you are saying turns warm yellow (the desktop's colour, 255 210 60) and the light moves word by word as you speak, as on the desktop. Before the caption's first word it is all white; after the last word starts, the last word stays lit.
-- It works on every section whose words Whisper has timed (camera and photo sections; voice cards and slides show no caption). A caption timed by letters (no word times, or no speech found in the take) stays all white, as on the desktop, which lights only words it heard.
+- **Title slide, picked automatically:** when the first middle section is one short line (8 words or fewer, with no number in it), its slide is a title slide with your line on it, shown while you say it, like a chapter heading. Before, such a section had no slide. "Slide 1" shows "Auto: Title"; choose another kind or None there as before.
+- **Not shown twice:** if that line is the film's title and the cover is on, the section gets no slide, because the cover already shows the title.
+- The cover (the 2-second opening card with your photo and the film's title) is unchanged.
 
-**Tested on the PC (which word is lit at each moment); the drawing itself runs only on the phone and was not tested on a phone. The CI emulator's microphone is silent, so its film has no word times and no lit word.**
+**Tested on the PC (the rule, and the Write page in Chrome); not tested on a phone.**

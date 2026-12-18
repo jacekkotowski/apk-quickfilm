@@ -175,5 +175,8 @@ The prompts pack (`prompts/` in the repo) is copied into the APK at build time a
   diagram; 2-11 lines "name: number" -> chart; 2-5 lines -> points (his lines word for word); exactly one distinct
   number in the text -> number (alone, no caption); else null (the text card). `numbersIn(text)` lists the numbers.
 - `slideOf(section)` -> `{slide, auto}`: a photo or `noSlide` -> null; his own `slide` -> it; else `autoSlide(text)`.
+- 0.34: `autoSlide(text, {first})` and `slideOf(section, film)`: in the film's FIRST middle section, one line of at most
+  8 words (`TITLE_WORDS`) that is no other kind -> title (his line, no subtitle); not when the cover is on and the line
+  is the film's title (letters and digits compared), so the title is not shown twice.
 - `section.noSlide = true`: None on his word. `setSlide(film, i, {kind: 'none'})` sets it, `setSlide(film, i, null)`
   goes back to Auto, any real slide clears it.
