@@ -19,13 +19,24 @@ lim() {
     | sed -n 's/.*bounds="\[[0-9]*,\([0-9]*\)\]\[[0-9]*,[0-9]*\]".*/\1/p')
   echo $(( ${t:-$H} - 8 ))
 }
-# Centre of the on-screen element with this text, as "x y"; empty when it is not visible.
+# 0.35.1: the Write page's top bar is sticky; a node scrolled under it is not "on screen" either (0.35's run 1 tapped
+# "Record 1" there, Slide 1 at y 24-38 under a bar to y 81, and the tap hit the bar). TOP = the bottom of the bar's
+# lowest node (resource-id allow / recd, else title / status: ids only the Write page has) plus that node's own
+# height for the bar's padding, in the last dump; 0 on other pages.
+top_lim() {
+  adb shell cat /sdcard/ui.xml | sed 's/></>\n</g' | grep -E 'resource-id="(title|status|allow|recd)"' \
+    | sed -n 's/.*bounds="\[[0-9]*,\([0-9]*\)\]\[[0-9]*,\([0-9]*\)\]".*/\1 \2/p' \
+    | awk 'BEGIN { b = -1 } $2 > b { b = $2; t = $1 } END { if (b < 0) print 0; else print b + (b - t) }'
+}
+# Centre of the on-screen element with this text, as "x y"; "up" when it is under the top bar; empty when it is not
+# visible.
 find_text() {
   adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
   local h=$H; [ "$1" = "Make film" ] || h=$(lim)
+  local top=$(top_lim)
   adb shell cat /sdcard/ui.xml | sed 's/></>\n</g' | grep "text=\"$1\"" | head -1 \
     | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p' \
-    | awk -v h="$h" '{ cy=($2+$4)/2; if (cy>0 && cy<h) printf "%d %d", ($1+$3)/2, cy }'
+    | awk -v h="$h" -v top="$top" '{ cy=($2+$4)/2; if (cy>0 && cy<=top) printf "up"; else if (cy>top && cy<h) printf "%d %d", ($1+$3)/2, cy }'
 }
 # Centre of the Nth text field (EditText) on screen, as "x y". The page's field order: title, intro, section 1, outro.
 find_edit() {
@@ -37,10 +48,10 @@ find_edit() {
 # Centre of the on-screen node whose resource-id is the page's HTML id $1, as "x y".
 find_id() {
   adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
-  local h=$(lim)
+  local h=$(lim) top=$(top_lim)
   adb shell cat /sdcard/ui.xml | sed 's/></>\n</g' | grep "resource-id=\"$1\"" | head -1 \
     | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p' \
-    | awk -v h="$h" '{ cy=($2+$4)/2; if (cy>0 && cy<h) printf "%d %d", ($1+$3)/2, cy }'
+    | awk -v h="$h" -v top="$top" '{ cy=($2+$4)/2; if (cy>top && cy<h) printf "%d %d", ($1+$3)/2, cy }'
 }
 # 0.33: the text field just above the one whose text holds $1, as "x y" when it is on screen, "up" when it is above
 # the screen, "" when $1's field is not found. The points field sits right above the outro field, whose text smoke
@@ -59,7 +70,10 @@ find_above() {
 # Looks for the button up to 10 times (the page may still be loading), then taps it.
 tap_text() {
   for i in $(seq 1 10); do
-    P=$(find_text "$1")
+    P=$(find_text "$1" | tr -d "\r")
+    if [ "$P" = "up" ]; then   # under the top bar: scroll the page down a little, not further up
+      adb shell input swipe $(( W / 2 )) $(( H * 4 / 10 )) $(( W / 2 )) $(( H * 6 / 10 )) 300; sleep 2; continue
+    fi
     if [ -n "$P" ]; then adb shell input tap $P; return 0; fi
     if [ "$i" -gt 2 ]; then adb shell input swipe $(( W / 2 )) $(( H * 7 / 10 )) $(( W / 2 )) $(( H * 3 / 10 )) 300; fi # below the screen: scroll
     sleep 3
