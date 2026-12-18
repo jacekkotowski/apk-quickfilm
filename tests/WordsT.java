@@ -86,6 +86,18 @@ public class WordsT {
         Slides.Info clock = new Slides.Info(); clock.kind = "code"; clock.steps = 1; clock.columns = true; clock.texts.add(text);
         ok("a board without his two parts has no cross word: the camera pans by the clock", Double.isNaN(Slides.crossAt(clock, null, 120, t, new ArrayList<>())), "");
 
+        // ---- 0.31.2: word times only where the take holds speech (the emulator's silent take got steps at frames 0, 10, 133, 134) ----
+        boolean[] talk = new boolean[100];   // 2 s in 20 ms frames, speech from 0.5 s to 1.5 s
+        for (int f = 25; f < 75; f++) talk[f] = true;
+        List<Words.W> inside = Arrays.asList(w("one", 0.5, 0.8), w("two", 0.9, 1.2), w("three", 1.2, 1.5));
+        List<Words.W> outside = Arrays.asList(w("one", 0.0, 0.1), w("two", 0.1, 0.2), w("three", 1.9, 2.0));
+        ok("word times on a take with no speech are not used", !Words.onSpeech(inside, null), "");
+        ok("word times that sit on the take's speech are used", Words.onSpeech(inside, talk), "");
+        ok("word times that mostly sit outside the take's speech are not used", !Words.onSpeech(outside, talk), "");
+        List<Words.W> edge = Arrays.asList(w("one", 0.35, 0.45), w("two", 0.9, 1.2), w("three", 1.55, 1.65));
+        ok("a word up to 0.2 s beside the speech still counts as on it", Words.onSpeech(edge, talk), "");
+        ok("no words are not on speech", !Words.onSpeech(new ArrayList<Words.W>(), talk), "");
+
         // ---- the file beside the take ----
         File root = Files.createTempDirectory("qfw").toFile();
         File d = Takes.dir(root, "f1", "s1"); d.mkdirs();

@@ -637,13 +637,16 @@ final class Maker {
         if (raw == null) {
             if (p.take != null && p.text != null && !p.text.trim().isEmpty()) Log.i("QuickFilm", "QF words " + p.label + ": no word times for " + p.take + ", by letters");
         } else {
+            boolean off = false;
             try {
                 byte[] b = java.nio.file.Files.readAllBytes(new File(d, p.take + ".wav").toPath());
                 short[] pcm = new short[Math.max(0, (b.length - 44) / 2)];
                 java.nio.ByteBuffer.wrap(b, 44, pcm.length * 2).order(java.nio.ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(pcm);
-                t = Words.timed(raw, p.text, Words.pauses(pcm, FS), p.cuts, p.speed);
+                if (Words.onSpeech(raw, Captions.speech(pcm, FS))) t = Words.timed(raw, p.text, Words.pauses(pcm, FS), p.cuts, p.speed);
+                else { off = true; Log.i("QuickFilm", "QF words " + p.label + ": " + raw.size() + " words but not on the take's speech, by letters"); }
             } catch (Exception e) { Log.w("QuickFilm", "QF words " + p.label + ": the take cannot be read (" + e + ")"); }
-            if (t == null) notes.add(p.label + ": the word times do not match your text; captions and slide timed by letters.");
+            if (off) notes.add(p.label + ": no speech found under your words in the take; captions and slide timed by letters.");
+            else if (t == null) notes.add(p.label + ": the word times do not match your text; captions and slide timed by letters.");
             else Log.i("QuickFilm", "QF words " + p.label + ": " + t.words.size() + " words timed, first at " + String.format(java.util.Locale.ROOT, "%.2f", t.s[0]) + " s");
         }
         timedCache.put(p, t);

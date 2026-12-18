@@ -24,6 +24,11 @@ label.check input { width: 22px; height: 22px; }
 .card.over { border-color: #ff8f8f; }
 .card .head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
 .card .head b { font-size: 16px; }
+.card .head.grip { touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab; }
+.card .head.grip b::before { content: '\2807  '; color: #6c7d90; }
+.card.lifted { position: relative; z-index: 5; box-shadow: 0 10px 26px rgba(0, 0, 0, 0.6); }
+.card.moving { transition: transform 0.15s, box-shadow 0.15s, border-color 0.15s; }
+.card.swipe { border-color: #ff2d5f; box-shadow: 0 0 18px rgba(255, 45, 95, 0.9); background: #2e1622; transform: translateX(24px); }
 .count { font-size: 14px; color: #9fb0c3; white-space: nowrap; }
 .count.over, .red { color: #ff8f8f; font-weight: bold; }
 .overtext { margin: 6px 0 0; font-size: 15px; color: #ff8f8f; word-break: break-word; }

@@ -54,6 +54,17 @@ async function main() {
   }
   const txt = function (sel) { return js('document.querySelector(' + JSON.stringify(sel) + ').textContent'); };
   const val = function (sel) { return js('document.querySelector(' + JSON.stringify(sel) + ').value'); };
+  // 0.32: a finger on a section's header: down, moved in steps by (dx, dy), up. mid() runs while the finger is still down.
+  async function finger(sel, dx, dy, mid) {
+    const r = await js('(function(){var e=document.querySelector(' + JSON.stringify(sel) + ');e.scrollIntoView({block:"center"});var b=e.getBoundingClientRect();return [b.left+12,b.top+b.height/2]})()');
+    const x = r[0], y = r[1];
+    await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: x, y: y, button: 'left', buttons: 1, clickCount: 1 });
+    for (let k = 1; k <= 10; k++) { await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: x + dx * k / 10, y: y + dy * k / 10, button: 'left', buttons: 1 }); await sleep(20); }
+    let got = null; if (mid) got = await mid();
+    await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: x + dx, y: y + dy, button: 'left', buttons: 0, clickCount: 1 });
+    await sleep(400); return got;
+  }
+  const nth = function (k) { return '#sections .card:nth-child(' + k + ')'; };
   const texts = function () { return js('[].slice.call(document.querySelectorAll("button,a")).map(function(b){return b.textContent})'); };
 
   await send('Page.enable');
@@ -87,25 +98,39 @@ async function main() {
   check('over part is shown', /słowo48/.test(await txt('#sections .card:nth-child(2) .overtext')), await txt('#sections .card:nth-child(2) .overtext'));
   await tap('Save');
 
-  // Sections: add, type, move up, remove.
+  // Sections (0.32): add, type; drag a section by its header to reorder; swipe it right to remove (it turns red, asks).
   await tap('Add section');
   await type('#sec-2', 'druga');
-  await tap('↑ 2');
-  check('moved up', (await val('#sec-1')) === 'druga' && (await val('#sec-2')) === long);
-  await tap('✕ 1');
+  const gap = await js('(function(){var a=document.querySelector("' + nth(2) + '").getBoundingClientRect(),b=document.querySelector("' + nth(3) + '").getBoundingClientRect();return b.top+b.height/2-(a.top+a.height/2)})()');
+  const lifted = await finger(nth(3) + ' .head', 0, -gap - 10, function () { return js('document.querySelector("' + nth(3) + '").className'); });
+  check('a section lifts (floats) while its header is held and moved', /lifted/.test(lifted), lifted);
+  check('dragging a section\'s header up past the one above swaps them', (await val('#sec-1')) === 'druga' && (await val('#sec-2')) === long, [await val('#sec-1'), (await val('#sec-2')).slice(0, 20)]);
+  await finger(nth(1) + ' .head', 0, 200);
+  check('the intro does not move when its header is dragged', (await js('document.querySelector("' + nth(1) + ' .head b").textContent')) === 'Intro' && (await val('#sec-1')) === 'druga');
+  await finger(nth(2) + ' .head', 60, 0);
+  check('a short swipe right springs back and asks nothing', !/Remove/.test(await txt(nth(2))) && !/swipe/.test(await js('document.querySelector("' + nth(2) + '").className')), await txt(nth(2)));
+  const red = await finger(nth(2) + ' .head', 180, 0, function () { return js('getComputedStyle(document.querySelector("' + nth(2) + '")).boxShadow'); });
+  check('swiping a section right makes it glow red', /rgba?\(255, 4\d, 9\d/.test(red), red);
+  check('a long swipe right asks before removing: "This section has words. Remove it?"', /swipe/.test(await js('document.querySelector("' + nth(2) + '").className')) && /This section has words\. Remove it\?/.test(await txt(nth(2))), await txt(nth(2)));
+  await tap('Keep 1');
+  check('Keep puts the section back as it was', (await js('document.querySelectorAll("#sections textarea").length')) === 4 && (await val('#sec-1')) === 'druga' && !/swipe/.test(await js('document.querySelector("' + nth(2) + '").className')));
+  await finger(nth(2) + ' .head', 180, 0);
   await tap('Yes, remove 1');
-  check('removed', (await js('document.querySelectorAll("#sections textarea").length')) === 3);
+  check('Yes, remove takes the section out', (await js('document.querySelectorAll("#sections textarea").length')) === 3 && (await val('#sec-1')) === long);
+  await finger(nth(2) + ' .head', 180, 0);
+  check('the last middle section cannot be swiped away (a film keeps one) and says so', (await js('document.querySelectorAll("#sections textarea").length')) === 3 && !/Yes, remove/.test(await txt(nth(2))) && /keeps at least one/.test(await txt('#err')), await txt('#err'));
 
   // Declutter (0.22): thin buttons, one row of controls per section, ✕ always asks.
   const tallest = await js('Math.max.apply(null,[].slice.call(document.querySelectorAll("button,a.btn,select")).filter(function(e){return e.offsetParent}).map(function(e){return e.getBoundingClientRect().height}))');
   check('every button on the Write screen is at most 30 px tall', tallest <= 30, tallest);
   const rows = await js('document.querySelectorAll("#sections .card:nth-child(2) .bar").length');
-  check('a middle section has its Record, Slide, ↑ ↓ ✕ in one row', rows === 1 && (await js('[].slice.call(document.querySelectorAll("#sections .card:nth-child(2) .ctl button")).some(function(b){return b.textContent==="Slide 1"})')), rows);
+  check('a middle section has its Record, Camera and Slide in one row, and no ↑ ↓ ✕ buttons (0.32: fingers)', rows === 1 && (await js('[].slice.call(document.querySelectorAll("#sections .card:nth-child(2) .ctl button")).some(function(b){return b.textContent==="Slide 1"})'))
+    && (await js('[].slice.call(document.querySelectorAll("#sections button")).filter(function(b){return /^[↑↓✕] /.test(b.textContent)}).length')) === 0, rows);
   check('a middle section shows no slide fields until its Slide button is tapped (0.28)', (await js('[].slice.call(document.querySelectorAll("#sections .card:nth-child(2) select, #sections .card:nth-child(2) .slidepanel textarea")).filter(function(e){return e.offsetParent}).length')) === 0);
   check('the top bar shows the seconds of speech against the target', /^· [\d.]+ \/ 60 s$/.test(await txt('#allow')), await txt('#allow'));
   await tap('Add section');
-  await tap('✕ 2');
-  check('✕ on an empty section asks before removing it', (await js('document.querySelectorAll("#sections textarea").length')) === 4 && /Remove this section\?/.test(await txt('#sections')), await txt('#sections .card:nth-child(3)'));
+  await finger(nth(3) + ' .head', 180, 0);
+  check('a swipe on an empty section asks before removing it', (await js('document.querySelectorAll("#sections textarea").length')) === 4 && /Remove this section\?/.test(await txt(nth(3))), await txt(nth(3)));
   await tap('Yes, remove 2');
   check('after Yes the empty section is gone', (await js('document.querySelectorAll("#sections textarea").length')) === 3);
 

@@ -69,21 +69,14 @@
       ta.addEventListener('input', function () { F.setText(film, i, ta.value); touchDirty(); refreshNumbers(); grow(ta); slideStat(i); placeholderOf(ta, i); });
       card.appendChild(ta);
       var ov = el('div', 'overtext'); card.appendChild(ov);
-      // One row of controls: Record, Camera, Slide (0.28: opens the slide's panel), then ↑ ↓ ✕ (✕ always asks first).
+      // One row of controls: Record, Camera, Slide (0.28: opens the slide's panel). 0.32: no ↑ ↓ ✕, fingers on the header.
       var bar = recordRow(i);
       bar.className = 'bar ctl';
       card.appendChild(bar);
       if (i > 0 && i < n - 1) {
         var sb = slideBox(i), open = sb.querySelector('.slideopen');
         if (open) bar.insertBefore(open, bar.lastChild);
-        var up = btn('↑ ' + name, 'alt', function () { F.moveSection(film, i, i - 1); touchDirty(); renderSections(); });
-        var down = btn('↓ ' + name, 'alt', function () { F.moveSection(film, i, i + 1); touchDirty(); renderSections(); });
-        var rm = btn('✕ ' + name, 'alt', function () { askRemove(i, bar); });
-        up.setAttribute('aria-label', 'Up ' + name); down.setAttribute('aria-label', 'Down ' + name); rm.setAttribute('aria-label', 'Remove ' + name);
-        if (i === 1) up.disabled = true;
-        if (i === n - 2) down.disabled = true;
-        if (n - 2 < 2) rm.disabled = true;
-        bar.insertBefore(up, bar.lastChild); bar.insertBefore(down, bar.lastChild); bar.insertBefore(rm, bar.lastChild);
+        fingers(card, head, i, bar);   // 0.32: move by the header, swipe right to remove
         card.appendChild(sb);
       }
       box.appendChild(card);
@@ -351,6 +344,73 @@
       return p;
     });
     return drawQueue;
+  }
+  // ---- 0.32: fingers on a middle section's header. Up or down: the section floats under the finger and the others
+  // make room; let go and it is moved there (only among the middle sections). Right: it glows neon red; let go past
+  // SWIPE_ASK of its width and it asks before removing (Keep puts it back); a shorter swipe springs back. Intro and
+  // outro have no gestures. The first LOCK pixels decide between moving and swiping. ----
+  var SWIPE_ASK = 0.35, LOCK = 8, EDGE = 60;
+  function fingers(card, head, i, bar) {
+    head.classList.add('grip');
+    head.addEventListener('pointerdown', function (e) {
+      if (e.button > 0) return;
+      // No text selection and no browser drag of selected text: either cancels the finger (pointercancel).
+      e.preventDefault(); try { window.getSelection().removeAllRanges(); } catch (x) {}
+      var x0 = e.clientX, y0 = e.clientY, s0 = window.scrollY, mode = null, target = i, w = card.offsetWidth || 1, dxNow = 0, mids = [], gapPx = 0;
+      try { head.setPointerCapture(e.pointerId); } catch (x) {}
+      function startDrag() {
+        cards.forEach(function (c, k) { var r = c.getBoundingClientRect(); mids[k] = r.top + window.scrollY + r.height / 2; });
+        var r = card.getBoundingClientRect(), next = cards[i + 1] ? cards[i + 1].getBoundingClientRect() : null;
+        gapPx = next ? next.top - r.top - r.height : 10;
+        card.classList.add('lifted');
+        cards.forEach(function (c, k) { if (k !== i) c.classList.add('moving'); });
+      }
+      function dragTo(clientY) {
+        if (clientY < EDGE) window.scrollBy(0, -12); else if (clientY > window.innerHeight - EDGE) window.scrollBy(0, 12);
+        var dy = clientY - y0 + window.scrollY - s0, centre = mids[i] + dy, h = card.offsetHeight + gapPx;
+        target = i;
+        for (var k = 1; k < cards.length - 1; k++) {
+          if (k < i && centre < mids[k]) target = Math.min(target, k);
+          if (k > i && centre > mids[k]) target = Math.max(target, k);
+        }
+        card.style.transform = 'translateY(' + Math.round(dy) + 'px) scale(1.02)';
+        cards.forEach(function (c, k) {
+          if (k === i) return;
+          c.style.transform = target < i && k >= target && k < i ? 'translateY(' + h + 'px)' : target > i && k > i && k <= target ? 'translateY(' + (-h) + 'px)' : '';
+        });
+      }
+      function swipeTo(dx) {
+        dxNow = dx;
+        var a = Math.min(1, dx / (w * SWIPE_ASK));
+        card.style.transform = 'translateX(' + Math.round(dx) + 'px)';
+        card.style.borderColor = 'rgba(255, 45, 95, ' + a.toFixed(2) + ')';
+        card.style.boxShadow = '0 0 ' + Math.round(18 * a) + 'px rgba(255, 45, 95, ' + (0.9 * a).toFixed(2) + ')';
+      }
+      function clear() { cards.forEach(function (c) { c.classList.remove('lifted', 'moving'); c.style.transform = ''; c.style.boxShadow = ''; c.style.borderColor = ''; }); }
+      function move(ev) {
+        var dx = ev.clientX - x0, dy = ev.clientY - y0;
+        if (!mode) {
+          if (Math.abs(dx) < LOCK && Math.abs(dy) < LOCK) return;
+          mode = Math.abs(dy) >= Math.abs(dx) ? 'drag' : dx > 0 ? 'swipe' : 'none';
+          if (mode === 'drag') startDrag();
+        }
+        if (mode === 'drag') dragTo(ev.clientY);
+        else if (mode === 'swipe') swipeTo(Math.max(0, dx));
+        if (mode !== 'none') ev.preventDefault();
+      }
+      function up() {
+        head.removeEventListener('pointermove', move); head.removeEventListener('pointerup', up); head.removeEventListener('pointercancel', up);
+        if (mode === 'drag') {
+          clear();
+          if (target !== i) { try { F.moveSection(film, i, target); touchDirty(); renderSections(); ok(); } catch (x) { fail(x); } }
+        } else if (mode === 'swipe') {
+          if (dxNow < w * SWIPE_ASK) { card.classList.add('moving'); clear(); return; }
+          if (film.sections.length - 2 < 2) { card.classList.add('moving'); clear(); fail('A film keeps at least one middle section, so this one cannot be removed.'); return; }
+          clear(); card.classList.add('swipe'); askRemove(i, bar);
+        }
+      }
+      head.addEventListener('pointermove', move); head.addEventListener('pointerup', up); head.addEventListener('pointercancel', up);
+    });
   }
   function doRemove(i) { try { F.removeSection(film, i); touchDirty(); renderSections(); ok(); } catch (e) { fail(e); } }
   function askRemove(i, bar) {

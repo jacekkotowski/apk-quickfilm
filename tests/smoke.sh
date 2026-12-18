@@ -26,6 +26,13 @@ find_edit() {
     | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p' \
     | awk -v h="$H" '{ cy=($2+$4)/2; if (cy>0 && cy<h) printf "%d %d", ($1+$3)/2, cy }'
 }
+# Centre of the on-screen node whose resource-id is the page's HTML id $1, as "x y".
+find_id() {
+  adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+  adb shell cat /sdcard/ui.xml | sed 's/></>\n</g' | grep "resource-id=\"$1\"" | head -1 \
+    | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p' \
+    | awk -v h="$H" '{ cy=($2+$4)/2; if (cy>0 && cy<h) printf "%d %d", ($1+$3)/2, cy }'
+}
 # Looks for the button up to 10 times (the page may still be loading), then taps it.
 tap_text() {
   for i in $(seq 1 10); do
@@ -85,14 +92,22 @@ to_top
 # screen); tapping it opens Android's list of the options, where "Slide: Points" is tapped.
 if tap_text "Slide 1" && sleep 2 && tap_text "Slide of section 1" && sleep 2 && tap_text "Slide: Points"; then
   sleep 2
-  P=""; for i in $(seq 1 6); do P=$(find_edit 4); [ -n "$P" ] && break; adb shell input swipe $(( W / 2 )) $(( H * 7 / 10 )) $(( W / 2 )) $(( H * 4 / 10 )) 300; sleep 2; done
+  # 0.31.2: by the field's own id (the WebView gives a node its HTML id as resource-id), not "the 4th field on screen":
+  # 0.31.1's second run had scrolled the title off the top, the 4th field was the outro, and the points went there.
+  P=""; for i in $(seq 1 6); do P=$(find_id sl1-points); [ -n "$P" ] && break; adb shell input swipe $(( W / 2 )) $(( H * 7 / 10 )) $(( W / 2 )) $(( H * 4 / 10 )) 300; sleep 2; done
+  if [ -z "$P" ]; then echo "The points field has no resource-id on screen: the 4th text field is used"; P=$(find_edit 4); fi
   if [ -n "$P" ]; then
     adb shell input tap $P; sleep 1
     adb shell input text "First%spoint"; adb shell input keyevent 66
     adb shell input text "Second%spoint"; adb shell input keyevent 66
     adb shell input text "Third%spoint"; hide_keyboard; sleep 2
     adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
-    adb shell cat /sdcard/ui.xml | grep -q "Third point" && echo "The points are in their field" || { echo "The points did not reach their field"; rc=1; }
+    PT=$(adb shell cat /sdcard/ui.xml | sed 's/></>\n</g' | grep 'class="android.widget.EditText"' | grep "Third point" | head -1)
+    case "$PT" in
+      "") echo "The points did not reach their field"; rc=1 ;;
+      *Thank*|*intro*) echo "The points went into another text field: $(echo "$PT" | sed -n 's/.* text="\([^"]*\)".*/\1/p')"; rc=1 ;;
+      *) echo "The points are in their field" ;;
+    esac
   else echo "The points field was not found"; rc=1; fi
 else echo "The slide picker was not found"; rc=1; fi
 to_top

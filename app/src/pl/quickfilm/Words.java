@@ -142,6 +142,26 @@ final class Words {
         return new Timed(mine, s, e);
     }
 
+    /** How far from the take's speech a word's middle may be and still count as said there (s). */
+    static final double ON_SPEECH = 0.2;
+
+    /**
+     * 0.31.2: whether Whisper's words sit on the take's speech (Captions.speech, 20 ms flags on the take's clock): more
+     * than half of the words have their middle within ON_SPEECH of a speech frame. False with no speech at all: on a
+     * silent take (the emulator's) the alignment still returns his words, at times that mean nothing.
+     */
+    static boolean onSpeech(List<W> raw, boolean[] speech) {
+        if (raw == null || raw.isEmpty() || speech == null) return false;
+        double fr = Captions.MS / 1000.0;
+        int on = 0;
+        for (W w : raw) {
+            double mid = (w.s + w.e) / 2;
+            int a = Math.max(0, (int) Math.floor((mid - ON_SPEECH) / fr)), b = Math.min(speech.length - 1, (int) Math.floor((mid + ON_SPEECH) / fr));
+            for (int f = a; f <= b; f++) if (speech[f]) { on++; break; }
+        }
+        return 2 * on > raw.size();
+    }
+
     /** A word for matching: lower case, letters and digits only. */
     static String norm(String w) {
         StringBuilder b = new StringBuilder();
