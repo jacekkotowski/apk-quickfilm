@@ -12,12 +12,20 @@ adb exec-out screencap -p > smoke.png
 SIZE=$(adb shell wm size | grep -o '[0-9]*x[0-9]*' | tail -1)
 H=${SIZE#*x}; W=${SIZE%x*}
 
+# 0.35: the Write page's Make film bar is fixed at the bottom; a node behind it is not "on screen" (a tap there would
+# hit Make film). LIM = the top of the bar (resource-id b-make, the page's HTML id) in the last dump, else the screen.
+lim() {
+  local t=$(adb shell cat /sdcard/ui.xml | sed 's/></>\n</g' | grep 'resource-id="b-make"' | head -1 \
+    | sed -n 's/.*bounds="\[[0-9]*,\([0-9]*\)\]\[[0-9]*,[0-9]*\]".*/\1/p')
+  echo $(( ${t:-$H} - 8 ))
+}
 # Centre of the on-screen element with this text, as "x y"; empty when it is not visible.
 find_text() {
   adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+  local h=$H; [ "$1" = "Make film" ] || h=$(lim)
   adb shell cat /sdcard/ui.xml | sed 's/></>\n</g' | grep "text=\"$1\"" | head -1 \
     | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p' \
-    | awk -v h="$H" '{ cy=($2+$4)/2; if (cy>0 && cy<h) printf "%d %d", ($1+$3)/2, cy }'
+    | awk -v h="$h" '{ cy=($2+$4)/2; if (cy>0 && cy<h) printf "%d %d", ($1+$3)/2, cy }'
 }
 # Centre of the Nth text field (EditText) on screen, as "x y". The page's field order: title, intro, section 1, outro.
 find_edit() {
@@ -29,9 +37,10 @@ find_edit() {
 # Centre of the on-screen node whose resource-id is the page's HTML id $1, as "x y".
 find_id() {
   adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+  local h=$(lim)
   adb shell cat /sdcard/ui.xml | sed 's/></>\n</g' | grep "resource-id=\"$1\"" | head -1 \
     | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p' \
-    | awk -v h="$H" '{ cy=($2+$4)/2; if (cy>0 && cy<h) printf "%d %d", ($1+$3)/2, cy }'
+    | awk -v h="$h" '{ cy=($2+$4)/2; if (cy>0 && cy<h) printf "%d %d", ($1+$3)/2, cy }'
 }
 # 0.33: the text field just above the one whose text holds $1, as "x y" when it is on screen, "up" when it is above
 # the screen, "" when $1's field is not found. The points field sits right above the outro field, whose text smoke
@@ -84,20 +93,21 @@ hide_keyboard() {
   if adb shell dumpsys input_method | grep -q "mInputShown=true"; then adb shell input keyevent 4
   else echo "The keyboard was not up (no BACK sent)"; fi
 }
-# A script for the intro and the outro, typed into their fields (2nd and 4th text field): the film gets captions.
+# A script for the intro and the outro, typed into their fields: the film gets captions. 0.35: by the field's HTML id
+# (sec-0 intro, sec-2 outro), not "the 2nd and 4th text field": a new film opens Paste, whose field comes first.
 # The field is looked for on screen, scrolling down; afterwards the page is scrolled back to the top.
 type_into() {
   for i in $(seq 1 6); do
-    P=$(find_edit "$1")
+    P=$(find_id "$1")
     if [ -n "$P" ]; then adb shell input tap $P; sleep 1; adb shell input text "$2"; hide_keyboard; sleep 2; return 0; fi
     adb shell input swipe $(( W / 2 )) $(( H * 7 / 10 )) $(( W / 2 )) $(( H * 4 / 10 )) 300; sleep 2
   done
   echo "Text field $1 was not found"; return 1
 }
 to_top() { for i in 1 2 3 4 5; do adb shell input swipe $(( W / 2 )) $(( H * 3 / 10 )) $(( W / 2 )) $(( H * 8 / 10 )) 200; done; sleep 2; }
-type_into 2 "Hello.%sThis%sis%sthe%sintro%sof%sthe%stest%sfilm.%sIt%shas%sthree%ssentences." || rc=1
+type_into sec-0 "Hello.%sThis%sis%sthe%sintro%sof%sthe%stest%sfilm.%sIt%shas%sthree%ssentences." || rc=1
 to_top
-type_into 4 "And%sthis%sis%sthe%soutro.%sThank%syou%sfor%swatching." || rc=1
+type_into sec-2 "And%sthis%sis%sthe%soutro.%sThank%syou%sfor%swatching." || rc=1
 to_top
 # 0.14: section 1 (a voice take) gets a Points slide of three points, typed into its field (now the 4th; the outro is
 # the 5th), one line each. Make film draws it (Canvas 2D), Maker shows its steps; tests/slide_seen.py checks the pixels.

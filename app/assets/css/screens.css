@@ -44,3 +44,30 @@ summary { min-height: 30px; display: flex; align-items: center; font-weight: bol
 .slidethumb img.thumb { width: 27px; height: 48px; border: 1px solid #4a5868; display: block; }
 .slidethumb img.thumb.board { width: 54px; }
 .slidepanel { border-left: 2px solid #4a5868; padding-left: 6px; margin: 4px 0; }
+/* 0.35: declutter. Write: one top bar, the settings folded into one line, Make film fixed at the bottom, room under
+   the last card (closing the keyboard never pulls the page), a focused field never under the top bar. */
+html { scroll-padding-top: var(--top, 64px); scroll-padding-bottom: 76px; }
+textarea, input[type=text] { scroll-margin-top: var(--top, 64px); }
+.topline { display: flex; align-items: center; gap: 8px; min-height: 28px; }
+.topline .progress { flex: 1 1 auto; height: 6px; background: #2a3a4e; border-radius: 3px; overflow: hidden; }
+.topline .progress div { height: 100%; width: 0; background: #7fb8a4; }
+.topline .progress.over div { background: #ff8f8f; }
+a.back { color: #9fb0c3; text-decoration: none; font-size: 16px; white-space: nowrap; }
+input.titlein { flex: 1 1 auto; min-width: 0; font: bold 18px sans-serif; background: transparent; border-color: transparent; padding: 2px 4px; }
+input.titlein:focus { background: #0d1621; }
+.tail { height: 60vh; }
+.dock { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; display: flex; align-items: center; justify-content: center; gap: 10px;
+  padding: 8px 14px 10px; background: rgba(20, 32, 46, 0.96); border-top: 1px solid #2a3a4e; }
+.dock #b-make { min-height: 44px; padding: 0 22px; font-size: 18px; border-radius: 12px; }
+.dock #unrec { font-size: 14px; color: #e8edf3; }
+#more > summary { font-weight: normal; font-size: 15px; color: #e8edf3; }
+.card .ctl { justify-content: flex-start; }
+.card .ctl .grow { flex: 1 1 auto; }
+button.recnew { background: #e5534b; color: #fff; }
+.takestat { font-size: 14px; color: #9fb0c3; white-space: nowrap; }
+.takestat.done { color: #7fb8a4; }
+.slidekind { font-size: 14px; color: #9fb0c3; white-space: nowrap; cursor: pointer; }
+.slidethumb { cursor: pointer; }
+.slidethumb .none { display: block; width: 27px; height: 48px; border: 1px dashed #4a5868; }
+/* Films: tap a card to open it, swipe it right to delete. */
+.card.film { cursor: pointer; touch-action: pan-y; user-select: none; -webkit-user-select: none; }

@@ -69,7 +69,8 @@ async function main() {
   await send('Page.enable');
   // A stub bridge: films in memory, takes in memory, every call written down.
   const stub = `(function(){
-    var films = {}, takes = [], pick = '';
+    var films = {}, all = JSON.parse(sessionStorage.getItem('takes') || '{}'), picks = JSON.parse(sessionStorage.getItem('picks') || '{}'), cur = '';
+    function keep(){ sessionStorage.setItem('takes', JSON.stringify(all)); sessionStorage.setItem('picks', JSON.stringify(picks)); }
     window.__calls = [];
     window.Android = {
       log: function(t){ return 'ok'; },
@@ -79,12 +80,12 @@ async function main() {
       filmRemove: function(){ return 'ok'; }, exportFile: function(){ return '/x'; },
       recPermission: function(c){ __calls.push('perm ' + c); return 'yes'; },
       recOpen: function(c){ __calls.push('open ' + c); return 'ok'; },
-      recStart: function(id, key){ __calls.push('start ' + key); return 'take' + (takes.length + 1); },
-      recStop: function(){ __calls.push('stop'); var n = 'take' + (takes.length + 1); takes.unshift({name: n, files: [n + '.json', n + '.raw.wav', n + '.wav'], info: {camera: 'none', seconds: 3.2}});
-        pick = n; setTimeout(function(){ window.onRec({t: 'saved', take: n, seconds: 3.2, frames: 0, note: ''}); }, 50); return 'stopping'; },
+      recStart: function(id, key){ __calls.push('start ' + key); cur = key; all[key] = all[key] || []; return 'take' + (all[key].length + 1); },
+      recStop: function(){ __calls.push('stop'); var takes = all[cur], n = 'take' + (takes.length + 1); takes.unshift({name: n, files: [n + '.json', n + '.raw.wav', n + '.wav'], info: {camera: 'none', seconds: 3.2}});
+        picks[cur] = n; keep(); setTimeout(function(){ window.onRec({t: 'saved', take: n, seconds: 3.2, frames: 0, note: ''}); }, 50); return 'stopping'; },
       recClose: function(){ __calls.push('close'); return 'ok'; },
-      takeList: function(){ return JSON.stringify({pick: pick, takes: takes}); },
-      takePick: function(id, key, t){ __calls.push('pick ' + t); pick = t; return 'ok'; }
+      takeList: function(id, key){ return JSON.stringify({pick: picks[key] || '', takes: all[key] || []}); },
+      takePick: function(id, key, t){ __calls.push('pick ' + t); picks[key] = t; keep(); return 'ok'; }
     };
   })();`;
   await send('Page.addScriptToEvaluateOnNewDocument', { source: stub });
@@ -104,7 +105,9 @@ async function main() {
   await go('write.html?id=frec1');
   const t1 = await texts();
   check('the write screen has one Record button per section', ['Record Intro', 'Record 1', 'Record Outro'].every(function (b) { return t1.indexOf(b) >= 0; }), t1);
-  check('the write screen says a section has no takes yet', /No takes yet/.test(await txt('#sections')));
+  check('the write screen says "not recorded" on a section without a take', (await txt('#takestat-1')) === 'not recorded', await txt('#takestat-1'));
+  check('Make film says how many sections are not recorded, the top how many are', (await txt('#unrec')) === '3 sections not recorded' && (await txt('#recd')) === '0 of 3 recorded', [await txt('#unrec'), await txt('#recd')]);
+  check('Record is red on a section without a take', /recnew/.test(await js('document.querySelectorAll("#sections .ctl button")[1].className')));
   await tap('Record 1');
   await sleep(300);
   check('Record 1 opens the record page for that section by its key', /record\.html\?id=frec1&key=sabc/.test(await js('location.href')));
@@ -141,6 +144,18 @@ async function main() {
   check('a stopped take is listed and used', /take1 \(in use\): 3\.2 s, voice only/.test(await txt('#takes')), await txt('#takes'));
   await tap('Start take'); await tap('Stop take'); await sleep(300);
   check('a re-take keeps the first take and uses the newest', /2 takes/.test(await txt('#takes')) && /take2 \(in use\)/.test(await txt('#takes')), await txt('#takes'));
+  // 0.35: the bottom band: a big round Start take in the middle, ⟲ Again and Next › beside it; chips at the top.
+  const rec = await js('(function(){var b=document.getElementById("b-rec").getBoundingClientRect();return [Math.round(b.left+b.width/2-innerWidth/2),Math.round(b.width),Math.round(innerHeight-b.bottom)]})()');
+  check('Start take is a big round button in the middle of the bottom band', Math.abs(rec[0]) <= 2 && rec[1] >= 72 && rec[2] < 300 && (await js('getComputedStyle(document.getElementById("b-rec"),"::before").borderRadius')) === '50%', rec);
+  check('the chips say "‹ Write", "Section 1 of 1" and the camera', (await js('document.getElementById("b-back").textContent')) === '‹ Write' && (await txt('#name')) === 'Section 1 of 1' && (await txt('#modes')) === 'Camera: None', await txt('#name'));
+  check('the speed chip reads "105 wpm" and − and + change it by 10', (await txt('#wpm')) === '105 wpm' && (await js('document.getElementById("b-faster").click(),document.getElementById("wpm").textContent')) === '115 wpm'
+    && (await js('document.getElementById("b-slower").click(),document.getElementById("wpm").textContent')) === '105 wpm', await txt('#wpm'));
+  check('⟲ Again is shown once the section has a take', (await js('document.getElementById("b-again").style.visibility')) === '');
+  await drag(400, 300);
+  await tap('⟲ Again'); await sleep(100);
+  check('⟲ Again puts the words back to the start and starts a new take', (await js('QFRecordPage.state()')) === 'rec' && (await js('QFRecordPage.y()')) === 16 && (await js('__calls[__calls.length-1]')) === 'start sabc', await js('__calls.slice(-2)'));
+  check('Next › cannot be tapped while a take is recorded', (await js('document.getElementById("b-next").disabled')) === true);
+  await tap('Stop take'); await sleep(300);
   await tap('Use take1');
   check('Use take1 chooses the first take', /take1 \(in use\)/.test(await txt('#takes')) && (await js('__calls.join(",")')).indexOf('pick take1') >= 0);
   await tap('Camera: None');
@@ -154,6 +169,19 @@ async function main() {
   await tap('Camera: Back');
   check('the third tap is voice only again', (await txt('#modes')) === 'Camera: None' && (await js('document.getElementById("prompt").className')) === 'full' && (await js('localStorage.getItem("qf.rec.cam.frec1.sabc")')) === 'none');
 
+  // Next ›: the next section in place of this one; after the outro, back to Write. ‹ Write goes back.
+  await go('write.html?id=frec1');
+  check('after a take the write screen says "✓ take 1" and Record is no longer red', (await txt('#takestat-1')) === '✓ take 1' && !/recnew/.test(await js('document.querySelectorAll("#sections .ctl button")[1].className'))
+    && (await txt('#unrec')) === '2 sections not recorded' && (await txt('#recd')) === '1 of 3 recorded', [await txt('#takestat-1'), await txt('#unrec')]);
+  const h0 = await js('history.length');
+  await tap('Record 1'); await sleep(300);
+  await tap('Next ›'); await sleep(500);
+  check('Next › opens the next section\'s prompter in place of this one', /record\.html\?id=frec1&key=outro$/.test(await js('location.href')) && (await js('history.length')) === h0 + 1 && (await txt('#words')) === 'Do widzenia.', [await js('location.href'), h0, await js('history.length')]);
+  await tap('Next ›'); await sleep(500);
+  check('Next › on the last section goes back to Write', /write\.html\?id=frec1$/.test(await js('location.href')), await js('location.href'));
+  await tap('Record Intro'); await sleep(300);
+  await tap('‹ Write'); await sleep(500);
+  check('‹ Write goes back to the Write page', /write\.html\?id=frec1$/.test(await js('location.href')), await js('location.href'));
   await go('record.html?id=frec1&key=intro');
   check('the intro is filmed with the front camera, the words near the lens', (await js('__calls.join(",")')).indexOf('open front') >= 0 && (await js('document.getElementById("prompt").className')) === 'lens', await js('__calls.join(",")'));
   check('Polish letters reach the prompter unchanged', (await txt('#words')) === 'Dzień dobry.');

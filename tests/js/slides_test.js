@@ -203,7 +203,7 @@ async function main() {
   check('render gives the board\'s columns and his two parts', bd.columns === true && JSON.stringify(bd.parts) === JSON.stringify(['Najpierw pętla.', 'Potem wektor.']), bd.parts);
   console.log('slides_test: code board, left box ' + bd.lb + ', right box ' + bd.rb);
 
-  // ---- the Write screen: drawn on Save, saved through the bridge, previewed; removed when the slide goes ----
+  // ---- the Write screen: drawn when the page saves by itself (0.35; on Save before), saved through the bridge, previewed; removed when the slide goes ----
   const film = { version: 1, id: 'fsl1', title: 'Slajdy', length: 60, rate: 1.47, created: 'x', updated: 'x',
     sections: [{ kind: 'intro', text: 'Dzień dobry.', key: 'intro' }, { kind: 'middle', text: 'Trzy rzeczy.', key: 'sabc' }, { kind: 'outro', text: 'Do widzenia.', key: 'outro' }] };
   await js('sessionStorage.setItem("film.fsl1", ' + JSON.stringify(JSON.stringify(film)) + ')');
@@ -213,7 +213,7 @@ async function main() {
   check('"Slide 1" opens the panel with the kind, starting at Auto', (await js('document.getElementById("slidepanel-1").style.display')) === '' && (await js('document.getElementById("slide-1").value')) === 'auto');
   await js('(function(){var p=document.getElementById("slide-1");p.value="points";p.dispatchEvent(new Event("change"))})()');
   await type('#sl1-points', 'Jeden\nDwa\nTrzy ąę');
-  await tap('Save');
+  await sleep(1100);
   for (let i = 0; i < 40 && (await js('__calls.filter(function(c){return /slide\\.json text/.test(c)}).length')) === 0; i++) await sleep(250);
   const calls = await js('__calls');
   check('Save draws the points slide and saves its 4 steps, then slide.json, in the section\'s slide folder',
@@ -225,22 +225,22 @@ async function main() {
   check('the Write screen shows a small preview of every step', (await js('document.querySelectorAll("#slideprev-1 img").length')) === 4 && /^4 steps$/.test(await js('document.getElementById("slideprev-1").textContent')), await js('document.getElementById("slideprev-1").textContent'));
   check('next to "Slide 1" the row shows the last step small and the kind', (await js('document.querySelectorAll("#slidethumb-1 img").length')) === 1 && (await js('document.getElementById("slidestat-1").textContent')) === 'Points');
   const before = (await js('__calls')).length;
-  await tap('Save');
-  await sleep(800);
-  check('an unchanged slide is not drawn again on the next Save', (await js('__calls')).length === before, (await js('__calls')).slice(before));
+  await type('#sl1-points', 'Jeden\nDwa\nTrzy ąę');
+  await sleep(1100);
+  check('an unchanged slide is not drawn again on the next save', (await js('__calls')).length === before, (await js('__calls')).slice(before));
   await js('(function(){var p=document.getElementById("slide-1");p.value="auto";p.dispatchEvent(new Event("change"))})()');
-  check('0.34: Auto on the first section\'s one short line picks a title, and says so', (await js('document.getElementById("slidestat-1").textContent')) === 'Auto: Title', await js('document.getElementById("slidestat-1").textContent'));
+  check('0.34: Auto on the first section\'s one short line picks a title, and says so', (await js('document.getElementById("slidestat-1").textContent')) === 'Title' && /Picked from your text: Title/.test(await js('document.getElementById("slideauto-1").textContent')), await js('document.getElementById("slidestat-1").textContent'));
   await type('#sec-1', 'To jest jedno zwykłe zdanie bez żadnej liczby w środku.');
-  check('Auto on one sentence with no number says the film shows the text card', (await js('document.getElementById("slidestat-1").textContent')) === 'Auto: no slide' && /text card/.test(await js('document.getElementById("slideauto-1").textContent')));
+  check('Auto on one sentence with no number says the film shows the text card', (await js('document.getElementById("slidestat-1").textContent')) === 'No slide' && /text card/.test(await js('document.getElementById("slideauto-1").textContent')));
   await type('#sec-1', 'Pierwsza rzecz.\nDruga rzecz.');
-  check('Auto on two lines of his text picks points, and says so', (await js('document.getElementById("slidestat-1").textContent')) === 'Auto: Points' && /Picked from your text: Points/.test(await js('document.getElementById("slideauto-1").textContent')));
+  check('Auto on two lines of his text picks points, and says so', (await js('document.getElementById("slidestat-1").textContent')) === 'Points' && /Picked from your text: Points/.test(await js('document.getElementById("slideauto-1").textContent')));
   await js('__calls.length = 0');
-  await tap('Save');
+  await sleep(1100);
   for (let i = 0; i < 40 && (await js('__calls.filter(function(c){return /slide\\.json text/.test(c)}).length')) === 0; i++) await sleep(250);
   const sa = JSON.parse(await js('__files["films/fsl1/sabc/slide/slide.json"]'));
   check('Save draws the picked points slide from his two lines, word for word', sa.kind === 'points' && JSON.stringify(sa.texts) === JSON.stringify(['', 'Pierwsza rzecz.', 'Druga rzecz.']), sa);
   await js('(function(){var p=document.getElementById("slide-1");p.value="none";p.dispatchEvent(new Event("change"))})()');
-  await tap('Save');
+  await sleep(1100);
   await sleep(800);
   check('a slide set to None is removed on Save (the film shows the text card)', (await js('__calls')).slice(-1)[0] === 'json films/fsl1/sabc/slide/slide.json empty', (await js('__calls')).slice(-2));
   await js('(function(){var p=document.getElementById("slide-1");p.value="number";p.dispatchEvent(new Event("change"))})()');
@@ -268,10 +268,11 @@ async function main() {
   check('the request asks for lines of at most 18 characters and a cross word from his text', /18 characters/.test(asked) && /cross_word/.test(asked), asked);
   check('before Accept his Code A is as he typed it', (await js('document.getElementById("sl1-a").value')) === 'moja pętla');
   check('the answer shows the new A, B, cross word and what Gemini changed', /for \(i in x\)/.test(await js('document.getElementById("codeai-1").textContent')) && /a loop needs its body/.test(await js('document.getElementById("codeai-1").textContent')), await js('document.getElementById("codeai-1").textContent'));
+  await js('__calls.length = 0');
   await tap('Accept code 1');
   check('Accept puts A, B and the cross word in the slide fields', (await js('[document.getElementById("sl1-a").value, document.getElementById("sl1-b").value, document.getElementById("sl1-cross").value].join("|")')) === 'for (i in x) {\n  s <- s + i\n}|sum(x)|Potem',
     await js('[document.getElementById("sl1-a").value, document.getElementById("sl1-b").value, document.getElementById("sl1-cross").value]'));
-  check('Accept leaves his section text untouched and marks the film not saved', (await js('document.getElementById("sec-1").value')) === 'Najpierw pętla. Potem wektor.' && (await js('document.getElementById("status").textContent')) === 'Not saved');
+  check('Accept leaves his section text untouched and the film is saved by itself ("Saving…")', (await js('document.getElementById("sec-1").value')) === 'Najpierw pętla. Potem wektor.' && (await js('document.getElementById("status").textContent')) === 'Saving…');
   await js('window.__next = {changed: [], a: "a_very_long_line_of_code(x)", b: "sum(x)", cross: "Then"}');
   await tap('☢️ Code 1');
   await sleep(300);
@@ -280,12 +281,11 @@ async function main() {
   check('such an answer cannot be accepted', (await js('(function(){var b=[].slice.call(document.querySelectorAll("button")).filter(function(x){return x.textContent==="Accept code 1"})[0];return !!b&&b.disabled})()')) === true);
   await tap('Reject code 1');
   check('Reject keeps A, B and the cross word as they were and clears the answer', (await js('document.getElementById("sl1-a").value')) === 'for (i in x) {\n  s <- s + i\n}' && (await js('document.getElementById("sl1-cross").value')) === 'Potem' && (await js('document.getElementById("codeai-1").textContent')) === '');
-  await js('__calls.length = 0');
-  await tap('Save');
+  await sleep(1100);
   for (let i = 0; i < 40 && (await js('__calls.filter(function(c){return /scod\\/slide\\/slide\\.json text/.test(c)}).length')) === 0; i++) await sleep(250);
   const cj = JSON.parse(await js('__files["films/fsl2/scod/slide/slide.json"] || "{}"'));
   check('Save writes the code slide as one board and slide.json with its columns and his two parts',
-    JSON.stringify(await js('__calls')) === JSON.stringify(['png films/fsl2/scod/slide/step0.png', 'json films/fsl2/scod/slide/slide.json text'])
+    JSON.stringify((await js('__calls')).filter(function (c) { return /^(png|json) /.test(c); })) === JSON.stringify(['png films/fsl2/scod/slide/step0.png', 'json films/fsl2/scod/slide/slide.json text'])
     && cj.kind === 'code' && cj.steps === 1 && cj.columns === true && JSON.stringify(cj.parts) === JSON.stringify(['Najpierw pętla.', 'Potem wektor.']), [await js('__calls'), cj]);
   check('the preview says the view moves from A to B on his cross words', /moves from A to B when you say "Potem wektor\."/.test(await js('document.getElementById("slideprev-1").textContent')), await js('document.getElementById("slideprev-1").textContent'));
 

@@ -1,4 +1,4 @@
-// The write screen: title, length, paste and split, editable sections with live word counts, Save, Export.
+// The write screen: title, length, paste and split, editable sections with live word counts, saved by itself (0.35), Export.
 // His words are never changed here: the page only passes the text to the core (which only normalises line ends
 // and Unicode form) and marks what is over the budget.
 (function () {
@@ -18,7 +18,14 @@
   if (!film) { fail('No such film. Go back to "All films".'); document.querySelector('.wrap').querySelectorAll('button').forEach(function (b) { b.disabled = true; }); return; }
 
   function status(text, cls) { var s = $('status'); s.textContent = text; s.className = 'count ' + (cls || ''); }
-  function touchDirty() { dirty = true; status('Not saved', 'over'); }
+  // 0.35: no Save button. Every change is saved by itself AUTOSAVE_MS after the last one (and before Record, Make film,
+  // Export and leaving the page); the slides are drawn then, as Save drew them before.
+  var AUTOSAVE_MS = 800, saveTimer = null;
+  function touchDirty() {
+    dirty = true; status('Saving…', '');
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(function () { saveTimer = null; if (!dirty) return; try { save(); drawSlides().catch(fail); } catch (e) { fail(e); } }, AUTOSAVE_MS);
+  }
 
   // ---- the numbers: only counts and colours, the text is untouched ----
   function fmt(x) { return String(Math.round(x * 10) / 10); }
@@ -27,16 +34,19 @@
     var tot = $('total');
     tot.textContent = 'Total ' + t.words + (t.allowed != null ? ' / ' + t.allowed : '') + ' words';
     tot.className = 'count' + (t.over ? ' over' : '');
-    // Seconds of speech at the desktop's rate, against the target: one short line in the top bar.
+    // Seconds of speech at the desktop's rate, against the target: the top bar's first number and its bar.
     var al = $('allow');
-    al.textContent = '· ' + fmt(t.seconds) + (b.limitSeconds ? ' / ' + b.limitSeconds : '') + ' s';
+    al.textContent = fmt(t.seconds) + (b.limitSeconds ? ' / ' + b.limitSeconds : '') + ' s';
     al.title = 'At ' + b.rate + ' words per second';
     al.className = 'count' + (t.over ? ' over' : '');
+    $('fill').style.width = (b.limitSeconds ? Math.min(100, t.seconds / b.limitSeconds * 100) : 0) + '%';
+    $('progress').className = 'progress' + (t.over ? ' over' : '');
+    $('progress').style.visibility = b.limitSeconds ? '' : 'hidden';
     b.sections.forEach(function (s, i) {
       if (!counts[i]) return;
       counts[i].textContent = s.words + (s.allowed != null ? ' / ' + s.allowed : '') + ' words';
       counts[i].className = 'count' + (s.over ? ' over' : '');
-      cards[i].className = 'card' + (s.over ? ' over' : '');
+      cards[i].classList.toggle('over', !!s.over);
       var text = film.sections[i].text;
       overs[i].textContent = s.over && s.overStart >= 0 ? 'Over the budget from here: ' + text.slice(s.overStart) : '';
     });
@@ -48,6 +58,13 @@
       var b = $(p[0]); b.className = film.length === p[1] ? 'on' : 'alt';
       b.setAttribute('aria-pressed', film.length === p[1] ? 'true' : 'false');
     });
+    summary();
+  }
+  // 0.35: the folded settings in one line: "1 min · No music · No cover · ☢️ AI ›".
+  function summary() {
+    var len = film.length === 60 ? '1 min' : film.length === 180 ? '3 min' : 'No limit', mus = 'No music';
+    try { if (window.Android && window.Android.musicName) mus = String(window.Android.musicName(film.id)) || 'No music'; } catch (e) {}
+    $('more-sum').textContent = len + ' · ' + (mus === 'No music' ? mus : '♪ ' + mus) + ' · ' + (film.cover ? 'Cover' : 'No cover') + ' · ☢️ AI ›';
   }
   $('title').value = film.title;
   $('title').addEventListener('input', function () { F.setTitle(film, $('title').value); touchDirty(); });
@@ -61,7 +78,7 @@
     box.textContent = ''; areas = []; cards = []; counts = []; overs = [];
     film.sections.forEach(function (s, i) {
       var card = el('div', 'card'), head = el('div', 'head'), name = F.label(film, i);
-      head.appendChild(el('b', '', i === 0 || i === n - 1 ? name : 'Section ' + name));
+      head.appendChild(el('b', '', name));
       var cnt = el('span', 'count', ''); head.appendChild(cnt);
       card.appendChild(head);
       var ta = el('textarea'); ta.id = 'sec-' + i; ta.value = s.text; placeholderOf(ta, i);
@@ -69,13 +86,15 @@
       ta.addEventListener('input', function () { F.setText(film, i, ta.value); touchDirty(); refreshNumbers(); grow(ta); slideStat(i); placeholderOf(ta, i); });
       card.appendChild(ta);
       var ov = el('div', 'overtext'); card.appendChild(ov);
-      // One row of controls: Record, Camera, Slide (0.28: opens the slide's panel). 0.32: no ↑ ↓ ✕, fingers on the header.
+      // One row: Record (red until a take exists), "✓ take 2" / "not recorded", and on the right the slide: "Slide N",
+      // its kind and its last step small (0.35; the camera is chosen on the Record screen). 0.32: fingers on the header.
       var bar = recordRow(i);
       bar.className = 'bar ctl';
       card.appendChild(bar);
       if (i > 0 && i < n - 1) {
-        var sb = slideBox(i), open = sb.querySelector('.slideopen');
-        if (open) bar.insertBefore(open, bar.lastChild);
+        var sb = slideBox(i, card), open = sb.querySelector('.slideopen');
+        if (open) bar.appendChild(open);
+        else { var ck = el('span', 'slidekind', P.CAMERA_NAME[cameraOf(s)] + ' camera'); bar.appendChild(ck); }
         fingers(card, head, i, bar);   // 0.32: move by the header, swipe right to remove
         card.appendChild(sb);
       }
@@ -83,7 +102,16 @@
       areas.push(ta); cards.push(card); counts.push(cnt); overs.push(ov);
       grow(ta);
     });
-    refreshNumbers();
+    refreshNumbers(); recorded();
+  }
+  // 0.35: how many sections have a take (the phone's takeList): "2 of 5 recorded" at the top, "3 sections not recorded"
+  // beside Make film. On the PC (no phone) nothing is said.
+  function recorded() {
+    var n = film.sections.length, have = 0, known = !!(window.Android && window.Android.takeList);
+    film.sections.forEach(function (s) { if (takesOf(s.key)) have++; });
+    $('recd').textContent = known ? have + ' of ' + n + ' recorded' : '';
+    var left = n - have;
+    $('unrec').textContent = !known ? '' : left ? left + (left === 1 ? ' section' : ' sections') + ' not recorded' : 'all recorded';
   }
   // 0.31.1: an empty middle section with words on its own slide reads them (film.js spoken); its text box says so.
   function placeholderOf(ta, i) {
@@ -93,28 +121,30 @@
   // A section's text box is as tall as its text (at least the stylesheet's 64 px), so short sections take little room.
   function grow(ta) { ta.style.height = 'auto'; if (ta.scrollHeight) ta.style.height = (ta.scrollHeight + 2) + 'px'; }
   // ---- record (step 2): one Record button per section, and its takes as the phone has them ----
+  // The take in use ("take2"), '' when the section has none or there is no phone.
+  function takesOf(key) {
+    if (!window.Android || !window.Android.takeList) return '';
+    try { var t = JSON.parse(window.Android.takeList(film.id, key)); return t.takes.length ? String(t.pick || t.takes[0].name) : ''; } catch (e) { return ''; }
+  }
   function takesText(key) {
     if (!window.Android || !window.Android.takeList) return '';
-    try {
-      var t = JSON.parse(window.Android.takeList(film.id, key));
-      if (!t.takes.length) return 'No takes yet';
-      return t.takes.length + (t.takes.length === 1 ? ' take' : ' takes') + ', using ' + t.pick;
-    } catch (e) { return ''; }
+    var t = takesOf(key);
+    return t ? '✓ ' + t.replace(/^take(\d+)$/, 'take $1') : 'not recorded';
   }
   // The camera of a middle section (the same stored choice as on the record page): None is voice only.
   function cameraOf(s) { var c = 'none'; try { c = localStorage.getItem(P.cameraKey(film.id, s.key)) || 'none'; } catch (e) {} return P.cameraFor(s.kind, c); }
   function recordRow(i) {
-    var s = film.sections[i], bar = el('div', 'bar');
-    bar.appendChild(btn('Record ' + F.label(film, i), '', function () {
-      try { save(); location.href = 'record.html?id=' + encodeURIComponent(film.id) + '&key=' + encodeURIComponent(s.key); } catch (e) { fail(e); }
+    var s = film.sections[i], bar = el('div', 'bar'), took = takesOf(s.key);
+    bar.appendChild(btn('Record ' + F.label(film, i), took ? 'alt' : 'recnew', function () {
+      try {
+        clearTimeout(saveTimer); save();
+        try { sessionStorage.setItem('qf.fromWrite', film.id); } catch (x) {}   // the record page's "‹ Write" goes back here
+        location.href = 'record.html?id=' + encodeURIComponent(film.id) + '&key=' + encodeURIComponent(s.key);
+      } catch (e) { fail(e); }
     }));
-    if (s.kind === 'middle') {
-      bar.appendChild(btn('Camera ' + F.label(film, i) + ': ' + P.CAMERA_NAME[cameraOf(s)], cameraOf(s) === 'none' ? 'alt' : 'on', function () {
-        try { localStorage.setItem(P.cameraKey(film.id, s.key), P.nextCamera(cameraOf(s))); } catch (e) {}
-        renderSections();
-      }));
-    }
-    bar.appendChild(el('span', 'count', takesText(s.key)));
+    var st = el('span', 'takestat' + (took ? ' done' : ''), takesText(s.key)); st.id = 'takestat-' + i;
+    bar.appendChild(st);
+    bar.appendChild(el('span', 'grow'));
     return bar;
   }
   // ---- slide (0.14): a voice section (camera None) may have a template instead of the text card. 0.28: Auto (the
@@ -134,26 +164,43 @@
     var s = film.sections[i], st = $('slidestat-' + i);
     if (!st || !s) return;
     var o = F.slideOf(s, film), auto = !s.photo && !s.slide && !s.noSlide;
-    st.textContent = s.photo ? 'Photo' : auto ? 'Auto: ' + (o.slide ? KIND_NAME[o.slide.kind] : 'no slide') : s.noSlide ? 'None' : KIND_NAME[s.slide.kind];
+    // 0.35: the kind only, small ("Points", "Title", "No slide"); "Auto:" is said inside the panel.
+    st.textContent = s.photo ? 'Photo' : auto ? (o.slide ? KIND_NAME[o.slide.kind] : 'No slide') : s.noSlide ? 'No slide' : KIND_NAME[s.slide.kind];
+    st.title = auto ? 'Auto: picked from your text' : '';
     var why = $('slideauto-' + i);
     if (why) why.textContent = !auto ? '' : o.slide ? 'Picked from your text: ' + KIND_NAME[o.slide.kind] + '. Choose a kind to change it.'
       : 'Your text has no lines, arrows, "name: number" lines or a single number, so the film shows the text card. Choose a kind to make a slide.';
     var th = $('slidethumb-' + i), r = previews[s.key];
-    if (th) { th.textContent = ''; if (r && r.pngs.length) { var im = el('img'); im.src = r.pngs[r.pngs.length - 1]; im.alt = 'Slide ' + F.label(film, i); im.className = r.columns ? 'thumb board' : 'thumb'; th.appendChild(im); } }
+    if (th) { th.textContent = ''; if (r && r.pngs.length) { var im = el('img'); im.src = r.pngs[r.pngs.length - 1]; im.alt = ''; im.className = r.columns ? 'thumb board' : 'thumb'; th.appendChild(im); } else th.appendChild(el('span', 'none')); }
   }
-  function slideBox(i) {
+  // 0.35: the panel opens under the card and closes with "Slide N" or with "Done N" at its bottom; closing puts the
+  // card's header back where it was on the screen when the panel opened (at least under the top bar), so the page
+  // does not land on later sections.
+  var headAt = {};   // section key -> the header's top on the screen when its panel opened
+  function topBar() { var t = $('top'); return t ? Math.ceil(t.getBoundingClientRect().height) : 0; }
+  function slideBox(i, card) {
     var s = film.sections[i], box = el('div', 'slidebox'), lab = F.label(film, i);
     if (cameraOf(s) !== 'none') return box;   // a camera section shows its own picture
     var sl = s.slide, kind = s.photo ? 'photo' : sl ? sl.kind : s.noSlide ? 'none' : 'auto';
     var panel = el('div', 'slidepanel'); panel.id = 'slidepanel-' + i;
     var head = el('span', 'slideopen');
-    var openBtn = btn('Slide ' + lab, openSlide[s.key] ? 'on' : 'alt', function () {
-      openSlide[s.key] = !openSlide[s.key]; panel.style.display = openSlide[s.key] ? '' : 'none'; openBtn.className = openSlide[s.key] ? 'on' : 'alt';
-    });
+    function toggle(open) {
+      var h = card ? card.querySelector('.head') : null;
+      if (open && h) headAt[s.key] = h.getBoundingClientRect().top;
+      openSlide[s.key] = open; panel.style.display = open ? '' : 'none'; openBtn.className = open ? 'on' : 'alt';
+      openBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      if (!open && h) {
+        var want = Math.max(topBar(), headAt[s.key] != null ? headAt[s.key] : topBar());
+        window.scrollBy(0, h.getBoundingClientRect().top - want);
+      }
+    }
+    var openBtn = btn('Slide ' + lab, openSlide[s.key] ? 'on' : 'alt', function () { toggle(!openSlide[s.key]); });
     openBtn.setAttribute('aria-expanded', openSlide[s.key] ? 'true' : 'false');
-    var stat = el('span', 'count'); stat.id = 'slidestat-' + i;
+    var stat = el('span', 'slidekind'); stat.id = 'slidestat-' + i;
     var thumb = el('span', 'slidethumb'); thumb.id = 'slidethumb-' + i;
-    head.appendChild(openBtn); head.appendChild(thumb); head.appendChild(stat);
+    stat.addEventListener('click', function () { toggle(!openSlide[s.key]); });
+    thumb.addEventListener('click', function () { toggle(!openSlide[s.key]); });
+    head.appendChild(openBtn); head.appendChild(stat); head.appendChild(thumb);
     box.appendChild(head);
     panel.style.display = openSlide[s.key] ? '' : 'none';
     box.appendChild(panel);
@@ -212,6 +259,7 @@
     });
     var prev = el('div', 'slideprev'); prev.id = 'slideprev-' + i;
     panel.appendChild(fields); panel.appendChild(problems); panel.appendChild(prev);
+    var done = el('div', 'bar'); done.appendChild(btn('Done ' + lab, '', function () { toggle(false); })); panel.appendChild(done);
     showPreview(prev, s.key);
     // The panel is not in the page yet: slideStat finds its parts by id once renderSections has added the card.
     build();
@@ -266,7 +314,7 @@
     bar.appendChild(btn('Gallery cover', 'alt', function () { ask('photoPick'); }));
     bar.appendChild(btn('Take photo cover', 'alt', function () { ask('photoTake'); }));
     if (film.cover) bar.appendChild(btn('No cover', 'alt', function () { F.setCover(film, false); touchDirty(); renderCover(); }));
-    showCover();
+    showCover(); summary();
   }
   function showCover(note) {
     var box = $('coverprev');
@@ -443,11 +491,11 @@
 
   // ---- save and export ----
   function save() {
+    clearTimeout(saveTimer); saveTimer = null;
     var where = store.save(film);
-    dirty = false; status('Saved', 'ok'); log('QF film saved ' + film.id);
+    dirty = false; status('Saved ✓', 'ok'); log('QF film saved ' + film.id);
     return where;
   }
-  $('b-save').addEventListener('click', function () { try { save(); ok(); drawSlides().catch(fail); } catch (e) { fail(e); } });
 
   function download(name, text) {
     var a = el('a', 'btn alt', 'Download ' + name);
@@ -764,6 +812,7 @@
     m.textContent = !has ? 'Music needs the phone.' : name != null ? name : (String(window.Android.musicName(film.id)) || 'none');
     m.className = 'count ' + (cls || '');
     $('b-music').disabled = !has; $('b-music-off').disabled = !has || m.textContent === 'none';
+    summary();
   }
   $('b-music').addEventListener('click', function () {
     var r = String(window.Android.musicPick(film.id));
@@ -791,5 +840,10 @@
   if (film.keysAdded) { try { save(); } catch (e) { fail(e); } }
   // Coming back from the record page (also from the back button's page cache): show the takes as they are now.
   window.addEventListener('pageshow', function (e) { if (e.persisted) renderSections(); });
-  renderLength(); renderCover(); renderSections(); status('Saved', 'ok');
+  // The top bar's height: a focused field is scrolled to just under it (css scroll-margin-top / scroll-padding-top).
+  function topVar() { document.documentElement.style.setProperty('--top', (topBar() + 6) + 'px'); }
+  window.addEventListener('resize', topVar);
+  // A film with no words yet: the fold is open on Paste and ☢️ Write.
+  if (!hasWords()) { $('more').open = true; $('paste-box').open = true; }
+  renderLength(); renderCover(); renderSections(); topVar(); status('Saved ✓', 'ok');
 })();

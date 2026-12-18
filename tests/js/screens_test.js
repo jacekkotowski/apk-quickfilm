@@ -65,6 +65,9 @@ async function main() {
     await sleep(400); return got;
   }
   const nth = function (k) { return '#sections .card:nth-child(' + k + ')'; };
+  // 0.35: no Save button; the page saves by itself 0.8 s after the last change.
+  const saved = function () { return sleep(1100); };
+  const stored = async function (fid) { return JSON.parse(await js('localStorage.getItem("qf.film.' + fid + '")')); };
   const texts = function () { return js('[].slice.call(document.querySelectorAll("button,a")).map(function(b){return b.textContent})'); };
 
   await send('Page.enable');
@@ -74,6 +77,7 @@ async function main() {
   await tap('New film');
   check('New film opens the write screen', /write\.html\?id=/.test(await js('location.href')));
   const id = /id=([^&]+)/.exec(await js('location.href'))[1];
+  check('a new film with no words opens the settings on Paste and ☢️ Write', (await js('document.getElementById("more").open && document.getElementById("paste-box").open')) === true);
 
   // Write screen: the Polish letters.
   const pl = 'ąćęłńóśźż ĄĆĘŁŃÓŚŹŻ zażółć gęślą jaźń';
@@ -81,9 +85,10 @@ async function main() {
   await type('#sec-1', pl);
   check('Polish text stays in the box', (await val('#sec-1')) === pl, await val('#sec-1'));
   check('word count of the Polish text', (await txt('#total')) === 'Total 5 / 265 words', await txt('#total'));
-  check('"Not saved" before Save', (await txt('#status')) === 'Not saved');
-  await tap('Save');
-  check('"Saved" after Save', (await txt('#status')) === 'Saved');
+  check('a change says "Saving…" at once', (await txt('#status')) === 'Saving…', await txt('#status'));
+  check('there is no Save button', (await texts()).indexOf('Save') < 0, await texts());
+  await saved();
+  check('a change is saved by itself within a second and the top says "Saved ✓"', (await txt('#status')) === 'Saved ✓' && (await stored(id)).sections[1].text === pl, await txt('#status'));
   await go('write.html?id=' + id);
   check('Polish text survives a reload', (await val('#sec-1')) === pl, await val('#sec-1'));
   check('Polish title survives a reload', (await val('#title')) === 'Zażółć film', await val('#title'));
@@ -96,7 +101,7 @@ async function main() {
   check('total count is red', /over/.test(await js('document.querySelector("#total").className')));
   check('section card is red', /over/.test(await js('document.querySelector("#sections .card:nth-child(2)").className')));
   check('over part is shown', /słowo48/.test(await txt('#sections .card:nth-child(2) .overtext')), await txt('#sections .card:nth-child(2) .overtext'));
-  await tap('Save');
+  await saved();
 
   // Sections (0.32): add, type; drag a section by its header to reorder; swipe it right to remove (it turns red, asks).
   await tap('Add section');
@@ -121,13 +126,13 @@ async function main() {
   check('the last middle section cannot be swiped away (a film keeps one) and says so', (await js('document.querySelectorAll("#sections textarea").length')) === 3 && !/Yes, remove/.test(await txt(nth(2))) && /keeps at least one/.test(await txt('#err')), await txt('#err'));
 
   // Declutter (0.22): thin buttons, one row of controls per section, ✕ always asks.
-  const tallest = await js('Math.max.apply(null,[].slice.call(document.querySelectorAll("button,a.btn,select")).filter(function(e){return e.offsetParent}).map(function(e){return e.getBoundingClientRect().height}))');
-  check('every button on the Write screen is at most 30 px tall', tallest <= 30, tallest);
-  const rows = await js('document.querySelectorAll("#sections .card:nth-child(2) .bar").length');
-  check('a middle section has its Record, Camera and Slide in one row, and no ↑ ↓ ✕ buttons (0.32: fingers)', rows === 1 && (await js('[].slice.call(document.querySelectorAll("#sections .card:nth-child(2) .ctl button")).some(function(b){return b.textContent==="Slide 1"})'))
+  const tallest = await js('Math.max.apply(null,[].slice.call(document.querySelectorAll("button,a.btn,select")).filter(function(e){return e.offsetParent&&!e.closest("#dock")}).map(function(e){return e.getBoundingClientRect().height}))');
+  check('every button on the Write screen but Make film is at most 30 px tall', tallest <= 30, tallest);
+  const rows = await js('document.querySelectorAll("#sections .card:nth-child(2) > .bar").length');
+  check('a middle section has its Record and Slide in one row, and no ↑ ↓ ✕ buttons (0.32: fingers)', rows === 1 && (await js('[].slice.call(document.querySelectorAll("#sections .card:nth-child(2) .ctl button")).some(function(b){return b.textContent==="Slide 1"})'))
     && (await js('[].slice.call(document.querySelectorAll("#sections button")).filter(function(b){return /^[↑↓✕] /.test(b.textContent)}).length')) === 0, rows);
   check('a middle section shows no slide fields until its Slide button is tapped (0.28)', (await js('[].slice.call(document.querySelectorAll("#sections .card:nth-child(2) select, #sections .card:nth-child(2) .slidepanel textarea")).filter(function(e){return e.offsetParent}).length')) === 0);
-  check('the top bar shows the seconds of speech against the target', /^· [\d.]+ \/ 60 s$/.test(await txt('#allow')), await txt('#allow'));
+  check('the top bar shows the seconds of speech against the target', /^[\d.]+ \/ 60 s$/.test(await txt('#allow')), await txt('#allow'));
   await tap('Add section');
   await finger(nth(3) + ' .head', 180, 0);
   check('a swipe on an empty section asks before removing it', (await js('document.querySelectorAll("#sections textarea").length')) === 4 && /Remove this section\?/.test(await txt(nth(3))), await txt(nth(3)));
@@ -135,13 +140,50 @@ async function main() {
   check('after Yes the empty section is gone', (await js('document.querySelectorAll("#sections textarea").length')) === 3);
 
   // Paste and split.
-  await js('document.querySelector("#paste-box").open=true');
+  await js('document.querySelector("#more").open=true;document.querySelector("#paste-box").open=true');
   await type('#paste', 'Wstęp.\n\nPierwsza część.\n\nDruga część.\n\nKoniec.');
   await tap('Split into sections');
   await tap('Yes, replace');
   const vals = await js('[].slice.call(document.querySelectorAll("#sections textarea")).map(function(t){return t.value})');
   check('split gives intro, 2 middles, outro', JSON.stringify(vals) === JSON.stringify(['Wstęp.', 'Pierwsza część.', 'Druga część.', 'Koniec.']), vals);
-  await tap('Save');
+  await saved();
+
+  // ---- 0.35: declutter. One main button, the settings folded, the edited section stays put ----
+  const dock = await js('(function(){var d=document.getElementById("dock"),b=document.getElementById("b-make").getBoundingClientRect();return [getComputedStyle(d).position,Math.round(innerHeight-b.bottom),b.height]})()');
+  check('Make film is a big button fixed at the bottom of the screen', dock[0] === 'fixed' && dock[1] >= 0 && dock[1] <= 16 && dock[2] >= 40, dock);
+  await js('window.scrollTo(0, 400)'); await sleep(100);
+  const dock2 = await js('Math.round(innerHeight-document.getElementById("b-make").getBoundingClientRect().bottom)');
+  check('Make film stays at the bottom when the page scrolls', dock2 === dock[1], dock2);
+  await js('window.scrollTo(0, 0)');
+  check('on the PC (no phone) nothing is said about recorded sections', (await txt('#unrec')) === '' && (await txt('#recd')) === '');
+  check('the settings are folded into one line: "1 min · No music · No cover · ☢️ AI ›"', (await txt('#more-sum')) === '1 min · No music · No cover · ☢️ AI ›', await txt('#more-sum'));
+  check('"‹ Films" at the top left goes back to the films', (await js('document.getElementById("b-back").textContent')) === '‹ Films' && /films\.html$/.test(await js('document.getElementById("b-back").href')));
+  check('the title is edited in the top bar', (await js('!!document.querySelector("#top #title")')) === true);
+  check('a section\'s Record button is red until it has a take', /recnew/.test(await js('document.querySelector("' + nth(2) + ' .ctl button").className')));
+  check('a middle section shows its slide\'s kind small next to "Slide 1"', (await js('document.getElementById("slidestat-1").textContent')).length > 0 && (await js('document.getElementById("slidestat-1").className')) === 'slidekind', await js('document.getElementById("slidestat-1").textContent'));
+  // The keyboard (MainActivity pads the WebView by its height): measured 0.34 pulled the page 178 px when it closed on the outro.
+  await send('Emulation.setDeviceMetricsOverride', { width: 393, height: 800, deviceScaleFactor: 1, mobile: true }); await sleep(200);
+  await js('window.scrollTo(0, document.documentElement.scrollHeight)'); await sleep(100);
+  await js('(function(){var t=document.getElementById("sec-3");t.scrollIntoView({block:"center"});t.focus()})()'); await sleep(100);
+  await send('Emulation.setDeviceMetricsOverride', { width: 393, height: 470, deviceScaleFactor: 1, mobile: true }); await sleep(200);
+  await js('document.getElementById("sec-3").scrollIntoView({block:"nearest"})'); await sleep(100);
+  const kb1 = await js('[Math.round(scrollY),Math.round(document.getElementById("sec-3").getBoundingClientRect().top)]');
+  await send('Emulation.setDeviceMetricsOverride', { width: 393, height: 800, deviceScaleFactor: 1, mobile: true }); await sleep(200);
+  const kb2 = await js('[Math.round(scrollY),Math.round(document.getElementById("sec-3").getBoundingClientRect().top)]');
+  check('closing the keyboard while editing the outro does not move the page', kb1[0] === kb2[0] && kb1[1] === kb2[1], [kb1, kb2]);
+  await js('document.activeElement.blur()');
+  const under = await js('(function(){var t=document.getElementById("sec-2");return [parseFloat(getComputedStyle(t).scrollMarginTop),document.getElementById("top").getBoundingClientRect().height]})()');
+  check('a focused field is scrolled to just under the top bar, never under it', under[0] >= under[1], under);
+  await js('(function(){var h=document.querySelector("' + nth(2) + ' .head");window.scrollBy(0,h.getBoundingClientRect().top-300)})()'); await sleep(100);
+  const h0 = await js('Math.round(document.querySelector("' + nth(2) + ' .head").getBoundingClientRect().top)');
+  await tap('Slide 1');
+  check('"Slide 1" opens the slide panel with "Done 1" at its bottom', (await js('document.getElementById("slidepanel-1").style.display')) === '' && (await texts()).indexOf('Done 1') >= 0);
+  await js('document.querySelector("#slidepanel-1 .bar:last-child button").scrollIntoView({block:"center"})'); await sleep(100);
+  await tap('Done 1');
+  const h1 = await js('Math.round(document.querySelector("' + nth(2) + ' .head").getBoundingClientRect().top)');
+  check('"Done 1" closes the panel and the section\'s header is back where it was on the screen', (await js('document.getElementById("slidepanel-1").style.display')) === 'none' && Math.abs(h1 - h0) <= 1, [h0, h1]);
+  await send('Emulation.clearDeviceMetricsOverride'); await sleep(200);
+  await js('window.scrollTo(0, 0)');
 
   // Make film: on a desktop there is no phone to make it.
   await tap('Make film');
@@ -158,11 +200,19 @@ async function main() {
   // Films screen: the film is listed, delete asks first.
   await go('films.html');
   check('film listed with words and budget', /Zażółć film/.test(await txt('#list')) && / 88 words/.test(await txt('#list')), await txt('#list'));
-  await tap('Delete 1');
-  check('delete asks to confirm', (await texts()).indexOf('Yes, delete 1') >= 0);
+  // 0.35: tap a film to open it, swipe it right to delete; no Open or Delete buttons.
+  check('a film has no Open or Delete button', !(await texts()).some(function (t) { return /^(Open|Delete) \d/.test(t); }), await texts());
+  await js('document.querySelector("#list .card").click()'); await sleep(500);
+  check('tapping a film\'s card opens it', (await js('location.href')).indexOf('write.html?id=' + id) >= 0, await js('location.href'));
+  await go('films.html');
+  await finger('#list .card', 60, 0);
+  check('a short swipe right on a film springs back and asks nothing', (await texts()).indexOf('Yes, delete 1') < 0 && /films\.html/.test(await js('location.href')), await js('location.href'));
+  const fred = await finger('#list .card', 200, 0, function () { return js('getComputedStyle(document.querySelector("#list .card")).boxShadow'); });
+  check('swiping a film right makes it glow red', /rgba?\(255, 4\d, 9\d/.test(fred), fred);
+  check('a long swipe right on a film asks before deleting it', (await texts()).indexOf('Yes, delete 1') >= 0 && /Delete this film for good/.test(await txt('#list')) && /films\.html/.test(await js('location.href')));
   await tap('Keep 1');
-  check('still there after Keep', /Zażółć film/.test(await txt('#list')));
-  await tap('Delete 1');
+  check('still there after Keep', /Zażółć film/.test(await txt('#list')) && (await texts()).indexOf('Yes, delete 1') < 0);
+  await finger('#list .card', 200, 0);
   await tap('Yes, delete 1');
   check('gone after Yes', /No films yet/.test(await txt('#list')));
 
@@ -225,7 +275,7 @@ async function main() {
   check('without the phone the music row says it needs the phone and its buttons are off', (await txt('#music-name')) === 'Music needs the phone.' && (await js('document.querySelector("#b-music").disabled')) === true, await txt('#music-name'));
   await js(STUB); // the phone appears after the page (and its store) loaded, so the film is still kept in the browser
   await type('#sec-0', 'Wstęp stary.'); await type('#sec-1', 'Zdanie jeden. Zdanie jeden jeszcze raz. Zdanie trzy.'); await type('#sec-2', 'Koniec stary.');
-  await tap('Save');
+  await saved();
   await js('window.__st.key = ""');
   await tap('No limit');
   await tap('\u2622\ufe0f Cut');
@@ -248,7 +298,7 @@ async function main() {
   await tap('\u2622\ufe0f Cut'); await sleep(400);
   await tap('Accept');
   check('Accept puts the new text in', (await val('#sec-1')) === 'Zdanie jeden. Zdanie trzy.' && (await val('#sec-0')) === 'Wstęp stary.', await val('#sec-1'));
-  check('Accept marks the film as not saved', (await txt('#status')) === 'Not saved');
+  check('Accept is saved by itself: "Saving…" at once', (await txt('#status')) === 'Saving…', await txt('#status'));
   await js('window.__st.next = { t: "error", task: "write", message: "Gemini\'s free limit is reached for now. Try again later." }');
   await tap('\u2622\ufe0f Write'); await sleep(400);
   check('the free-limit error is one line and the text stays', (await txt('#ai-msg')) === "Gemini's free limit is reached for now. Try again later." && (await val('#sec-1')) === 'Zdanie jeden. Zdanie trzy.', await txt('#ai-msg'));
@@ -282,7 +332,7 @@ async function main() {
   await js('window.onMusic({t:"error",message:"the file cannot be opened"})');
   check('a failed copy is one line and Pick music works again', (await txt('#music-name')) === 'The music was not kept: the file cannot be opened' && (await js('document.querySelector("#b-music").disabled')) === false, await txt('#music-name'));
   // ---- 0.14: slide fields on a voice section (camera None) ----
-  await tap('Save');
+  await saved();
   const pickKind = function (i, k) { return js('(function(){var s=document.getElementById("slide-' + i + '");s.value=' + JSON.stringify(k) + ';s.dispatchEvent(new Event("change"))})()'); };
   const savedSlide = async function () { return JSON.parse(await js('localStorage.getItem("qf.film.' + id2 + '")')).sections[1].slide; };
   await tap('Slide 1');
@@ -291,17 +341,17 @@ async function main() {
   await type('#sl1-a', 'x <- 1\nabcdefghijklmnopqrs');
   await type('#sl1-b', 'x + 1');
   check('a code line over 18 characters is named on the screen', /A line 2 has 19/.test(await txt('#sections .slideprob')), await txt('#sections .slideprob'));
-  await tap('Save');
+  await saved();
   check('the code slide is saved in the film', JSON.stringify(await savedSlide()) === JSON.stringify({ kind: 'code', a: 'x <- 1\nabcdefghijklmnopqrs', b: 'x + 1', cross: '' }), JSON.stringify(await savedSlide()));
   await pickKind(1, 'chart');
   await type('#sl1-rows', 'Ala: 3\nKot dwa\nPies: 2,5');
   check('a bad chart line is reported and not saved', /Line 2 is not "name: value": Kot dwa/.test(await txt('#sections .slideprob')), await txt('#sections .slideprob'));
-  await tap('Save');
+  await saved();
   check('the good chart lines are saved as rows', JSON.stringify((await savedSlide()).rows) === JSON.stringify([{ label: 'Ala', value: 3 }, { label: 'Pies', value: 2.5 }]), JSON.stringify(await savedSlide()));
   await go('write.html?id=' + id2);
   await tap('Slide 1');
   check('the slide survives a reload and shows its fields', (await val('#slide-1')) === 'chart' && (await val('#sl1-rows')) === 'Ala: 3\nPies: 2.5', await val('#sl1-rows'));
-  await pickKind(1, 'none'); await tap('Save');
+  await pickKind(1, 'none'); await saved();
   check('None removes the slide and keeps "no slide" in the film', (await savedSlide()) === undefined && JSON.parse(await js('localStorage.getItem("qf.film.' + id2 + '")')).sections[1].noSlide === true);
   // ---- 0.21: a photo on a voice section (a stub phone: the gallery, the camera and the copy are Java, not tested here) ----
   await js('(function(){var st=window.__st=window.__st||{}; window.Android=window.Android||{}; st.photoCalls=[]; st.made=null;'
@@ -321,7 +371,7 @@ async function main() {
   await js('window.onPhoto({t:"error",key:' + JSON.stringify(key1) + ',message:"the photo cannot be read"})');
   check('a photo that was not kept is one line', /The photo was not kept: the photo cannot be read/.test(await txt('#photoprev-1')), await txt('#photoprev-1'));
   await js('(function(){var s=document.getElementById("move-1");s.value="pan_left";s.dispatchEvent(new Event("change"))})()');
-  await tap('Save');
+  await saved();
   check('the photo and his move are saved in the film, and the section has no slide', JSON.stringify(await savedPhoto()) === JSON.stringify({ move: 'pan_left' }) && (await savedSlide()) === undefined, await savedPhoto());
   await go('write.html?id=' + id2);
   await js('(function(){var st=window.__st||{}; window.__st=st; st.made=null; window.Android=window.Android||{}; window.Android.filmMake=function(id,title,secs){st.made=JSON.parse(secs);return "started";};})()');
@@ -340,7 +390,7 @@ async function main() {
   check('the kept cover is shown small, read from the film\'s cover folder', /takes\/[^/]+\/cover\/photo\.jpg/.test(await js('(document.querySelector("#coverprev img")||{}).src||""')), await js('document.querySelector("#coverprev").innerHTML'));
   await tap('Take photo cover');
   check('Take photo cover asks the phone\'s camera for the cover', JSON.stringify(await js('window.__st.photoCalls[window.__st.photoCalls.length-1]')) === JSON.stringify(['take', id2, 'cover']), await js('window.__st.photoCalls'));
-  await tap('Save');
+  await saved();
   check('the cover is saved in the film', JSON.parse(await js('localStorage.getItem("qf.film.' + id2 + '")')).cover === true);
   await go('write.html?id=' + id2);
   await js('(function(){var st=window.__st||{}; window.__st=st; st.made=null; window.Android=window.Android||{}; window.Android.filmMake=function(id,title,secs){st.made=JSON.parse(secs);return "started";};})()');
@@ -349,7 +399,7 @@ async function main() {
   check('Make film puts the cover first, before the intro', (await js('window.__st.made && window.__st.made[0].kind')) === 'cover' && (await js('window.__st.made && window.__st.made[0].key')) === 'cover'
     && (await js('window.__st.made && window.__st.made[1].kind')) === 'intro', await js('window.__st.made'));
   await js('window.onMake({t:"done",file:"made/x.mp4",where:"Movies",bytes:1,seconds:1,ms:1})');
-  await tap('No cover'); await tap('Save');
+  await tap('No cover'); await saved();
   check('No cover takes the cover out of the film', JSON.parse(await js('localStorage.getItem("qf.film.' + id2 + '")')).cover === undefined && (await texts()).indexOf('No cover') < 0, await texts());
   await tap('Make film'); await sleep(300);
   check('and the film starts with the intro again', (await js('window.__st.made && window.__st.made[0].kind')) === 'intro', await js('window.__st.made'));
@@ -411,13 +461,14 @@ async function main() {
   check('when Whisper fails the film is still made', JSON.stringify(await js('window.__st.order')) === JSON.stringify(['make']), await js('window.__st.order'));
   await js('window.onMake({t:"done",file:"made/x.mp4",where:"Movies",bytes:1,seconds:1,ms:1})');
   check('and the made film says which section is timed by letters and why', /Section 1: captions and slide timed by letters, the words were not timed \(the model would not load\)/.test(await txt('#make-out')), await txt('#make-out'));
-  await pickKind(1, 'none'); await tap('Save');
+  await pickKind(1, 'none'); await saved();
   check('None removes the photo', (await savedPhoto()) === undefined);
-  await tap('Camera 1: None');
-  check('the camera button of a section cycles to Front, and a camera section has no slide picker', (await js('!!document.getElementById("slide-1")')) === false && (await texts()).indexOf('Camera 1: Front') >= 0);
-  await tap('Camera 1: Front'); await tap('Camera 1: Back');
-  check('after Back comes None again and the picker returns', (await js('!!document.getElementById("slide-1")')) === true);
-  await go('films.html'); await tap('Delete 1'); await tap('Yes, delete 1');
+  check('the Write screen has no camera button: the camera is chosen on the Record screen', !(await texts()).some(function (t) { return /^Camera/.test(t); }), await texts());
+  await js('localStorage.setItem("qf.rec.cam.' + id2 + '.' + key1 + '", "back")'); await go('write.html?id=' + id2);
+  check('a section filmed with the back camera has no slide picker and says "Back camera"', (await js('!!document.getElementById("slide-1")')) === false && /Back camera/.test(await txt(nth(2) + ' .ctl')), await txt(nth(2) + ' .ctl'));
+  await js('localStorage.setItem("qf.rec.cam.' + id2 + '.' + key1 + '", "none")'); await go('write.html?id=' + id2);
+  check('back to voice only, the picker returns', (await js('!!document.getElementById("slide-1")')) === true);
+  await go('films.html'); await finger('#list .card', 200, 0); await tap('Yes, delete 1');
 
   ws.close(); proc.kill(); server.close();
   try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) {}

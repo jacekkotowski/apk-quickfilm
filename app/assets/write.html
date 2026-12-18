@@ -6,30 +6,33 @@
 <title>QuickFilm write</title>
 <link rel="stylesheet" href="css/screens.css">
 </head>
-<body>
+<body class="write">
 <div class="wrap">
-  <div class="sticky">
-    <div class="bar" style="margin:0">
-      <button id="b-save">Save</button>
-      <button id="b-make">Make film</button>
-      <button id="b-export" class="alt">Export</button>
-      <a class="btn alt" id="b-back" href="films.html">All films</a>
+  <!-- 0.35: one top bar: back to the films, the title (editable), saved by itself; under it the seconds and what is recorded. -->
+  <div class="sticky" id="top">
+    <div class="topline">
+      <a class="back" id="b-back" href="films.html">‹ Films</a>
+      <input type="text" id="title" class="titlein" autocomplete="off" aria-label="Title">
+      <span id="status" class="count ok">Saved ✓</span>
     </div>
-    <div class="bar" style="margin:4px 0 0">
-      <span id="total" class="count"></span>
+    <div class="topline">
       <span id="allow" class="count"></span>
-      <span id="status" class="count"></span>
+      <div class="progress" id="progress"><div id="fill"></div></div>
+      <span id="recd" class="count"></span>
     </div>
   </div>
   <div class="small bad" id="err"></div>
 
-  <label for="title">Title</label>
-  <input type="text" id="title" autocomplete="off">
-
+  <!-- 0.35: length, music, cover, AI, paste and export folded into one line. -->
+  <details id="more">
+  <summary id="more-sum"></summary>
   <div class="bar">
     <button type="button" id="len-60" class="alt">1 min</button>
     <button type="button" id="len-180" class="alt">3 min</button>
     <button type="button" id="len-none" class="alt">No limit</button>
+    <span id="total" class="count"></span>
+  </div>
+  <div class="bar">
     <button type="button" id="b-ai-write" class="alt">☢️ Write</button>
     <button type="button" id="b-ai-cut" class="alt">☢️ Cut</button>
   </div>
@@ -38,8 +41,9 @@
     <button type="button" id="b-music-off" class="alt">No music</button>
     <span id="music-name" class="count"></span>
   </div>
-  <div class="small" id="ai-msg"></div>
-  <div id="ai-out"></div>
+  <div class="small">Cover: your picture for the first 2 s, shown whole (a 1080x1920 picture fits exactly).</div>
+  <div class="bar" id="cover-bar"></div>
+  <div class="slideprev" id="coverprev"></div>
 
   <details id="paste-box">
   <summary id="paste-sum">Paste and split</summary>
@@ -52,18 +56,23 @@
     <span id="split-ask" class="bar" style="margin:0"></span>
   </div>
   </details>
+  <div class="bar"><button type="button" id="b-export" class="alt">Export</button></div>
+  <div id="export-out"></div>
+  </details>
+  <div class="small" id="ai-msg"></div>
+  <div id="ai-out"></div>
 
-  <h2>Cover</h2>
-  <div class="small">Your picture for the first 2 s, shown whole (a 1080x1920 picture fits exactly).</div>
-  <div class="bar" id="cover-bar"></div>
-  <div class="slideprev" id="coverprev"></div>
-
-  <h2>Sections</h2>
   <div id="sections"></div>
   <div class="bar"><button type="button" id="b-add" class="alt">Add section</button></div>
 
   <div id="make-out"></div>
-  <div id="export-out"></div>
+  <!-- Room under the last card: closing the keyboard never pulls the page (it clamped by 178 px on the outro). -->
+  <div class="tail"></div>
+</div>
+<!-- 0.35: the one main button, always at the bottom. -->
+<div class="dock" id="dock">
+  <button type="button" id="b-make">Make film</button>
+  <span id="unrec" class="count"></span>
 </div>
 <script src="js/core/film.js"></script>
 <script src="js/core/store.js"></script>

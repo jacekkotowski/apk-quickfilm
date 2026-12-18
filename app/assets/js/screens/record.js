@@ -16,8 +16,28 @@
   if (!film || idx < 0) { fail('This section is not in the film any more. Go back to writing.'); if (film) $('b-back').href = 'write.html?id=' + encodeURIComponent(film.id); return; }
   $('b-back').href = 'write.html?id=' + encodeURIComponent(film.id);
   var sec = film.sections[idx], label = F.label(film, idx);
-  var name = sec.kind === 'middle' ? 'Section ' + label : label;
-  $('name').textContent = name;
+  var name = sec.kind === 'middle' ? 'Section ' + label : label, mids = film.sections.length - 2;
+  // 0.35: the chip says where he is: "Section 2 of 3", "Intro", "Outro".
+  $('name').textContent = sec.kind === 'middle' ? name + ' of ' + mids : name;
+  // "‹ Write" goes back to the Write page he came from (Next replaced each record page, so it is right behind); opened
+  // any other way, it goes there by its link.
+  var fromWrite = false; try { fromWrite = sessionStorage.getItem('qf.fromWrite') === film.id; } catch (e) {}
+  function toWrite() {
+    if (fromWrite && history.length > 1) { history.back(); return; }
+    location.replace('write.html?id=' + encodeURIComponent(film.id));
+  }
+  $('b-back').addEventListener('click', function (e) { e.preventDefault(); close(); toWrite(); });
+  // "Next ›": the next section's prompter in place of this one (no going back between sections); after the last, Write.
+  var next = film.sections[idx + 1];
+  $('b-next').textContent = 'Next ›';
+  $('b-next').addEventListener('click', function () {
+    if (state === 'rec' || state === 'stopping') return;
+    close();
+    if (next) location.replace('record.html?id=' + encodeURIComponent(film.id) + '&key=' + encodeURIComponent(next.key));
+    else toWrite();
+  });
+  // "⟲ Again": the words back to the start and a new take of this section (every take is kept).
+  $('b-again').addEventListener('click', function () { if (state === 'ready') { y = startY; place(); $('b-rec').click(); } });
   document.title = 'QuickFilm record ' + name;
 
   // ---- the words ----
@@ -25,7 +45,7 @@
   try { choice = localStorage.getItem(choiceKey) || 'none'; } catch (e) {}
   var cam = P.cameraFor(sec.kind, choice);
   var wpm = P.WPM; try { wpm = Number(localStorage.getItem('qf.rec.wpm')) || P.WPM; } catch (e) {}
-  var words = $('words'), prompt = $('prompt'), y = 0, moving = false, state = 'closed', last = 0, startY = 0;
+  var words = $('words'), prompt = $('prompt'), y = 0, moving = false, state = 'closed', last = 0, startY = 0, haveTake = false;
   // 0.31.1: his text, or, when it is empty, his slide's words (film.js spoken).
   words.textContent = F.spoken(sec).replace(/^\s+|\s+$/g, '') || '(This section has no words yet.)';
 
@@ -48,7 +68,7 @@
     y = Math.min(startY, Math.max(end, y + e.clientY - fingerY)); fingerY = e.clientY; place();
   });
   ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (n) { prompt.addEventListener(n, function () { fingerY = null; }); });
-  function showWpm() { $('wpm').textContent = wpm + ' words a minute'; }
+  function showWpm() { $('wpm').textContent = wpm + ' wpm'; }
   function frame(now) {
     var dt = last ? Math.min(0.1, (now - last) / 1000) : 0; last = now;
     if (state === 'rec' && moving) {
@@ -66,7 +86,8 @@
     b.textContent = s === 'rec' ? 'Stop take' : 'Start take';
     b.className = s === 'rec' ? 'rec' : '';
     b.disabled = !(s === 'ready' || s === 'rec');
-    document.querySelectorAll('#modes button, #takes button').forEach(function (x) { x.disabled = s === 'rec' || s === 'stopping'; });
+    document.querySelectorAll('#modes button, #takes button, #b-next, #b-again').forEach(function (x) { x.disabled = s === 'rec' || s === 'stopping'; });
+    if (s === 'ready' && haveTake) $('b-again').style.visibility = '';
   }
   function open() {
     fail('');
@@ -94,11 +115,12 @@
       $('hear').textContent = e.clipped ? 'Too loud: move back from the phone' :
         state === 'rec' ? (e.room == null ? 'The words move until the room is known' : 'Room ' + e.room + ' dB, now ' + e.db + ' dB: ' + (moving ? 'the words move' : 'the words wait for you')) :
         'Now ' + e.db + ' dB';
-      if (state === 'rec') $('clock').textContent = fmt(e.seconds || 0);
+      if (state === 'rec') $('clock').textContent = take + ' ' + fmt(e.seconds || 0);
     } else if (e.t === 'camera') {
       if (state === 'opening') setState('ready');
       log('QF record camera ' + e.width + 'x' + e.height + ' ' + e.fps + ' fps rotation ' + e.rotation);
     } else if (e.t === 'saved') {
+      haveTake = true;
       setState(A ? 'ready' : 'closed');
       $('hear').textContent = e.take + ' saved: ' + e.seconds + ' s' + (e.frames ? ', ' + e.frames + ' frames' : '');
       if (e.note) fail(e.take + ': ' + e.note);
@@ -110,13 +132,14 @@
       setState('closed'); moving = false; showTakes();
     }
   };
+  var take = '';
   function fmt(s) { s = Math.floor(s); return Math.floor(s / 60) + ':' + ('0' + s % 60).slice(-2); }
 
   $('b-rec').addEventListener('click', function () {
     if (state === 'ready') {
       var r = A.recStart(film.id, sec.key);
       if (String(r).indexOf('error:') === 0) { fail(String(r).slice(6)); return; }
-      fail(''); y = startY; place(); moving = false; $('clock').textContent = '0:00'; $('name').textContent = name + ', ' + r;
+      fail(''); y = startY; place(); moving = false; take = String(r); $('clock').textContent = take + ' 0:00';
       setState('rec'); log('QF record start ' + r);
     } else if (state === 'rec') {
       setState('stopping'); $('hear').textContent = 'Saving the take'; A.recStop();
@@ -148,6 +171,7 @@
     try { t = JSON.parse(A.takeList(film.id, sec.key)); } catch (e) { fail(e); return; }
     if (!t.takes.length) { box.appendChild(el('div', 'small', 'No takes yet.')); return; }
     box.appendChild(el('div', 'small', t.takes.length + (t.takes.length === 1 ? ' take' : ' takes') + ', using ' + t.pick));
+    haveTake = true; if (state === 'ready') $('b-again').style.visibility = '';
     t.takes.forEach(function (k) {
       var row = el('div', 'take'), info = k.info || {};
       var video = k.files.indexOf(k.name + '.mp4') >= 0;

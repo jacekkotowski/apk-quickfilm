@@ -22,8 +22,23 @@
   #meter { height: 10px; background: #0d1621; border-radius: 5px; overflow: hidden; margin: 6px 0 2px; }
   #meter div { height: 100%; width: 0; background: #7fb8a4; transition: width 0.1s; }
   #meter.voice div { background: #f5c26b; }
-  #b-rec { min-width: 160px; }
-  #b-rec.rec { background: #ff4b4b; color: #fff; }
+  /* 0.35: one big round Start take in the middle of the bottom band, Again and Next beside it; small chips at the edges. */
+  #main { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 6px 0 2px; }
+  #main .side { flex: 1 1 0; display: flex; }
+  #main .side.r { justify-content: flex-end; }
+  #b-rec { flex-direction: column; gap: 4px; min-height: 0; min-width: 96px; padding: 0; background: transparent; color: #e8edf3; font-size: 15px; }
+  #b-rec::before { content: ''; width: 72px; height: 72px; border-radius: 50%; background: #e5534b; box-shadow: 0 0 0 4px #f08a84; }
+  #b-rec.rec::before { border-radius: 14px; width: 56px; height: 56px; margin: 8px; background: #ff4b4b; box-shadow: 0 0 0 4px #ffd0cc; }
+  #b-rec:disabled { background: transparent; color: #8a9bb0; }
+  #b-rec:disabled::before { background: #4a5868; box-shadow: 0 0 0 4px #3a4a5e; }
+  #b-again, #b-next { min-height: 36px; padding: 0 14px; border-radius: 18px; font-size: 15px; }
+  #chips { position: fixed; left: 0; right: 0; top: 0; z-index: 4; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; padding: 6px 8px; pointer-events: none; }
+  #chips > * { pointer-events: auto; }
+  .chip, #chips button, #speed button, #b-top { min-height: 26px; border-radius: 13px; padding: 0 10px; font: bold 13px sans-serif; background: rgba(42, 58, 78, 0.92); color: #e8edf3; border: 0; display: inline-flex; align-items: center; text-decoration: none; }
+  #chips button.on { background: #7fb8a4; color: #10241c; }
+  #speed { display: inline-flex; align-items: center; gap: 2px; }
+  #speed #wpm { font-size: 13px; color: #e8edf3; padding: 0 4px; }
+  #prompt.full #words, #prompt.lens #words { padding-top: 34px; }
   .take { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid #2a3a4e; }
   .take .what { flex: 1 1 100%; font-size: 15px; }
   #player { position: fixed; inset: 0; background: #000; z-index: 9; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 12px; }
@@ -32,24 +47,26 @@
 </head>
 <body>
 <div id="prompt" class="full"><div id="words"></div><div class="fade"></div></div>
+<div id="chips">
+  <a class="chip" id="b-back" href="films.html">‹ Write</a>
+  <span class="chip" id="name"></span>
+  <span id="modes"></span>
+</div>
 <div id="panel">
   <div class="bar">
-    <button id="b-rec" disabled>Start take</button>
+    <span id="speed"><button type="button" id="b-slower" aria-label="Slower">−</button><span id="wpm" class="count"></span><button type="button" id="b-faster" aria-label="Faster">+</button></span>
+    <button type="button" id="b-top" class="alt">Words to the start</button>
     <span id="clock" class="count"></span>
-    <span id="name" class="count"></span>
+  </div>
+  <div id="main">
+    <div class="side"><button type="button" id="b-again" class="alt" style="visibility:hidden">⟲ Again</button></div>
+    <button id="b-rec" disabled>Start take</button>
+    <div class="side r"><button type="button" id="b-next" class="alt">Next ›</button></div>
   </div>
   <div id="meter"><div></div></div>
   <div class="small" id="hear">Opening the microphone</div>
   <div class="small bad" id="err"></div>
-  <div class="bar">
-    <button type="button" id="b-slower" class="alt">Slower</button>
-    <span id="wpm" class="count"></span>
-    <button type="button" id="b-faster" class="alt">Faster</button>
-    <button type="button" id="b-top" class="alt">Words to the start</button>
-  </div>
-  <div class="bar" id="modes"></div>
   <div id="takes"></div>
-  <div class="bar"><a class="btn alt" id="b-back" href="films.html">Back to writing</a></div>
 </div>
 <div id="player"><div id="player-box"></div><button type="button" id="b-close-player" class="alt">Close player</button></div>
 <script src="js/core/film.js"></script>
