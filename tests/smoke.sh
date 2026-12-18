@@ -33,6 +33,20 @@ find_id() {
     | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p' \
     | awk -v h="$H" '{ cy=($2+$4)/2; if (cy>0 && cy<h) printf "%d %d", ($1+$3)/2, cy }'
 }
+# 0.33: the text field just above the one whose text holds $1, as "x y" when it is on screen, "up" when it is above
+# the screen, "" when $1's field is not found. The points field sits right above the outro field, whose text smoke
+# typed; 0.32's run 1 had no resource-id for the points field and "the 4th field on screen" was the outro again.
+find_above() {
+  adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+  adb shell cat /sdcard/ui.xml | sed 's/></>\n</g' | grep 'class="android.widget.EditText"' | grep -B1 "$1" | head -2 \
+    | awk -v want="$1" -v h="$H" 'index($0, want) == 0 && NR == 1 { line = $0 } END {
+        if (line == "") exit
+        if (match(line, /bounds="\[-?[0-9]+,-?[0-9]+\]\[-?[0-9]+,-?[0-9]+\]"/)) {
+          b = substr(line, RSTART + 9, RLENGTH - 10); gsub(/\]\[/, ",", b); gsub(/[\[\]]/, "", b); split(b, v, ",")
+          cy = (v[2] + v[4]) / 2
+          if (cy <= 0) print "up"; else if (cy < h) printf "%d %d", (v[1] + v[3]) / 2, cy
+        } }'
+}
 # Looks for the button up to 10 times (the page may still be loading), then taps it.
 tap_text() {
   for i in $(seq 1 10); do
@@ -95,7 +109,17 @@ if tap_text "Slide 1" && sleep 2 && tap_text "Slide of section 1" && sleep 2 && 
   # 0.31.2: by the field's own id (the WebView gives a node its HTML id as resource-id), not "the 4th field on screen":
   # 0.31.1's second run had scrolled the title off the top, the 4th field was the outro, and the points went there.
   P=""; for i in $(seq 1 6); do P=$(find_id sl1-points); [ -n "$P" ] && break; adb shell input swipe $(( W / 2 )) $(( H * 7 / 10 )) $(( W / 2 )) $(( H * 4 / 10 )) 300; sleep 2; done
-  if [ -z "$P" ]; then echo "The points field has no resource-id on screen: the 4th text field is used"; P=$(find_edit 4); fi
+  if [ -z "$P" ]; then
+    echo "The points field has no resource-id on screen: the field above the outro's is used"
+    for i in $(seq 1 6); do
+      P=$(find_above "the outro" | tr -d "\r")
+      case "$P" in
+        up) P=""; adb shell input swipe $(( W / 2 )) $(( H * 4 / 10 )) $(( W / 2 )) $(( H * 6 / 10 )) 300; sleep 2 ;;
+        "") adb shell input swipe $(( W / 2 )) $(( H * 7 / 10 )) $(( W / 2 )) $(( H * 4 / 10 )) 300; sleep 2 ;;
+        *) break ;;
+      esac
+    done
+  fi
   if [ -n "$P" ]; then
     adb shell input tap $P; sleep 1
     adb shell input text "First%spoint"; adb shell input keyevent 66
