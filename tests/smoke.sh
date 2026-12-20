@@ -265,6 +265,9 @@ if [ -n "$WPID" ] && adb forward tcp:9333 localabstract:webview_devtools_remote_
 else echo "kit_frames: the WebView's DevTools socket was not forwarded (pid ${WPID:-none})"; fi
 adb logcat -d > logcat.txt
 grep "QF " logcat.txt | head -60
-if grep -q "FATAL EXCEPTION" logcat.txt; then echo "The app crashed (FATAL EXCEPTION in logcat):"; grep -A12 "FATAL EXCEPTION" logcat.txt | head -30; rc=1; fi
+# Only the app's own crash counts (Android writes "Process: pl.quickfilm" under it). 0.39's run, both tries: the
+# crash was uiautomator's own (thread UiAutomation, "Bad file descriptor", another PID) while the app ran on.
+if grep -A1 "FATAL EXCEPTION" logcat.txt | grep -q "Process: pl.quickfilm"; then echo "The app crashed (FATAL EXCEPTION in logcat):"; grep -A12 "FATAL EXCEPTION" logcat.txt | head -30; rc=1
+elif grep -q "FATAL EXCEPTION" logcat.txt; then echo "Another process crashed (not the app; named here, not failed):"; grep -A3 "FATAL EXCEPTION" logcat.txt | head -8; fi
 if [ -z "$(adb shell pidof pl.quickfilm | tr -d '\r')" ]; then echo "The app process is gone"; rc=1; fi
 exit $rc
