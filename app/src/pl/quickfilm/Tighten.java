@@ -67,6 +67,29 @@ final class Tighten {
         return out;
     }
 
+    /** 0.36: how much silence is kept before his first word and after his last (s), as KEEP/2 inside; a sound under RUN s is not speech (reasoned: the tap on Start take is a click). */
+    static final double END_KEEP = 0.2, RUN = 0.15;
+
+    /**
+     * 0.36, his ask ("cut silence wherever there is speech"): where the take's speech starts and ends, END_KEEP s kept
+     * either side, as {start, end} in seconds; the same line as quiet() (0.35 between room and voice), a run of RUN s
+     * or more above it is speech. Null when room and voice are under 12 dB apart or no run is long enough (nothing trimmed).
+     */
+    static double[] ends(double[] lv, double seconds) {
+        if (lv.length == 0) return null;
+        double floor = percentile(lv, 10), voice = percentile(lv, 90);
+        if (voice - floor < NEEDS_RANGE_DB) return null;
+        double line = floor + (voice - floor) * QUIET_FRACTION;
+        int need = (int) Math.round(RUN / WINDOW), first = -1, last = -1, start = -1;
+        for (int i = 0; i <= lv.length; i++) {
+            boolean b = i < lv.length && lv[i] >= line;
+            if (b && start < 0) start = i;
+            else if (!b && start >= 0) { if (i - start >= need) { if (first < 0) first = start; last = i; } start = -1; }
+        }
+        if (first < 0) return null;
+        return new double[] { Math.max(0, first * WINDOW - END_KEEP), Math.min(seconds, last * WINDOW + END_KEEP) };
+    }
+
     /** The recording without the cuts, with a 5 ms fade either side of each join. */
     static short[] splice(short[] x, int fs, List<double[]> cuts) {
         List<int[]> keep = new ArrayList<>();
@@ -105,21 +128,38 @@ final class Tighten {
     }
 
     /**
-     * Every voice section (no camera picture) gets its shorter copy when it has a pause to shorten; the part then points
-     * at it (its slide and captions follow, being placed on that WAV). Returns one line per section that changed.
+     * Every section with a take (not the opening card) loses its silence before the first word and after the last
+     * (0.36, ends); a voice section (no camera picture) also has its long pauses inside shortened. A section that
+     * changed gets its shorter copy tight-takeN.wav and points at it (its slide and captions follow, being placed on
+     * that WAV); a camera section's picture starts at p.head. Returns one line per section that changed.
      */
     static List<String> apply(List<Cut.Part> parts) throws IOException {
         List<String> said = new ArrayList<>();
+        java.util.Locale R = java.util.Locale.ROOT;
         for (Cut.Part p : parts) {
-            if (p.mp4 != null) continue;
+            if (Cover.KEY.equals(p.kind) || p.take == null || p.take.isEmpty()) continue;
             short[] x = read(p.wav);
-            List<double[]> c = cuts(quiet(levels(x, Cut.FS), OVER), x.length / (double) Cut.FS);
+            double secs = x.length / (double) Cut.FS;
+            double[] lv = levels(x, Cut.FS), e = ends(lv, secs);
+            double a = e == null ? 0 : e[0], b = e == null ? secs : e[1];
+            List<double[]> c = new ArrayList<>();
+            if (a > 1e-9) c.add(new double[] { 0, a });
+            int inside = 0;
+            if (p.mp4 == null) for (double[] k : cuts(quiet(lv, OVER), secs)) if (k[0] >= a && k[1] <= b) { c.add(k); inside++; }
+            boolean tail = b < secs - 1e-9;
+            if (tail) c.add(new double[] { b, secs });
             if (c.isEmpty()) continue;
             short[] y = splice(x, Cut.FS, c);
             File t = new File(p.wav.getParentFile(), "tight-" + p.take + ".wav");
             write(t, y, Cut.FS);
-            said.add(p.label + ": " + c.size() + " pause(s) shortened, " + String.format(java.util.Locale.ROOT, "%.1f", (x.length - y.length) / (double) Cut.FS) + " s");
+            StringBuilder s = new StringBuilder(p.label + ":");
+            if (a > 1e-9) s.append(String.format(R, " start %.1f s", a));
+            if (tail) s.append(String.format(R, " end %.1f s", secs - b));
+            if (inside > 0) s.append(" ").append(inside).append(" pause(s) shortened");
+            s.append(String.format(R, ", %.1f s", (x.length - y.length) / (double) Cut.FS));
+            said.add(s.toString());
             p.wav = t; p.samples = y.length; p.frames = Cut.frames(p.samples); p.cuts = c;
+            if (p.mp4 != null) p.head = a;
         }
         return said;
     }

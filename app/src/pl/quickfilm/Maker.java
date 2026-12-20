@@ -580,7 +580,9 @@ final class Maker {
                 if ((bi.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) outEnd = true;
                 if (bi.size == 0 && outEnd) { dec.releaseOutputBuffer(o, false); break; }
                 if (first < 0) first = bi.presentationTimeUs;
-                long rel = bi.presentationTimeUs - first;
+                // 0.36: the silence Tighten cut from the take's start (p.head) is not shown either: its frames are dropped.
+                long rel = bi.presentationTimeUs - first - Math.round(p.head * 1e6);
+                if (rel < 0 && !outEnd) { dec.releaseOutputBuffer(o, false); continue; }
                 // The frames of the film before this picture's time still show the previous picture.
                 while (have && out < p.frames && Speed.sourceUs(out, p.speed) < rel) { caption(out); emit(true, m, uv); out++; }
                 if (out >= p.frames) { dec.releaseOutputBuffer(o, false); break; }

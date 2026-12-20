@@ -138,6 +138,33 @@ public class MixT {
         ok("a camera section is left alone (a cut there would jump the face)", camera.wav == cam && camera.samples == x.length, camera.wav);
         ok("the shortening is reported in one line per section", said.size() == 1 && said.get(0).startsWith("1: 1 pause(s) shortened, 1.1 s"), said);
 
+        // ---------------------------------------------------------------- 0.36: silence before the first word and after the last
+        double[] e1 = Tighten.ends(Tighten.levels(talk(8000, 30, 0.0, 3.0, 2.0), FS), 5.0);
+        ok("a take that opens with 3 s of silence starts 0.2 s before the first word", e1 != null && Math.abs(e1[0] - 2.8) <= 0.05 && Math.abs(e1[1] - 5.0) <= 0.05, e1 == null ? "null" : e1[0] + ".." + e1[1]);
+        double[] e2 = Tighten.ends(Tighten.levels(talk(8000, 30, 2.0, 2.5), FS), 4.5);
+        ok("silence after the last word is cut to 0.2 s", e2 != null && Math.abs(e2[0]) <= 0.05 && Math.abs(e2[1] - 2.2) <= 0.05, e2 == null ? "null" : e2[0] + ".." + e2[1]);
+        double[] e3 = Tighten.ends(Tighten.levels(talk(8000, 30, 0.0, 1.0, 0.1, 2.0, 2.0), FS), 5.1);
+        ok("a click under 0.15 s in the silence before the first word (the tap on Start take) is not taken for speech", e3 != null && Math.abs(e3[0] - 2.9) <= 0.05, e3 == null ? "null" : e3[0] + ".." + e3[1]);
+        ok("nothing is trimmed when voice and room are under 12 dB apart", Tighten.ends(Tighten.levels(talk(400, 200, 0.0, 3.0, 2.0), FS), 5.0) == null, "trimmed");
+
+        short[] cx = talk(8000, 30, 0.0, 3.0, 2.0, 1.0);   // 3 s of silence, 2 s of his words, 1 s of silence
+        File cTake = wav(d, "take3.wav", cx); long cBefore = cTake.length();
+        Cut.Part cam2 = new Cut.Part(); cam2.label = "Outro"; cam2.take = "take3"; cam2.wav = cTake; cam2.mp4 = new File(d, "take3.mp4"); cam2.samples = cx.length; cam2.frames = Cut.frames(cx.length);
+        short[] vx = talk(8000, 30, 0.0, 2.0, 2.0, 1.5, 2.0, 2.0);   // silence, words, a 1.5 s pause, words, silence
+        File vTake = wav(d, "take4.wav", vx);
+        Cut.Part voice2 = new Cut.Part(); voice2.label = "2"; voice2.take = "take4"; voice2.wav = vTake; voice2.samples = vx.length; voice2.frames = Cut.frames(vx.length);
+        List<Cut.Part> trim2 = new ArrayList<>(); trim2.add(cam2); trim2.add(voice2);
+        List<String> said2 = Tighten.apply(trim2);
+        ok("a camera section loses its silence at both ends: its sound is 2.4 s and its picture starts 2.8 s into the take", cam2.wav.getName().equals("tight-take3.wav") && Math.abs(cam2.samples / (double) FS - 2.4) <= 0.1 && Math.abs(cam2.head - 2.8) <= 0.05,
+            cam2.samples / (double) FS + " s, head " + cam2.head);
+        ok("a camera section keeps its pauses inside (a cut there would jump the face)", cam2.cuts.size() == 2, cam2.cuts.size() + " cuts");
+        ok("the camera take itself is never changed", cTake.length() == cBefore, cTake.length());
+        ok("a voice section loses its silence at both ends and the middle of its long pause: 4.4 s + 0.4 s of pause", Math.abs(voice2.samples / (double) FS - 4.8) <= 0.1 && voice2.cuts.size() == 3 && voice2.head == 0,
+            voice2.samples / (double) FS + " s, " + voice2.cuts.size() + " cuts, head " + voice2.head);
+        double w = Words.toSection(2.0, voice2.cuts, 1.0);
+        ok("his first word, 2.0 s into the take, is 0.2 s into the section", Math.abs(w - 0.2) <= 0.05, w);
+        ok("the trim is reported for both sections", said2.size() == 2 && said2.get(0).startsWith("Outro: ") && said2.get(0).contains("start 2.8 s"), said2);
+
         // ---------------------------------------------------------------- music (Music, the desktop's audio.py)
         double l = Music.lufs(sine(1000, 32768 * 0.1, 5), FS);
         ok("a 1 kHz sine at -20 dBFS reads -23.0 LUFS (EBU R128, one channel), within 0.2", Math.abs(l + 23.0) <= 0.2, l);

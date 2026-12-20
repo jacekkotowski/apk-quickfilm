@@ -17,6 +17,7 @@ final class Cut {
         double speed = 1.0; // 0.27: how much faster than he spoke the section plays (Speed.apply)
         String title = ""; // 0.26: the film's title, written on the opening card (Cover.layout)
         List<double[]> cuts = new ArrayList<>(); // 0.29: what Tighten removed, seconds on the take's clock (Words.toSection)
+        double head = 0; // 0.36: a camera section's silence cut from the take's start (s); its picture starts there too (Maker.video)
         File photo; String move; // 0.21: the section's photo and its move (Photos.attach, Moves.choose)
     }
 
