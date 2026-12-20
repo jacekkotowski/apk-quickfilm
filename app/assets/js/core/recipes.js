@@ -1,0 +1,62 @@
+// Slide recipes (0.39, plan 2026-12-20 step 0): the desktop's tasks (ai-film-lab-v2 slides/docs/patterns/tasks.md)
+// as functions, params -> steps, each step a list of kit shapes (js/core/kit.js), with the desktop's numbers.
+// T02 a share "k of n" (seen: scr-accuracy), T05 two values side by side (scr-accuracy's gauges), T07 a calculation
+// in steps (kit.chain: mil-man, zero-clicks). Every number shown is given by the caller; a recipe computes none.
+(function (root) {
+  'use strict';
+  var K = typeof module !== 'undefined' && module.exports ? require('./kit.js') : root.QFKit;
+
+  // T02: n dots in a grid, k of them the cases. One dot is one person, always. cases = their places (0-based,
+  // "hidden among"; the desktop's diagnostic.scatter) or none: the first k ("a proportion"). The grid is
+  // pitch_for(n, width, height) from x -cols*pitch/2 at `top` unless cols / pitch are given (scr-cost: 36 columns,
+  // pitch 0.222 x 0.286). One dot size for all (I13) unless caseDot says so. One step: both appear together.
+  function T02(o) {
+    if (!(o.n > 0) || !(o.k >= 0) || o.k > o.n) throw new Error('T02 needs 0 <= k <= n, got k ' + o.k + ' of ' + o.n);
+    var g = o.cols ? { pitch: o.pitch, cols: o.cols } : K.pitchFor(o.n, o.width || 2 * K.SIDE, o.height);
+    var left = o.left == null ? -g.cols * g.pitch / 2 : o.left;
+    var pts = K.gridPoints(o.n, g.cols, g.pitch, left, o.top, o.pitchY);
+    var picked = o.cases ? o.cases.slice() : Array.apply(null, Array(o.k)).map(function (_, i) { return i; });
+    if (picked.length !== o.k || picked.some(function (i) { return i < 0 || i >= o.n; })) throw new Error('T02: ' + picked.length + ' cases given for k ' + o.k);
+    var set = {}; picked.forEach(function (i) { set[i] = true; });
+    var dot = o.dot || g.pitch / 3;
+    return [[K.dots(pts.filter(function (_, i) { return !set[i]; }), dot, o.color || K.HEALTHY),
+      K.dots(picked.sort(function (a, b) { return a - b; }).map(function (i) { return pts[i]; }), o.caseDot || dot, o.caseColor || K.SICK)]];
+  }
+
+  // T05: two half dials on one scale, A (ACCENT) then B (SECOND), each on its own word. scr-accuracy's gauge():
+  // centres x -+2.05 at y 2.6, radius 1.2, two label rows 5.25 / 4.45, the scale's ends at 1.9, the value at 0.95 in 64.
+  // Zoom the scale when both values are near one end (90-100 % shows 95 vs 99.8; 0-100 % does not).
+  var G = { x: 2.05, y: 2.6, r: 1.2, labels: [5.25, 4.45], tick: 1.9, value: 0.95, valueFont: 64, stroke: 8, decimals: 1, unit: '%' };
+  function gauge(x, v, color, words, scale, o) {
+    var lo = scale[0], hi = scale[1];
+    if (!(v >= lo && v <= hi)) throw new Error('T05: ' + v + ' is off the scale ' + lo + '..' + hi);
+    var a = Math.PI * (hi - v) / (hi - lo), out = [];
+    (words || []).slice(0, 2).forEach(function (w, i) { out.push(K.text(w, x, G.labels[i])); });
+    out.push(K.arc(x, G.y, G.r, 0, Math.PI, K.DIM, G.stroke));
+    out.push(K.text(String(lo), x - G.r, G.tick, { color: K.DIM }), K.text(String(hi), x + G.r, G.tick, { color: K.DIM }));
+    out.push(K.line(x, G.y, x + 0.9 * G.r * Math.cos(a), G.y + 0.9 * G.r * Math.sin(a), color, G.stroke));
+    out.push(K.text(v.toFixed(o.decimals == null ? G.decimals : o.decimals) + (o.unit == null ? G.unit : o.unit), x, G.value, { color: color, size: G.valueFont }));
+    out.forEach(function (s) { s.group = 'gauge'; });   // one VGroup on the desktop: one thing moving
+    return out;
+  }
+  function T05(o) {
+    var scale = o.scale || [0, 100];
+    return [gauge(-G.x, o.a.value, K.ACCENT, o.a.words, scale, o), gauge(G.x, o.b.value, K.SECOND, o.b.words, scale, o)];
+  }
+
+  // T07: kit.chain, rows one under the other (1.25 apart at 56), a short arrow between each, placed from the
+  // baselines so all are equally long; one step a row (one row per cue word). Colours ACCENT, SECOND, INK, ACCENT.
+  var CHAIN_COLORS = [K.ACCENT, K.SECOND, K.INK, K.ACCENT];
+  function T07(o) {
+    if (!o.rows || !o.rows.length) throw new Error('T07 needs at least one row');
+    var size = o.size || K.MIN_FONT, step = o.step || 1.25, x = o.x || 0, colors = o.colors || CHAIN_COLORS, kk = size / K.MIN_FONT;
+    var below = K.DESCENT * kk + 0.06, above = K.ASCENT * kk + 0.08;
+    return o.rows.map(function (s, i) {
+      var b = o.top - i * step, t = K.text(s, x, b, { color: colors[i % colors.length], size: size });
+      return i === 0 ? [t] : [K.arrow(x, b + step - below, x, b + above, K.DIM, 4, 0.15), t];
+    });
+  }
+
+  var api = { T02: T02, T05: T05, T07: T07, CHAIN_COLORS: CHAIN_COLORS, GAUGE: G };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.QFRecipes = api;
+})(this);

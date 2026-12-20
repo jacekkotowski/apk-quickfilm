@@ -256,6 +256,13 @@ if tap_text "Make film"; then
     else echo "The film has no slide (Maker's log: ${SL:-nothing}; step pictures: ${SD:-none})"; rc=1; fi
   else echo "No film in Movies/QuickFilm"; rc=1; fi
 else echo "Make film was not found"; rc=1; fi
+# 0.39, slides plan step 0 (way A): one step's 24 frames drawn and encoded in the app's own WebView, time and size.
+# A report only (tests/kit_frames.py); it passes or fails nothing.
+WPID=$(adb shell pidof pl.quickfilm | tr -d '\r')
+if [ -n "$WPID" ] && adb forward tcp:9333 localabstract:webview_devtools_remote_$WPID > /dev/null; then
+  timeout 600 python3 tests/kit_frames.py 9333 || echo "kit_frames: no measurement"
+  adb forward --remove tcp:9333 > /dev/null 2>&1
+else echo "kit_frames: the WebView's DevTools socket was not forwarded (pid ${WPID:-none})"; fi
 adb logcat -d > logcat.txt
 grep "QF " logcat.txt | head -60
 if grep -q "FATAL EXCEPTION" logcat.txt; then echo "The app crashed (FATAL EXCEPTION in logcat):"; grep -A12 "FATAL EXCEPTION" logcat.txt | head -30; rc=1; fi

@@ -24,6 +24,8 @@ node tests/js/core_test.js
 node tests/js/screens_test.js
 node tests/js/record_test.js
 node tests/js/slides_test.js
+# 0.39: the slide kit (the desktop's frame rules and names) and recipes T02, T05, T07; stills in tests/out/kit-*.png.
+node tests/js/kit_test.js
 # 0.23: 2.5D, the depth page's numbers (the model itself runs only in a browser).
 node tests/js/depth_test.js
 # 0.29: Whisper step 0, the parts of js/core/whisper.js that need no model (the model ran in headless Chromium on the PC).

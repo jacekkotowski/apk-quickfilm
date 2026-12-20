@@ -1,0 +1,165 @@
+// 0.39 tests of js/core/kit.js (the desktop's frame rules and drawing names) and js/core/recipes.js (T02, T05, T07).
+// The layout part runs in plain node with a fake measure; the drawing part in headless Chrome (pixels measured), and
+// writes the stills next to the desktop's (tests/out/kit-*.png) with the time and size of one step's frames.
+// Needs google-chrome for the page part; skipped with a note when there is none. Run by tests/run.sh. Test names are sentences.
+'use strict';
+const http = require('http'), fs = require('fs'), path = require('path'), cp = require('child_process'), os = require('os');
+const K = require('../../app/assets/js/core/kit.js');
+const R = require('../../app/assets/js/core/recipes.js');
+let checks = 0, fails = 0;
+function check(name, cond, extra) { checks++; if (!cond) { fails++; console.log('FAIL ' + name + (extra !== undefined ? ' -> ' + JSON.stringify(extra) : '')); } }
+function near(a, b, d) { return Math.abs(a - b) <= (d || 1e-9); }
+function throws(fn) { try { fn(); return false; } catch (e) { return true; } }
+// DejaVu Serif's mean advance is about 0.55 em: close enough for layout tests, measured for real in Chrome below.
+const measure = function (t, px) { return Array.from(t).length * px * 0.55; };
+
+// ---- frame rules: the desktop's aimanim/frame.py ----
+check('the frame is 9 by 16 units on 1080 by 1920 pixels, 120 pixels a unit', K.W === 1080 && K.H === 1920 && K.FRAME_W === 9 && K.FRAME_H === 16 && K.UNIT === 120);
+check('the clear zones are the desktop\'s: 1 unit at the top, the bottom quarter, half a unit at the sides', K.TOP === 7 && K.BOTTOM === -4 && K.SIDE === 4);
+check('the fonts are the desktop\'s: MIN_FONT 56, TITLE_FONT 80', K.MIN_FONT === 56 && K.TITLE_FONT === 80);
+check('the colours are the desktop\'s', K.BACKGROUND === '#101418' && K.INK === '#E8E6E3' && K.ACCENT === '#F2B33D' && K.SECOND === '#5DADE2' && K.DIM === '#6B7178' && K.SICK === '#E5534B' && K.HEALTHY === '#8A9097');
+check('a unit point maps to pixels with y up, the centre in the middle', JSON.stringify(K.px(0, 0)) === '[540,960]' && JSON.stringify(K.px(-4.5, 8)) === '[0,0]' && JSON.stringify(K.px(4.5, -8)) === '[1080,1920]');
+check('a font size is the desktop\'s size in pixels (1.657 a point, measured on its stills)', near(K.fontPx(56), 92.8, 0.1) && near(K.fontPx(80), 132.6, 0.1));
+check('row_step is the desktop\'s: 0.80 at 56 over 56', near(K.rowStep(56), 0.8, 1e-9) && near(K.rowStep(80, 56), 0.17 * 80 / 56 + 0.04 + 0.59, 1e-3));
+
+// ---- layout helpers: exact ports of aimanim/layout.py ----
+const p = K.pitchFor(10000, 8.0, 4.5);
+check('pitch_for puts 10,000 dots in 8 x 4.5 as the desktop: pitch 0.0597, 134 x 75', near(p.pitch, 0.0597, 5e-5) && p.cols === 134 && p.rows === 75, p);
+const g = K.gridPoints(5, 2, 1, -1, 3);
+check('grid_points fills row by row from the top left, the first centre half a pitch in', JSON.stringify(g) === JSON.stringify([[-0.5, 2.5], [0.5, 2.5], [-0.5, 1.5], [0.5, 1.5], [-0.5, 0.5]]), g);
+const c2 = K.columns(2, -4, 4, 0.3);
+check('columns splits the safe width in two with a gap, as layout.columns', JSON.stringify(c2) === JSON.stringify([[-4, -0.15, -2.075], [0.15, 4, 2.075]]), c2);
+const w = K.wrap('one two three four five six seven', 4.0, 56, measure);
+check('wrap gives lines no wider than the width asked', w.length > 1 && w.every(function (l) { return K.fits(l, 56, measure) <= 4.0 || l.indexOf(' ') < 0; }), w);
+check('wrap keeps a word wider than the width whole, on its own line', JSON.stringify(K.wrap('a verylongword b', 1.0, 56, measure)) === JSON.stringify(['a', 'verylongword', 'b']));
+
+// ---- shapes and the frame check ----
+const t1 = K.text('hello', 0, 0, { size: 56 });
+check('text sits on its baseline, centred on x, in INK at 56 by default', t1.t === 'text' && t1.baseline === 0 && t1.x === 0 && t1.align === 'center' && t1.color === K.INK && t1.size === 56);
+const ti = K.title('Range by width and by height', measure);
+check('a long title shrinks by 4 until it fits the safe width, never below MIN_FONT', ti.size < 80 && ti.size >= 56 && ti.size % 4 === 0 && (K.fits(ti.s, ti.size, measure) <= 8 || ti.size === 56), ti);
+check('the title\'s top is on TOP (its baseline one ascent lower)', near(ti.baseline, 7 - 0.59 * ti.size / 56, 1e-9));
+check('a short title keeps TITLE_FONT', K.title('Hi', measure).size === 80);
+const bad = K.problems({ background: [], steps: [[K.text('small', 0, 0, { size: 40 }), K.text('low', 0, -5), K.dots([[4.4, 0]], 0.2)]] }, measure);
+check('the frame check names text under MIN_FONT, a shape in the bottom quarter and one past the side, with its step',
+  bad.length === 3 && /step 1.*under MIN_FONT/.test(bad[0]) && /step 1.*bottom quarter/.test(bad[1]) && /step 1.*side/.test(bad[2]), bad);
+check('the frame check passes a slide inside the rules', K.problems({ background: [K.title('Hi', measure)], steps: [[K.text('fine', 0, 0)]] }, measure).length === 0);
+
+// ---- recipes: T02, T05, T07 with the desktop's numbers ----
+const cases = [52, 231, 1134, 2374, 2702, 3007, 3539, 3805, 3867, 4608, 6079, 6848, 6849, 7015, 7776, 7849, 8275, 8396, 8643, 9590]; // screening.CASES (seed 21)
+const s02 = R.T02({ n: 10000, k: 20, cases: cases, top: 0.5, height: 4.5, dot: 0.02, caseDot: 0.06 });
+check('T02 is one step: the grey population and its cases in SICK', s02.length === 1 && s02[0].length === 2 && s02[0][0].color === K.HEALTHY && s02[0][1].color === K.SICK);
+check('T02 draws every one of the n, one dot a person: 9,980 grey and 20 red', s02[0][0].points.length === 9980 && s02[0][1].points.length === 20);
+check('T02 uses the desktop\'s grid: 134 columns from x -4, the first case at place 52', near(s02[0][0].points[0][0], -4 + 0.0597 / 2, 1e-3) && near(s02[0][1].points[0][0], -4 + 52.5 * 0.0597, 1e-3), s02[0][1].points[0]);
+check('T02 without cases takes the first k ("a proportion")', R.T02({ n: 10, k: 3, top: 0, height: 2 })[0][1].points.length === 3);
+check('T02 refuses k larger than n', throws(function () { R.T02({ n: 3, k: 4, top: 0, height: 1 }); }));
+const s05 = R.T05({ a: { value: 94.99, words: ['screening', 'test'] }, b: { value: 99.8, words: ['always', 'healthy'] }, scale: [90, 100] });
+check('T05 is two steps, A in ACCENT then B in SECOND', s05.length === 2 && s05[0].some(function (s) { return s.color === K.ACCENT; }) && s05[1].some(function (s) { return s.color === K.SECOND; }));
+const valA = s05[0].filter(function (s) { return s.t === 'text' && /%$/.test(s.s); })[0], valB = s05[1].filter(function (s) { return s.t === 'text' && /%$/.test(s.s); })[0];
+check('T05 writes each value with one decimal as the desktop: 95.0% and 99.8%', valA.s === '95.0%' && valB.s === '99.8%', [valA.s, valB.s]);
+const needleA = s05[0].filter(function (s) { return s.t === 'line'; })[0], needleB = s05[1].filter(function (s) { return s.t === 'line'; })[0];
+check('T05 puts both on the same scale: 95 points straight up, 99.8 almost right', near(needleA.x1, needleA.x0, 0.01) && needleA.y1 > needleA.y0 && needleB.x1 - needleB.x0 > 1.0, [needleA, needleB]);
+check('T05 refuses a value off its scale', throws(function () { R.T05({ a: { value: 80, words: ['a'] }, b: { value: 99, words: ['b'] }, scale: [90, 100] }); }));
+const s07 = R.T07({ rows: ['50 cm', '5 MIL', '0.50 × 1000 ÷ 5', '100 m'], top: 4 });
+check('T07 is one step a row, each row after the first with its arrow', s07.length === 4 && s07[0].length === 1 && s07.slice(1).every(function (s) { return s.length === 2 && s[0].t === 'arrow'; }));
+check('T07 rows are 1.25 apart in the chain colours (ACCENT, SECOND, INK, ACCENT)', near(s07[1][1].baseline, 4 - 1.25) && s07.map(function (s) { return s[s.length - 1].color; }).join() === [K.ACCENT, K.SECOND, K.INK, K.ACCENT].join());
+const arr = s07[1][0];
+check('T07 arrows run from under one baseline to above the next, all equally long', near(arr.y0, 4 - 0.17 - 0.06) && near(arr.y1, 4 - 1.25 + 0.59 + 0.08) && s07.slice(1).every(function (s) { return near(s[0].y0 - s[0].y1, arr.y0 - arr.y1); }));
+check('T07 refuses an empty calculation', throws(function () { R.T07({ rows: [], top: 4 }); }));
+check('every recipe step moves at most 3 things (the desktop\'s rule)', [s02, s05, s07].every(function (st) { return st.every(function (x) { return x.length <= 3 || x.every(function (s) { return s.group; }); }); }));
+
+// ---- the page part: draw the two stills, measure one step's frames ----
+const chrome = process.env.CHROME || ['google-chrome', 'chromium', 'chromium-browser'].find(function (c) {
+  return cp.spawnSync('sh', ['-c', 'command -v ' + c]).status === 0; });
+if (!chrome) { console.log('kit_test: ' + (checks - fails) + ' of ' + checks + ' checks passed (no Chrome here: page part skipped)'); process.exit(fails ? 1 : 0); }
+
+const root = path.join(__dirname, '..', '..', 'app', 'assets');
+const server = http.createServer(function (req, res) {
+  const u = decodeURIComponent(req.url.split('?')[0]);
+  if (u === '/blank.html') { res.writeHead(200, { 'content-type': 'text/html' }); res.end('<!DOCTYPE html><html><body></body></html>'); return; }
+  const f = path.join(root, u.replace(/\.\./g, ''));
+  fs.readFile(f, function (e, b) { if (e) { res.writeHead(404); res.end(); return; } res.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8' }); res.end(b); });
+});
+const sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+
+async function main() {
+  await new Promise(function (r) { server.listen(0, '127.0.0.1', r); });
+  const base = 'http://127.0.0.1:' + server.address().port + '/';
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qf-chrome-'));
+  const proc = cp.spawn(chrome, ['--headless=new', '--no-sandbox', '--disable-gpu', '--remote-debugging-port=0', '--user-data-dir=' + dir, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
+  const wsUrl = await new Promise(function (resolve, reject) {
+    let buf = ''; const t = setTimeout(function () { reject(new Error('Chrome did not start')); }, 20000);
+    proc.stderr.on('data', function (d) { buf += d; const m = /DevTools listening on (ws:\S+)/.exec(buf); if (m) { clearTimeout(t); resolve(m[1]); } });
+  });
+  const port = new URL(wsUrl).port;
+  const targets = await (await fetch('http://127.0.0.1:' + port + '/json/list')).json();
+  const ws = new WebSocket(targets.find(function (t) { return t.type === 'page'; }).webSocketDebuggerUrl);
+  await new Promise(function (r) { ws.onopen = r; });
+  let n = 0; const pending = {};
+  ws.onmessage = function (e) { const m = JSON.parse(e.data); if (m.id && pending[m.id]) { pending[m.id](m); delete pending[m.id]; } };
+  function send(method, params) { return new Promise(function (r) { const id = ++n; pending[id] = r; ws.send(JSON.stringify({ id: id, method: method, params: params || {} })); }); }
+  async function js(expr) {
+    const r = await send('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true });
+    if (r.result.exceptionDetails) throw new Error('page error: ' + JSON.stringify(r.result.exceptionDetails.exception || r.result.exceptionDetails));
+    return r.result.result.value;
+  }
+  await send('Page.enable');
+  await send('Page.navigate', { url: base + 'blank.html' }); await sleep(500);
+  // One after the other: recipes.js reads QFKit when it loads.
+  await js('new Promise(function(ok){var l=["js/core/kit.js","js/core/recipes.js"];(function next(i){if(i===l.length)return ok();var e=document.createElement("script");e.src=l[i];e.onload=function(){next(i+1)};document.body.appendChild(e)})(0)})');
+
+  // The desktop's text widths (its stills, Linux Manim, DejaVu Serif): "healthy pregnancies" at 56 is 956 px of ink.
+  const wHP = await js('QFKit.canvasMeasure()("healthy pregnancies", QFKit.fontPx(56))');
+  check('a label at 56 is as wide as on the desktop\'s still (956 px, within 2 %)', Math.abs(wHP - 956) / 956 < 0.02, wHP);
+
+  // scr-accuracy: title, gauge A (T05), the population (T02), gauge B; scr-cost: its title, 499 dots (T02, 36 columns),
+  // and its sum as a calculation (T07, the desktop's words). Each still is the last step, full size.
+  const stills = await js(`(function(){
+    var m = QFKit.canvasMeasure(), out = {};
+    var g = QFRecipes.T05({ a: { value: 94.99, words: ['screening', 'test'] }, b: { value: 99.8, words: ['always', 'healthy'] }, scale: [90, 100] });
+    var pop = QFRecipes.T02({ n: 10000, k: 20, cases: ${JSON.stringify(cases)}, top: 0.5, height: 4.5, dot: 0.02, caseDot: 0.06 });
+    var acc = { background: [QFKit.title('95% accurate?', m)], steps: [g[0], pop[0], g[1]] };
+    var cost = { background: [QFKit.title('499 false alarms', m)],
+      steps: QFRecipes.T02({ n: 499, k: 2, cases: [190, 312], cols: 36, pitch: 0.222, pitchY: 0.286, top: 5.95, height: 4.0, dot: 0.06, caseDot: 0.06, caseColor: QFKit.ACCENT })
+        .concat(QFRecipes.T07({ rows: ['499 × 0.3% ≈ 1.5', 'healthy pregnancies', 'lost per 10,000'], top: 1.0, colors: [QFKit.ACCENT, QFKit.ACCENT, QFKit.ACCENT] })) };
+    [['acc', acc], ['cost', cost]].forEach(function (e) {
+      var c = document.createElement('canvas'); c.width = QFKit.W; c.height = QFKit.H;
+      var t0 = performance.now(); QFKit.draw(c.getContext('2d'), e[1], e[1].steps.length - 1, 1); var ms = performance.now() - t0;
+      out[e[0]] = { png: c.toDataURL('image/png'), ms: ms, problems: QFKit.problems(e[1], m) };
+    });
+    return out; })()`);
+  const outDir = path.join(__dirname, '..', 'out'); fs.mkdirSync(outDir, { recursive: true });
+  ['acc', 'cost'].forEach(function (k) {
+    fs.writeFileSync(path.join(outDir, 'kit-' + k + '.png'), Buffer.from(stills[k].png.split(',')[1], 'base64'));
+    check('the ' + k + ' still has no frame problems', stills[k].problems.length === 0, stills[k].problems);
+  });
+  const px = await js(`(async function(){
+    var im = new Image(); await new Promise(function (ok) { im.onload = ok; im.src = ${JSON.stringify(stills.acc.png)}; });
+    var c = document.createElement('canvas'); c.width = im.width; c.height = im.height; var g = c.getContext('2d'); g.drawImage(im, 0, 0);
+    var d = g.getImageData(0, 0, c.width, c.height).data, hex = function (h) { return [1, 3, 5].map(function (i) { return parseInt(h.slice(i, i + 2), 16); }); };
+    var want = { sick: hex(QFKit.SICK), accent: hex(QFKit.ACCENT), second: hex(QFKit.SECOND) }, n = { sick: 0, accent: 0, second: 0, low: 0 };
+    for (var i = 0; i < d.length; i += 4) {
+      Object.keys(want).forEach(function (k) { var w = want[k]; if (Math.abs(d[i] - w[0]) + Math.abs(d[i + 1] - w[1]) + Math.abs(d[i + 2] - w[2]) < 12) n[k]++; });
+      if (Math.floor((i / 4) / c.width) > 1440 && (d[i] + d[i + 1] + d[i + 2]) > 3 * 60) n.low++;
+    }
+    return n; })()`);
+  check('the scr-accuracy still shows the cases in SICK, gauge A in ACCENT, gauge B in SECOND', px.sick > 200 && px.accent > 2000 && px.second > 2000, px);
+  check('nothing is drawn in the bottom quarter (the captions\' place)', px.low === 0, px);
+
+  // Way A (plan §4): one step's 1 s fade as 24 frames 1080x1920 PNG. Time and size here (PC, headless Chrome);
+  // the emulator's numbers come from the app's own run (smoke).
+  const fr = await js(`(function(){
+    var m = QFKit.canvasMeasure();
+    var g = QFRecipes.T05({ a: { value: 94.99, words: ['screening', 'test'] }, b: { value: 99.8, words: ['always', 'healthy'] }, scale: [90, 100] });
+    var pop = QFRecipes.T02({ n: 10000, k: 20, cases: ${JSON.stringify(cases)}, top: 0.5, height: 4.5, dot: 0.02, caseDot: 0.06 });
+    return QFKit.measureFrames({ background: [QFKit.title('95% accurate?', m)], steps: [g[0], pop[0], g[1]] }, 1, 24); })()`);
+  check('a step\'s fade is 24 frames, the first without the step and the last with it whole', fr.frames === 24 && fr.bytes > 0 && fr.firstDiffers && fr.lastIsStill, fr);
+  console.log('kit_test: way A on this PC, the population step: ' + fr.frames + ' frames, ' + fr.bytes + ' B (' + Math.round(fr.bytes / fr.frames) + ' B a frame), ' + Math.round(fr.ms) + ' ms');
+  console.log('kit_test: stills tests/out/kit-acc.png (' + Math.round(stills.acc.ms) + ' ms to draw), tests/out/kit-cost.png (' + Math.round(stills.cost.ms) + ' ms)');
+
+  ws.close(); proc.kill(); server.close();
+  try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) {}
+  console.log('kit_test: ' + (checks - fails) + ' of ' + checks + ' checks passed');
+  process.exit(fails ? 1 : 0);
+}
+main().catch(function (e) { console.log('FAIL kit_test page part: ' + e.message); process.exit(1); });
