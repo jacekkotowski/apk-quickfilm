@@ -50,6 +50,29 @@ check('the cross word matches only at a word\'s start, any case, past the first 
 check('an empty line at the very start or end of his text does not split it', S.splitAtBlank('\n\nAla ma kota.\n\n') === null && JSON.stringify(S.splitAtBlank('A b.\n \n\nC d.')) === JSON.stringify(['A b.', 'C d.']));
 const eighteen = S.layout({ kind: 'code', a: new Array(9).join('ab').slice(0, 18) + '\nx', b: 'y' }, measure, '');
 check('18-character code lines are drawn large (at least 72 px) and inside their column', eighteen.items[0].px >= 72 && S.insideBoard(eighteen), eighteen.items[0].px);
+// 0.37 (his yes, 2026-12-20, "Yes colour the code"): token colours by a small rule tokenizer, R, Python, Power Query M, Excel.
+const kinds = function (line, lang) { return S.tokens(line, lang).filter(function (t) { return t.c; }).map(function (t) { return t.c + ':' + t.t; }).join(' '); };
+check('the language is told from the code: = first is Excel, let/each/#" is M, def/import is Python, else R',
+  S.langOf('=SUM(A1:A3)') === 'excel' && S.langOf('let\n  t = Table.AddColumn(x, "y", each 1)\nin t') === 'm' && S.langOf('def f(x):\n    return x') === 'python'
+  && S.langOf('x |> sum()') === 'r' && S.langOf('s <- 0') === 'r', [S.langOf('=SUM(A1:A3)'), S.langOf('let a = 1 in a'), S.langOf('def f(x):'), S.langOf('s <- 0')]);
+check('R: keywords, strings, numbers and a comment get their colour classes', kinds('for (i in x) s <- s + 1.5 # add', 'r') === 'kw:for kw:in num:1.5 com:# add'
+  && kinds('if (TRUE) paste("a#b", \'c\') else NULL', 'r') === 'kw:if kw:TRUE str:"a#b" str:\'c\' kw:else kw:NULL', [kinds('for (i in x) s <- s + 1.5 # add', 'r'), kinds('if (TRUE) paste("a#b", \'c\') else NULL', 'r')]);
+check('Python: def, return, None, strings, 1e3 and a # comment', kinds('def f(x): return None  # no', 'python') === 'kw:def kw:return kw:None com:# no'
+  && kinds("print('hi', 1e3)", 'python') === "str:'hi' num:1e3", kinds('def f(x): return None  # no', 'python'));
+check('Power Query M: let/in/each are keywords, #"Name" is a name not a comment, // is a comment',
+  kinds('let #"Kept" = Table.SelectRows(t, each [Age] > 30) in #"Kept" // keep', 'm') === 'kw:let kw:each num:30 kw:in com:// keep'
+  && kinds('x = "a""b"', 'm') === 'str:"a""b"', kinds('let #"Kept" = Table.SelectRows(t, each [Age] > 30) in #"Kept" // keep', 'm'));
+check('Excel: function names and TRUE/FALSE are keywords (any case), cell references A1 and $B$2 are not numbers',
+  kinds('=IF(A1>0.5, "yes", sum($B$2:B9))', 'excel') === 'kw:IF num:0.5 str:"yes" kw:sum' && kinds('=XLOOKUP(2, A:A, B:B, FALSE)', 'excel') === 'kw:XLOOKUP num:2 kw:FALSE',
+  kinds('=IF(A1>0.5, "yes", sum($B$2:B9))', 'excel'));
+check('names that only contain a keyword or a number stay plain (x1, format, in_x, iffy)', kinds('x1 <- format(in_x, iffy)', 'r') === '', kinds('x1 <- format(in_x, iffy)', 'r'));
+check('a string left open runs to the end of the line', kinds('x <- "open # not a comment', 'r') === 'str:"open # not a comment');
+const lines5 = ['for (i in x)', '  s <- s + i', '=SUM(A1:A3)', 'let a = 1 in a', '', '"\'#//'];
+check('the tokens of a line put together are the line, letter for letter, in every language',
+  ['r', 'python', 'm', 'excel'].every(function (g) { return lines5.every(function (l) { return S.tokens(l, g).map(function (t) { return t.t; }).join('') === l; }); }));
+check('the code board\'s columns carry their tokens and one language for A and B', ca.lang === 'r' && cb.lang === 'r' && ca.tokens.length === 2 && ca.tokens[0][0].t === 'for' && ca.tokens[0][0].c === 'kw', [ca.lang, ca.tokens && ca.tokens[0]]);
+check('every token colour reads on the board (contrast with its background at least 4.5)', Object.keys(S.CODE_COLORS).every(function (k) { return S.contrast(S.CODE_COLORS[k], S.BG) >= 4.5; }),
+  Object.keys(S.CODE_COLORS).map(function (k) { return k + ' ' + S.contrast(S.CODE_COLORS[k], S.BG).toFixed(1); }));
 const chart = S.layout({ kind: 'chart', rows: [{ label: 'Polska', value: 38 }, { label: 'Niemcy', value: 84 }, { label: 'Czechy', value: 10.5 }] }, measure);
 const bars = chart.items.filter(function (i) { return i.type === 'rect'; });
 check('a chart is an empty frame, then one row per step: name, bar, value', chart.steps === 4 && chart.texts.join('|') === '|Polska 38|Niemcy 84|Czechy 10.5' && bars.map(function (b) { return b.step; }).join('') === '123', chart.texts);
@@ -202,6 +225,17 @@ async function main() {
     bd.lb[0] >= 90 && bd.lb[2] <= 990 && bd.rb[0] >= 1170 && bd.rb[2] <= 2070 && bd.lb[1] >= 200 && bd.rb[3] <= 1720 && bd.lb[3] <= 1720 && bd.rb[1] >= 200, [bd.lb, bd.rb]);
   check('render gives the board\'s columns and his two parts', bd.columns === true && JSON.stringify(bd.parts) === JSON.stringify(['Najpierw pętla.', 'Potem wektor.']), bd.parts);
   console.log('slides_test: code board, left box ' + bd.lb + ', right box ' + bd.rb);
+  // 0.37: the board drawn in token colours: pixels of the keyword, string, number and comment colours, and plain text still in FG.
+  const tc = await js(`(async function(){ var r = await QFSlides.render({kind: 'code', a: 'for (i in x)\\n  s <- s + 1 # add', b: 'paste("a")', cross: ''}, {said: 'A.\\n\\nB.'});
+      var im = new Image(); await new Promise(function (ok) { im.onload = ok; im.src = r.pngs[0]; });
+      var c = document.createElement('canvas'); c.width = im.width; c.height = im.height; var g = c.getContext('2d'); g.drawImage(im, 0, 0);
+      var d = g.getImageData(0, 0, c.width, c.height).data, hex = function (h) { return [1, 3, 5].map(function (i) { return parseInt(h.slice(i, i + 2), 16); }); };
+      var want = { kw: hex(QFSlides.CODE_COLORS.kw), str: hex(QFSlides.CODE_COLORS.str), num: hex(QFSlides.CODE_COLORS.num), com: hex(QFSlides.CODE_COLORS.com), fg: hex(QFSlides.FG) }, n = {};
+      Object.keys(want).forEach(function (k) { n[k] = 0; });
+      for (var i = 0; i < d.length; i += 4) Object.keys(want).forEach(function (k) { var w = want[k]; if (Math.abs(d[i] - w[0]) + Math.abs(d[i + 1] - w[1]) + Math.abs(d[i + 2] - w[2]) < 12) n[k]++; });
+      return n; })()`);
+  check('the board shows keywords, strings, numbers and comments each in its own colour, the rest in the text colour', tc.kw > 50 && tc.str > 50 && tc.num > 20 && tc.com > 50 && tc.fg > 50, tc);
+  console.log('slides_test: token colour pixels ' + JSON.stringify(tc));
 
   // ---- the Write screen: drawn when the page saves by itself (0.35; on Save before), saved through the bridge, previewed; removed when the slide goes ----
   const film = { version: 1, id: 'fsl1', title: 'Slajdy', length: 60, rate: 1.47, created: 'x', updated: 'x',

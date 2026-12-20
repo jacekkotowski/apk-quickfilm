@@ -140,6 +140,65 @@
   // (Moves.columns) on his words, which are split into his part about A and his part about B at the cross word, or,
   // failing that, at the empty line in his text (parts [] = neither: the camera pans by the clock).
   var BOARD_W = 2 * W;
+
+  // 0.37 (his yes, 2026-12-20): token colours, new (the desktop drew code in one colour). A small rule tokenizer per line
+  // for R, Python, Power Query M and Excel formulas: keywords (Excel: function names and TRUE/FALSE), strings, numbers,
+  // comments; everything else in FG. The language is told from A and B together (langOf).
+  var CODE_COLORS = { kw: '#82aaff', str: '#c3e88d', num: '#f78c6c', com: '#8b9bb0' };
+  var KEYWORDS = {
+    r: 'if else for while repeat function return next break in TRUE FALSE NULL NA Inf NaN library',
+    python: 'def return if elif else for while in not and or is import from as class lambda None True False with try except finally pass break continue yield global',
+    m: 'let in each if then else and or not true false null try otherwise as is type meta error section shared',
+    excel: 'TRUE FALSE'
+  };
+  Object.keys(KEYWORDS).forEach(function (k) { var o = {}; KEYWORDS[k].split(' ').forEach(function (w) { o[w] = 1; }); KEYWORDS[k] = o; });
+  function langOf(text) {
+    var t = String(text || ''), first = (t.split('\n').filter(function (l) { return l.trim(); })[0] || '').trim();
+    if (first.charAt(0) === '=') return 'excel';
+    if (/(^|\s)let\b|\beach\b|#"|\b(Table|List|Text|Number|Date|Record)\.[A-Z]/.test(t)) return 'm';
+    if (/<-|\|>|%>%|\bfunction\s*\(|\b(TRUE|FALSE|NULL)\b/.test(t)) return 'r';
+    if (/^\s*(def|import|from|class|elif)\b|\b(None|True|False|lambda)\b|:\s*$/m.test(t)) return 'python';
+    return 'r';
+  }
+  // [{t: text, c: 'kw'|'str'|'num'|'com'|''}]; the texts put together are the line.
+  function tokens(line, lang) {
+    var s = String(line), out = [], i = 0, n = s.length, kw = KEYWORDS[lang] || KEYWORDS.r, m;
+    function push(t, c) { var last = out[out.length - 1]; if (!c && last && !last.c) last.t += t; else out.push({ t: t, c: c }); }
+    function quoted(q, from, doubled) {             // index past the closing quote, or n when the string is left open
+      for (var j = from + 1; j < n; j++) {
+        if (!doubled && s.charAt(j) === '\\') { j++; continue; }
+        if (s.charAt(j) === q) { if (doubled && s.charAt(j + 1) === q) { j++; continue; } return j + 1; }
+      }
+      return n;
+    }
+    while (i < n) {
+      var ch = s.charAt(i), rest = s.slice(i), e;
+      if ((lang === 'r' || lang === 'python') && ch === '#') { push(rest, 'com'); break; }
+      if (lang === 'm' && rest.slice(0, 2) === '//') { push(rest, 'com'); break; }
+      if (lang === 'm' && rest.slice(0, 2) === '/*') { e = s.indexOf('*/', i + 2); e = e < 0 ? n : e + 2; push(s.slice(i, e), 'com'); i = e; continue; }
+      if (lang === 'm' && rest.slice(0, 2) === '#"') { e = quoted('"', i + 1, true); push(s.slice(i, e), ''); i = e; continue; }
+      if (ch === '"' || (ch === "'" && (lang === 'r' || lang === 'python'))) {
+        e = quoted(ch, i, lang === 'm' || lang === 'excel'); push(s.slice(i, e), 'str'); i = e; continue;
+      }
+      if ((m = /^(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?L?/.exec(rest))) { push(m[0], 'num'); i += m[0].length; continue; }
+      if ((m = (lang === 'excel' ? /^[A-Za-z_$][\w.$]*/ : /^[A-Za-z_.][\w.]*/).exec(rest))) {
+        var w = m[0], isKw = lang === 'excel' ? (/^\s*\(/.test(s.slice(i + w.length)) || kw[w.toUpperCase()] === 1) : kw[w] === 1;
+        push(w, isKw ? 'kw' : ''); i += w.length; continue;
+      }
+      push(ch, ''); i++;
+    }
+    return out;
+  }
+  // WCAG contrast of two '#rrggbb' colours.
+  function contrast(a, b) {
+    var lum = function (h) {
+      var c = [1, 3, 5].map(function (i) { var v = parseInt(h.slice(i, i + 2), 16) / 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
+      return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+    };
+    var x = lum(a), y = lum(b);
+    return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+  }
+
   function layoutCode(slide, measure, said) {
     var a = codeLines(slide.a), b = codeLines(slide.b), best = null, mono = function (t, p) { return measure(t, p, MONO); };
     for (var px = 80; px >= 4 && !best; px -= 4) {
@@ -150,6 +209,8 @@
     var y = Math.max(TOP, Math.round(H * 0.46 - best.h / 2));
     var ia = item(0, { px: best.px, lines: a, w: best.wa, h: a.length * best.px * LH }, MARGIN, y, 'left'); ia.font = MONO;
     var ib = item(0, { px: best.px, lines: b, w: best.wb, h: b.length * best.px * LH }, W + MARGIN, y, 'left'); ib.font = MONO;
+    var lang = langOf(a.join('\n') + '\n' + b.join('\n'));
+    [ia, ib].forEach(function (it) { it.lang = lang; it.tokens = it.lines.map(function (l) { return tokens(l, lang); }); });
     var parts = splitAt(said, slide.cross) || splitAtBlank(said) || [];
     var all = String(said || '').trim() || (a.join('\n') + '\n' + b.join('\n'));
     return { kind: 'code', w: BOARD_W, steps: 1, texts: [all], items: [ia, ib], columns: true, parts: parts, cross: parts.length === 2 };
@@ -308,6 +369,14 @@
           return;
         }
         x.fillStyle = FG; x.font = fontOf(it.px, it.font); x.textAlign = it.align;
+        if (it.tokens) {                            // 0.37: code, left-aligned, each token in its colour
+          x.textAlign = 'left';
+          it.tokens.forEach(function (line, n) {
+            var at = it.x;
+            line.forEach(function (tk) { x.fillStyle = CODE_COLORS[tk.c] || FG; x.fillText(tk.t, at, it.y + n * it.px * LH); at += x.measureText(tk.t).width; });
+          });
+          return;
+        }
         it.lines.forEach(function (l, n) { x.fillText(l, it.align === 'center' ? it.x + it.w / 2 : it.x, it.y + n * it.px * LH); });
       });
       out.push(c.toDataURL('image/png'));
@@ -347,6 +416,7 @@
   function remove(bridge, filmId, key) { return String(bridge.saveResult(folder(filmId, key) + 'slide.json', '')); }
 
   var api = { W: W, H: H, BOARD_W: BOARD_W, MARGIN: MARGIN, TOP: TOP, LH: LH, KINDS: KINDS, BG: BG, FG: FG, ACCENT: ACCENT, LINE: LINE, splitAt: splitAt, splitAtBlank: splitAtBlank, insideBoard: insideBoard, boundsOf: boundsOf,
+    CODE_COLORS: CODE_COLORS, tokens: tokens, langOf: langOf, contrast: contrast,
     wrap: wrap, fitBlock: fitBlock, layout: layout, inside: inside, render: render, save: save, remove: remove, folder: folder };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.QFSlides = api;
 })(typeof window !== 'undefined' ? window : this);
