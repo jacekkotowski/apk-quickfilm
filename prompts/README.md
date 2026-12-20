@@ -1,6 +1,6 @@
 # Prompts pack — the same words for Claude and Gemini
 
-Five tasks, one file each. Made 2026-12-06 from the skills we used
+Six tasks, one file each (scene.md added 2026-12-20, 0.40). Made 2026-12-06 from the skills we used
 (sources named in each file). Two copies, identical: here
 (`ai-film-lab-v2/prompts/`) and in the app (`apk-quickfilm/prompts/`).
 **Edit here first, then copy the file over** in the same session.
@@ -11,6 +11,7 @@ Five tasks, one file each. Made 2026-12-06 from the skills we used
 | `cut.md` | a script over its budget → drop whole sentences that say something twice | fit-to-length |
 | `evidence.md` | a topic or plan → 2–3 keys, each shown as short code or a free photo | evidence-short, evidence-dense-short-presentation |
 | `columns.md` | code, a formula or a before/after → two columns A \| B, and the word where the camera crosses | two-column-boards, pan-boards-canvas |
+| `scene.md` | a section's words → the one idea, a recipe (T02, T05, T07), its numbers as formulas and one cue word a step; the app checks and draws it (0.40, ☢️ Slides) | the desktop's spec.md, tasks.md, frame.py |
 | `youtube.md` | a public YouTube video → a timed digest to write from (Gemini only: Claude cannot open a video) | — |
 | `answer.schema.json` | the answer's shape: one JSON Schema for all five | — |
 

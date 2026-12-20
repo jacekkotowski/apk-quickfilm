@@ -228,7 +228,10 @@
   // ---- slides (0.14): optional section.slide = {kind, ...}; a film without it loads as before ----
   // Shapes (the engine draws them later): title {title, subtitle}, points {points: [2..5]}, number {number, caption},
   // code {a, b, cross}, chart {rows: [{label, value}]}, diagram {edges: [{from, to}]}.
-  var SLIDE_KINDS = ['title', 'points', 'number', 'code', 'chart', 'diagram'];
+  // 0.40: scene {idea, recipe, title, params, cues, shows}: a picture of the desktop's kit (js/core/scene.js), made by
+  // ☢️ Slides and kept as he accepted it (the numbers already resolved, one cue word a step).
+  var SLIDE_KINDS = ['title', 'points', 'number', 'code', 'chart', 'diagram', 'scene'];
+  var SCENE_RECIPES = ['T02', 'T05', 'T07'];
   var CODE_MAX = 18;   // characters per code line that still read on the phone (evidence-short skill)
   function str(x) { return typeof x === 'string' ? clean(x) : ''; }
   // "name: value" per line. The value is the text after the last colon, a number (comma or dot). Returns {rows, bad:[{line, text}]}.
@@ -263,6 +266,11 @@
       case 'points': return { kind: 'points', points: strs(sl.points == null ? [] : sl.points, 'points') };
       case 'number': return { kind: 'number', number: typeof sl.number === 'number' ? String(sl.number) : str(sl.number), caption: str(sl.caption) };
       case 'code': return { kind: 'code', a: str(sl.a), b: str(sl.b), cross: str(sl.cross) };
+      case 'scene':
+        if (SCENE_RECIPES.indexOf(sl.recipe) < 0) bad('unknown scene recipe ' + JSON.stringify(sl.recipe));
+        if (sl.params != null && (typeof sl.params !== 'object' || Array.isArray(sl.params))) bad('scene params must be an object');
+        return { kind: 'scene', idea: str(sl.idea), recipe: sl.recipe, title: str(sl.title), params: JSON.parse(JSON.stringify(sl.params || {})),
+          cues: strs(sl.cues == null ? [] : sl.cues, 'cues'), shows: strs(sl.shows == null ? [] : sl.shows, 'shows') };
       case 'chart':
         if (sl.rows != null && !Array.isArray(sl.rows)) bad('rows must be a list');
         return { kind: 'chart', rows: (sl.rows || []).map(function (r) {
@@ -294,6 +302,7 @@
       if (n < 2 || n > 5) p.push('Points: 2 to 5 lines (now ' + n + ').');
     }
     if (sl.kind === 'number' && !sl.number.trim()) p.push('The number is empty.');
+    if (sl.kind === 'scene' && !sl.cues.length) p.push('The picture has no steps: ask ☢️ Slides again.');
     if (sl.kind === 'code') {
       if (!sl.a.trim() || !sl.b.trim()) p.push('Code needs both A and B.');
       longCodeLines(sl).forEach(function (l) { p.push('Code ' + l.side.toUpperCase() + ' line ' + l.line + ' has ' + l.length + ' characters (most ' + CODE_MAX + ').'); });

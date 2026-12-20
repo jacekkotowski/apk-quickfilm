@@ -107,7 +107,8 @@ public class AiT {
         eq("so the APK's copy stays", "APK copy of cut.md", Prompts.get(dir, "cut.md", apk));
         eq("a name outside the five is refused", "IOException:no such prompt: ../x.md", thrown(() -> { Prompts.save(dir, "../x.md", "a"); return null; }));
         eq("task names map to files", "write.md cut.md null null", Prompts.fileName("write") + " " + Prompts.fileName("cut.md") + " " + Prompts.fileName("../x") + " " + Prompts.fileName(null));
-        eq("the five prompts", "write.md,cut.md,evidence.md,columns.md,youtube.md", String.join(",", Prompts.NAMES));
+        eq("the six prompts (0.40: scene.md for the Slides button)", "write.md,cut.md,evidence.md,columns.md,youtube.md,scene.md", String.join(",", Prompts.NAMES));
+        eq("the Slides task maps to scene.md", "scene.md", Prompts.fileName("scene"));
 
         // ---- 0.17: Write and Cut answer exactly his sections, in a small schema ----
         String in = "FORMAT: json\nTARGET: 88 words\nSCRIPT ([intro] [1] … [outro]):\n[intro]\nHi there.\n\n[1]\nFirst point.\nSecond line.\n\n[2]\nThird point.\n\n[outro]\nBye.";
@@ -153,6 +154,34 @@ public class AiT {
         eq("a code line over 18 characters is passed on whole, never cut (the page names it)", "a_very_long_line_of_code(x, y)", Json.str(Json.obj(Json.parse(longLine)), "a"));
         eq("a code answer without B is refused", "GeminiException:Gemini's answer has no code for A and B", thrown(() -> Gemini.codeAnswer("{\"changed\":[],\"a\":\"x\",\"b\":\" \",\"cross_word\":\"Potem\"}")));
         eq("a code answer that is not JSON is refused", "GeminiException:Gemini's answer could not be read", thrown(() -> Gemini.codeAnswer("A: x")));
+
+        // ---- 0.40: the Slides button. One request for the film: Gemini answers a scene spec for each middle section ----
+        String sin = "FORMAT: json\nSECTIONS:\n[intro]\nHi.\n\n[1]\nNa 10 000 kobiet 20 ma.\n\n[2]\nDruga.\n\n[outro]\nBye.";
+        String sr = Gemini.sceneRequest("# scene\nRules.\n\n## INPUT\n\n```\nFORMAT: text\n```\n", sin);
+        java.util.Map<String, Object> ssch = Json.obj(Json.obj(Json.obj(Json.parse(sr)).get("generationConfig")).get("responseSchema"));
+        java.util.Map<String, Object> ssec = Json.obj(Json.obj(ssch.get("properties")).get("sections"));
+        eq("the Slides answer has a spec for each middle section only, all required, in his order", "[1, 2]|[1, 2]", ssec.get("required") + "|" + ssec.get("propertyOrdering"));
+        java.util.Map<String, Object> one = Json.obj(Json.obj(ssec.get("properties")).get("1"));
+        eq("a spec names the idea, the recipe and its steps, all required", "[idea, recipe, steps]", String.valueOf(one.get("required")));
+        eq("the recipe is one of the closed list, or none", "[T02, T05, T07, none]", String.valueOf(Json.obj(Json.obj(one.get("properties")).get("recipe")).get("enum")));
+        eq("a number's formula is one of the closed list", "[sum, difference, product, ratio, percent, percent_of]",
+            String.valueOf(Json.obj(Json.obj(Json.obj(Json.obj(Json.obj(one.get("properties")).get("numbers")).get("items")).get("properties")).get("formula")).get("enum")));
+        yes("the Slides request sends the scene prompt without its INPUT template, then his filled one", partText(sr).startsWith("# scene\nRules.\n\n## INPUT (filled in") && partText(sr).contains("Na 10 000 kobiet 20 ma.") && !partText(sr).contains("FORMAT: text"));
+        eq("a text with no middle sections is refused", "IllegalArgumentException:no middle sections in the input", thrown(() -> Gemini.sceneRequest("p", "FORMAT: json\n[intro]\nHi.\n\n[outro]\nBye.")));
+        String sa = Gemini.sceneAnswer("```json\n{\"sections\":{\"2\":{\"idea\":\"x\",\"recipe\":\"none\",\"steps\":[]},\"1\":{\"idea\":\"Only 20 of 10 000.\",\"recipe\":\"T02\",\"n\":\"10 000\",\"k\":\"20\",\"spread\":true,"
+            + "\"numbers\":[{\"name\":\"p\",\"formula\":\"percent\",\"inputs\":[\"20\",\"10 000\"]}],\"steps\":[{\"cue\":\"kobiet\",\"show\":\"dots\"}]},\"9\":{\"recipe\":\"T02\"}}}\n```", sin);
+        java.util.List<Object> ss = Json.list(Json.obj(Json.parse(sa)).get("sections"));
+        eq("the answer's specs become a list in his order, sections it made up dropped", "1,2", Json.str(Json.obj(ss.get(0)), "id") + "," + Json.str(Json.obj(ss.get(1)), "id") + (ss.size() == 2 ? "" : " +" + (ss.size() - 2)));
+        java.util.Map<String, Object> s1 = Json.obj(ss.get(0));
+        eq("a spec is passed on whole for the page to check (numbers as text, lists, true/false)", "T02|10 000|true|percent|20,10 000|kobiet",
+            Json.str(s1, "recipe") + "|" + Json.str(s1, "n") + "|" + s1.get("spread") + "|" + Json.str(Json.obj(Json.list(s1.get("numbers")).get(0)), "formula") + "|"
+            + String.join(",", new String[]{Json.str(Json.list(Json.obj(Json.list(s1.get("numbers")).get(0)).get("inputs")).get(0)), Json.str(Json.list(Json.obj(Json.list(s1.get("numbers")).get(0)).get("inputs")).get(1))}) + "|"
+            + Json.str(Json.obj(Json.list(s1.get("steps")).get(0)), "cue"));
+        String sm = Gemini.sceneAnswer("{\"sections\":{\"1\":{\"idea\":\"x\",\"recipe\":\"T07\",\"rows\":[\"a\"],\"steps\":[{\"cue\":\"Na\",\"show\":\"\"}]}}}", sin);
+        java.util.Map<String, Object> s2 = Json.obj(Json.list(Json.obj(Json.parse(sm)).get("sections")).get(1));
+        eq("a section Gemini left out comes back as no picture, with the reason", "2|none|Gemini left this section out", Json.str(s2, "id") + "|" + Json.str(s2, "recipe") + "|" + Json.str(s2, "why"));
+        eq("a Slides answer without sections is refused", "GeminiException:Gemini's answer has no sections", thrown(() -> Gemini.sceneAnswer("{\"x\":1}", sin)));
+        eq("a Slides answer that is not JSON is refused", "GeminiException:Gemini's answer could not be read", thrown(() -> Gemini.sceneAnswer("T02 for 1", sin)));
 
         System.out.println("AiT: " + pass + " passed, " + fail + " failed");
         if (fail > 0) System.exit(1);

@@ -40,6 +40,7 @@ field of the wrong type; unfinished content is not an error (a draft must be sav
 | `code` | `a`, `b` (text, lines of at most 18 characters), `cross` (the word where the view moves from A to B; empty: the empty line in his text) |
 | `chart` | `rows`: [{`label`, `value`}] from lines `name: value` (`parseChart`) |
 | `diagram` | `edges`: [{`from`, `to`}] from lines `A -> B` (`parseDiagram`) |
+| `scene` (0.40) | `idea`, `recipe` (`T02` / `T05` / `T07`), `title`, `params` (resolved numbers: T02 `{n, k, label, spread}`, T05 `{a: {value, words}, b: {value, words}, scale, unit}`, T07 `{rows}`), `cues` (one cue word a step), `shows`; made only by ☢️ Slides |
 
 Functions: `setSlide(film, i, slide|null)` (null or kind `"none"` removes it), `parseChart(text)` and
 `parseDiagram(text)` -> `{rows|edges, bad: [{line, text}]}` (a bad line is reported, never guessed),
@@ -74,6 +75,18 @@ reads as `auto`. `setPhoto(film, i, photo|null)`. The picture is not in the film
   `#14202e`, text `#e8edf3`, serif (Maker's text card). Text is shrunk in 4 px steps until it fits x 90-990, y 200-1720,
   and the drawn bounds are checked again (throws if outside).
 - `layout(slide, measure)` -> `{kind, steps, texts, items}` (no DOM; `measure(text, px)` = line width).
+- 0.40: a `scene` is drawn by the kit (`QFScene.build` + `QFKit.draw`, each step whole), `engine: 'kit'`, its texts the
+  cue words; it is checked again first (`QFScene.check`) and throws on a fault. Needs kit.js, recipes.js, scene.js loaded first.
+
+## QFScene (scene.js, 0.40)
+
+`proposal(spec, said, measure)` -> `{slide, scene, problems}`: one section of Gemini's ☢️ Slides answer (prompts/scene.md)
+checked by rules: the recipe one of `RECIPE_NAMES`; `numbers` [{name, formula, inputs}] computed by `FORMULAS` (sum,
+difference, product, ratio, percent, percent_of), each input a number of `said` or a name before it; every number written
+on the slide is in `said` or computed (within its own rounding); one cue word a step, each in `said` after the one before;
+the frame (`QFKit.problems`), no text overlapping, at most 3 things moving a step. `slide` is null when there is nothing
+to draw (recipe `none`, unknown, or params that cannot be read). `build(slide, measure)` -> kit scene; `check(slide,
+measure)` -> sentences; `readings("10,000")` -> both readings; `numbersOf(text)`, `compute`, `cueProblems`.
 - `save(Android, filmId, key, result)`: `savePng("films/<film>/<key>/slide/stepN.png", dataUrl)` for each step, then
   `saveResult(".../slide/slide.json", {kind, steps, texts, engine})`; Java (`Slides.java`) removes older steps past
   `steps`. `remove(Android, filmId, key)`: an empty slide.json removes the folder (the film shows the text card).

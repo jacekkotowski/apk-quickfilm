@@ -16,7 +16,7 @@
   var MARGIN = 90, TOP = 200;                   // the text stays in x 90..990, y 200..1720
   var MAXW = W - 2 * MARGIN, MAXH = H - 2 * TOP;
   var LH = 1.25;                                // line height, times the font size
-  var KINDS = ['title', 'points', 'number', 'code', 'chart', 'diagram'];
+  var KINDS = ['title', 'points', 'number', 'code', 'chart', 'diagram', 'scene'];   // 0.40: scene = js/core/scene.js
   var MONO = 'monospace';                       // code
   var ACCENT = '#f2b134';                       // the chart's bars
   var LINE = 6;                                 // pixels of a box's edge or an arrow
@@ -389,11 +389,27 @@
   // opts.said: the section's words (a code slide's B appears where he says its cross word).
   async function render(slide, opts) {
     opts = opts || {};
+    if (slide && slide.kind === 'scene') return renderScene(slide);
     var lay = layout(slide, canvasMeasure(), opts.said), d = drawCanvas(lay);
     var out = lay.columns ? (insideBoard(lay) ? [] : d.bounds) : d.bounds.filter(function (b) { return !inside(b); });
     if (out.length) throw new Error('slide text outside the frame: ' + JSON.stringify(out));
     return { engine: 'canvas', why: '', kind: lay.kind, steps: lay.steps, texts: lay.texts, pngs: d.pngs, bounds: d.bounds, cross: lay.cross,
       columns: !!lay.columns, parts: lay.parts || [] };
+  }
+
+  // 0.40: a scene slide (☢️ Slides): the desktop's kit draws each step whole (way A's frames between steps come later);
+  // a step's text is its cue word, so Maker puts the step on that word (Slides.starts). The picture is checked again
+  // here (frame, overlaps, at most 3 moving): a fault is not drawn.
+  function renderScene(slide) {
+    var K = root.QFKit, Q = root.QFScene, measure = K.canvasMeasure(), bad = Q.check(slide, measure);
+    if (bad.length) throw new Error(bad.join(' '));
+    var scene = Q.build(slide, measure);
+    if (scene.steps.length !== slide.cues.length) throw new Error('the picture has ' + scene.steps.length + ' steps and ' + slide.cues.length + ' cue words');
+    if (scene.steps.length > MAX_STEPS) throw new Error('more than ' + MAX_STEPS + ' steps');
+    var c = document.createElement('canvas'); c.width = K.W; c.height = K.H;
+    var g = c.getContext('2d'), pngs = [];
+    for (var k = 0; k < scene.steps.length; k++) { K.draw(g, scene, k, 1); pngs.push(c.toDataURL('image/png')); }
+    return { engine: 'kit', why: '', kind: 'scene', steps: pngs.length, texts: slide.cues.slice(), pngs: pngs, bounds: [], cross: null, columns: false, parts: [] };
   }
 
   // ---- files on the phone: films/<film>/<key>/slide/stepN.png and slide.json (Slides.java) ----

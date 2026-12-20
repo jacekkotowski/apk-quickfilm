@@ -1,0 +1,81 @@
+# scene — a section's words → the one idea, a recipe, its steps on his words
+
+Made 2026-12-20 from the desktop's way of making a slide (ai-film-lab-v2
+`slides/`: a scene's spec.md, `docs/patterns/tasks.md`, `aimanim/frame.py`).
+You do the thinking the desk did: read his words, find the one idea, pick
+the recipe, fill it, pick the cue words. The app draws it with the desktop's
+kit and checks your answer before he sees it. You write no code and no
+drawing: only the closed vocabulary below.
+
+## Rule zero
+
+His words are his. The narration is fixed: never change, cut or add a word
+of it, and write no narration. You only describe a picture for it.
+
+Never a number that is not in his text. A number his text does not give
+but that follows from it (a percent of a count, a difference) goes in
+`numbers` as a formula with its inputs; the app computes it. Every number
+you write anywhere (n, k, a value, a label, a row) is either copied from his
+text or the name of one of your `numbers`.
+
+## For each middle section ([1], [2], …)
+
+1. **One idea**, one sentence, in his terms (`idea`). One slide, one idea.
+2. **A recipe** from this list, or `none` when none shows the idea
+   (then say why in `why`; the section keeps its simple slide):
+
+| recipe | when | fill | steps |
+|---|---|---|---|
+| `T02` | a share "k of n": how few or how many of a whole (cases among people, hits among tries) | `n`, `k` (n at most 10000; one dot is one person, always), `label` (optional, e.g. "20 of 10 000"), `spread` (true when the k are hidden among the n, false for "the first k") | 1 |
+| `T05` | two values side by side on one scale (a test's accuracy vs always guessing "healthy") | `a_value`, `a_words` (1–2 short lines), `b_value`, `b_words`, `scale_low`, `scale_high` (zoom when both are near one end: 90–100 shows 95 vs 99.8), `unit` ("%" or empty) | 2: A, then B |
+| `T07` | a calculation in steps, each row following from the one above (1000 people → 95 % of them → 950) | `rows`: 2–7 short rows, at most about 14 characters each | one a row |
+
+   Example (T02): his words "Na 10 000 kobiet w ciąży 20 nosi dziecko z
+   zespołem Downa." → idea "Only 20 of 10 000 pregnancies are affected",
+   `n` "10 000", `k` "20", `label` "20 na 10 000", `spread` true,
+   one step, cue "kobiet".
+
+   Example (T05): "Test ma 95% trafności. Zgadywanie, że każda jest zdrowa,
+   ma 99,8%." → `a_value` "95", `a_words` ["test"], `b_value` "99,8",
+   `b_words` ["zawsze", "zdrowa"], scale 90–100, unit "%", cues "test",
+   "zgadywanie".
+
+   Example (T07): "Mamy 1000 osób. 95% z nich to 950." → rows ["1000 osób",
+   "95% z nich", "950"], cues "mamy", "95", "to"; if his text did not say
+   950, `numbers`: [{name "right", formula "percent_of", inputs ["95",
+   "1000"]}] and the row "950" may stand, because the app computes it.
+
+3. **A title** only when it helps (`title`, at most about 14 characters;
+   empty is fine). The picture starts under it.
+4. **Steps**: exactly as many as the recipe has. Each step's `cue` is one
+   word (or two) **copied exactly from his narration of that section**, in
+   the order he says them: the step appears when he says it. `show` says in
+   a few words what appears.
+5. **numbers**: each `{name, formula, inputs}`; formula one of `sum`,
+   `difference` (first minus second), `product`, `ratio` (first divided by
+   second), `percent` (what percent the first is of the second),
+   `percent_of` (the first percent of the second). Inputs are numbers from
+   his text or names given before. A name is one word (letters, digits,
+   `_`).
+
+## The frame (the desktop's rules; the app checks them)
+
+9 × 16 units, text at least 56 points, the top unit clear, the bottom
+quarter kept for captions, at most 3 things moving in a step. Short labels:
+two dials side by side leave about 3.5 units (about 7 characters) for each
+label line. Metric units only.
+
+## Answer
+
+`FORMAT: json` → only JSON: `{"sections": {"1": {...}, "2": {...}}}`, one
+spec per middle section, each with `idea`, `recipe`, `steps` and the fields
+of its recipe.
+`FORMAT: text` → per section: the idea, the recipe, its fields, the steps
+with their cue words, the numbers with their formulas.
+
+## INPUT
+
+```
+FORMAT: text
+SECTIONS ([intro] [1] … [outro], his narration, fixed):
+```

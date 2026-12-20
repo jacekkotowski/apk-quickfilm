@@ -1,8 +1,8 @@
 {
   "type": "object",
-  "description": "One answer of the prompts pack (write, cut, evidence, columns, youtube). Only keywords Claude and Gemini both accept.",
+  "description": "One answer of the prompts pack (write, cut, evidence, columns, youtube; scene answers in its own shape, see scene.md and Gemini.sceneSchema). Only keywords Claude and Gemini both accept.",
   "properties": {
-    "task": {"type": "string", "enum": ["write", "cut", "evidence", "columns", "youtube"]},
+    "task": {"type": "string", "enum": ["write", "cut", "evidence", "columns", "youtube", "scene"]},
     "changed": {
       "type": "array",
       "description": "Every cut, change or addition to the author's words, listed first. Empty if none.",

@@ -13,7 +13,7 @@ import java.nio.file.StandardCopyOption;
 final class Prompts {
     private Prompts() {}
 
-    static final String[] NAMES = {"write.md", "cut.md", "evidence.md", "columns.md", "youtube.md"};
+    static final String[] NAMES = {"write.md", "cut.md", "evidence.md", "columns.md", "youtube.md", "scene.md"};   // 0.40: scene.md, the Slides button
     static final String SCHEMA = "answer.schema.json";
 
     /** Reads a file of the APK's prompts folder. */
@@ -24,7 +24,7 @@ final class Prompts {
         return false;
     }
 
-    /** "write" and "write.md" both mean write.md; null when it is not one of the five. */
+    /** "write" and "write.md" both mean write.md; null when it is not one of NAMES. */
     static String fileName(String task) {
         if (task == null) return null;
         String n = task.endsWith(".md") ? task : task + ".md";

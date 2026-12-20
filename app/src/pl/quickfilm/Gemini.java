@@ -207,6 +207,96 @@ final class Gemini {
         return "{\"changed\":[" + changes(o) + "],\"a\":\"" + esc(a) + "\",\"b\":\"" + esc(b) + "\",\"cross\":\"" + esc(Json.str(o, "cross_word").trim()) + "\"}";
     }
 
+    // ---- 0.40: the Slides button (prompts/scene.md). One request for the film: for each middle section a scene spec in a
+    // closed vocabulary (recipe, its params, numbers as formulas, one cue word a step). Nothing is checked here but its
+    // shape: the page checks every number and cue word against his text (js/core/scene.js) before he may accept. ----
+
+    static final String[] SCENE_RECIPES = {"T02", "T05", "T07", "none"};
+    static final String[] SCENE_FORMULAS = {"sum", "difference", "product", "ratio", "percent", "percent_of"};
+
+    private static String strEnum(String[] v) { return strList(java.util.Arrays.asList(v)); }
+
+    /** His middle section ids ([1] ... [n]), in order. */
+    static List<String> middleIds(String input) {
+        List<String> out = new java.util.ArrayList<>();
+        for (String id : sectionIds(input)) if (!id.equals("intro") && !id.equals("outro")) out.add(id);
+        return out;
+    }
+
+    /** One section's scene spec, in Gemini's dialect. */
+    static String sceneSpecSchema() {
+        String s = "{\"type\":\"STRING\"}", list = "{\"type\":\"ARRAY\",\"items\":{\"type\":\"STRING\"}}";
+        String[] order = {"idea", "recipe", "why", "title", "numbers", "n", "k", "label", "spread", "a_value", "a_words", "b_value", "b_words", "scale_low", "scale_high", "unit", "rows", "steps"};
+        return "{\"type\":\"OBJECT\",\"properties\":{"
+                + "\"idea\":{\"type\":\"STRING\",\"description\":\"the one idea of the section, one sentence\"},"
+                + "\"recipe\":{\"type\":\"STRING\",\"enum\":" + strEnum(SCENE_RECIPES) + "},"
+                + "\"why\":{\"type\":\"STRING\",\"description\":\"with recipe none: why no recipe fits\"},"
+                + "\"title\":" + s + ","
+                + "\"numbers\":{\"type\":\"ARRAY\",\"items\":{\"type\":\"OBJECT\",\"properties\":{\"name\":" + s + ",\"formula\":{\"type\":\"STRING\",\"enum\":" + strEnum(SCENE_FORMULAS) + "},"
+                + "\"inputs\":" + list + "},\"required\":[\"name\",\"formula\",\"inputs\"],\"propertyOrdering\":[\"name\",\"formula\",\"inputs\"]}},"
+                + "\"n\":" + s + ",\"k\":" + s + ",\"label\":" + s + ",\"spread\":{\"type\":\"BOOLEAN\"},"
+                + "\"a_value\":" + s + ",\"a_words\":" + list + ",\"b_value\":" + s + ",\"b_words\":" + list + ","
+                + "\"scale_low\":" + s + ",\"scale_high\":" + s + ",\"unit\":" + s + ",\"rows\":" + list + ","
+                + "\"steps\":{\"type\":\"ARRAY\",\"items\":{\"type\":\"OBJECT\",\"properties\":{\"cue\":{\"type\":\"STRING\",\"description\":\"words copied exactly from his narration\"},"
+                + "\"show\":" + s + "},\"required\":[\"cue\",\"show\"],\"propertyOrdering\":[\"cue\",\"show\"]}}},"
+                + "\"required\":[\"idea\",\"recipe\",\"steps\"],\"propertyOrdering\":" + strEnum(order) + "}";
+    }
+
+    /** The Slides answer's shape: one spec per middle section of his, each required. */
+    static String sceneSchema(List<String> ids) {
+        StringBuilder p = new StringBuilder();
+        String spec = sceneSpecSchema();
+        for (String id : ids) p.append(p.length() > 0 ? "," : "").append('"').append(esc(id)).append("\":").append(spec);
+        return "{\"type\":\"OBJECT\",\"properties\":{\"sections\":{\"type\":\"OBJECT\",\"properties\":{" + p + "},\"required\":" + strList(ids)
+                + ",\"propertyOrdering\":" + strList(ids) + "}},\"required\":[\"sections\"]}";
+    }
+
+    /** The Slides request: his scene prompt without its INPUT template, the filled INPUT (his whole script), the scene schema. */
+    static String sceneRequest(String promptText, String input) {
+        List<String> ids = middleIds(input);
+        if (ids.isEmpty()) throw new IllegalArgumentException("no middle sections in the input");
+        String t = withoutInputTemplate(promptText).replaceAll("\\s+$", "") + "\n\n## INPUT (filled in; answer as FORMAT: json)\n\n" + input;
+        if (t.length() > MAX_TEXT) throw new IllegalArgumentException("too long");
+        return "{\"contents\":[{\"parts\":[{\"text\":\"" + esc(t) + "\"}]}],\"generationConfig\":{\"responseMimeType\":\"application/json\",\"responseSchema\":"
+                + sceneSchema(ids) + "}}";
+    }
+
+    /** Any parsed JSON value written back as JSON (maps, lists, text, numbers, true/false, null). */
+    static String toJson(Object o) {
+        if (o == null) return "null";
+        if (o instanceof String) return "\"" + esc((String) o) + "\"";
+        if (o instanceof Boolean) return o.toString();
+        if (o instanceof Double) { double d = (Double) o; return d == Math.rint(d) && Math.abs(d) < 1e15 ? Long.toString((long) d) : Double.toString(d); }
+        StringBuilder b = new StringBuilder();
+        List<Object> l = Json.list(o);
+        if (l != null) { b.append('['); for (int i = 0; i < l.size(); i++) b.append(i > 0 ? "," : "").append(toJson(l.get(i))); return b.append(']').toString(); }
+        Map<String, Object> m = Json.obj(o);
+        if (m == null) return "null";
+        b.append('{');
+        for (Map.Entry<String, Object> e : m.entrySet()) b.append(b.length() > 1 ? "," : "").append('"').append(esc(e.getKey())).append("\":").append(toJson(e.getValue()));
+        return b.append('}').toString();
+    }
+
+    /**
+     * Gemini's Slides answer as the page reads it: {"sections": [{id, ...its spec}]} for each middle section of his, in his
+     * order. A section it left out comes back as recipe "none" with the reason; one it made up is dropped.
+     */
+    static String sceneAnswer(String text, String input) throws GeminiException {
+        Map<String, Object> o = Json.obj(parseOrNull(stripFences(text == null ? "" : text)));
+        if (o == null) throw new GeminiException("Gemini's answer could not be read");
+        Map<String, Object> secs = Json.obj(o.get("sections"));
+        if (secs == null) throw new GeminiException("Gemini's answer has no sections");
+        StringBuilder sb = new StringBuilder();
+        for (String id : middleIds(input)) {
+            Map<String, Object> spec = Json.obj(secs.get(id));
+            sb.append(sb.length() > 0 ? "," : "").append("{\"id\":\"").append(esc(id)).append('"');
+            if (spec == null) sb.append(",\"recipe\":\"none\",\"why\":\"Gemini left this section out\"");
+            else for (Map.Entry<String, Object> e : spec.entrySet()) if (!e.getKey().equals("id")) sb.append(",\"").append(esc(e.getKey())).append("\":").append(toJson(e.getValue()));
+            sb.append('}');
+        }
+        return "{\"sections\":[" + sb + "]}";
+    }
+
     /**
      * Gemini's Write/Cut answer as the page reads it: {"changed": [...], "sections": [{id, text}] in his order}. A section it
      * left empty ("-" or blank) or left out keeps his text; one it made up is dropped; each is added to "changed".

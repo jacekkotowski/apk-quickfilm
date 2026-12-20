@@ -237,6 +237,25 @@ async function main() {
   check('the board shows keywords, strings, numbers and comments each in its own colour, the rest in the text colour', tc.kw > 50 && tc.str > 50 && tc.num > 20 && tc.com > 50 && tc.fg > 50, tc);
   console.log('slides_test: token colour pixels ' + JSON.stringify(tc));
 
+  // 0.40: a scene slide (☢️ Slides) drawn by the desktop's kit: one picture a step, each step whole, its text the cue word.
+  const scn = { kind: 'scene', idea: 'Only 20 of 10 000.', recipe: 'T07', title: '', params: { rows: ['1000 osób', '95%', '950'] }, cues: ['mamy', '95', 'to'], shows: ['', '', ''] };
+  const sr = await js(`(async function(){ var r = await QFSlides.render(${JSON.stringify(scn)});
+      var counts = [];
+      for (var k = 0; k < r.pngs.length; k++) {
+        var im = new Image(); await new Promise(function (ok) { im.onload = ok; im.src = r.pngs[k]; });
+        var c = document.createElement('canvas'); c.width = im.width; c.height = im.height; var g = c.getContext('2d'); g.drawImage(im, 0, 0);
+        var d = g.getImageData(0, 0, c.width, c.height).data, ink = 0, corner = [d[0], d[1], d[2]];
+        for (var i = 0; i < d.length; i += 4) if (d[i] + d[i + 1] + d[i + 2] > 300) ink++;
+        counts.push({ w: im.width, h: im.height, ink: ink, corner: corner });
+      }
+      var bad = ''; try { await QFSlides.render(Object.assign({}, ${JSON.stringify(scn)}, { title: new Array(30).join('Długi ') })); } catch (e) { bad = e.message; }
+      return { kind: r.kind, steps: r.steps, texts: r.texts, engine: r.engine, counts: counts, bad: bad }; })()`);
+  check('a scene slide is one 1080x1920 picture a step on the desktop\'s background, its step texts the cue words', sr.kind === 'scene' && sr.steps === 3 && JSON.stringify(sr.texts) === '["mamy","95","to"]'
+    && sr.counts.every(function (c) { return c.w === 1080 && c.h === 1920 && c.corner.join() === '16,20,24'; }), sr);
+  check('each step adds to the one before (more light pixels every step)', sr.counts[0].ink > 0 && sr.counts[1].ink > sr.counts[0].ink && sr.counts[2].ink > sr.counts[1].ink, sr.counts.map(function (c) { return c.ink; }));
+  check('a scene that breaks the frame rules is not drawn, and the fault is named', /past the side/.test(sr.bad), sr.bad);
+  console.log('slides_test: scene T07 light pixels ' + sr.counts.map(function (c) { return c.ink; }).join(' '));
+
   // ---- the Write screen: drawn when the page saves by itself (0.35; on Save before), saved through the bridge, previewed; removed when the slide goes ----
   const film = { version: 1, id: 'fsl1', title: 'Slajdy', length: 60, rate: 1.47, created: 'x', updated: 'x',
     sections: [{ kind: 'intro', text: 'Dzień dobry.', key: 'intro' }, { kind: 'middle', text: 'Trzy rzeczy.', key: 'sabc' }, { kind: 'outro', text: 'Do widzenia.', key: 'outro' }] };

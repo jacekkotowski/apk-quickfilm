@@ -317,6 +317,34 @@ async function main() {
   check('the answer says how many empty sections are left out', /2 empty sections are left out/.test(await txt('#ai-out')), await txt('#ai-out'));
   await tap('Accept');
   check('Accept makes no empty middle section and keeps the empty intro as the intro', (await js('document.querySelectorAll("#sections textarea").length')) === 4 && (await val('#sec-0')) === '' && (await val('#sec-1')) === 'X.' && (await val('#sec-2')) === 'Y.' && (await val('#sec-3')) === 'Z.', await js('[...document.querySelectorAll("#sections textarea")].map(function(t){return t.value})'));
+  // ---- 0.40: ☢️ Slides. One request for the film; each section's picture checked by rules, accepted one by one ----
+  await type('#sec-1', 'Na 10 000 kobiet 20 ma zespół Downa.'); await type('#sec-2', 'Mamy 1000 osób, a 95% z nich to 950.');
+  await saved();
+  await js('window.__st.next = { t: "done", task: "scene", answer: JSON.stringify({ sections: ['
+    + '{ id: "1", idea: "Only 20 of 10 000.", recipe: "T02", title: "", n: "10 000", k: "20", label: "20 na 10 000", spread: true, numbers: [], steps: [{ cue: "kobiet", show: "kropki" }] },'
+    + '{ id: "2", idea: "950 of 1000.", recipe: "T07", title: "", rows: ["1000 osób", "95%", "951"], numbers: [], steps: [{ cue: "mamy", show: "" }, { cue: "95", show: "" }, { cue: "to", show: "" }] }] }) }');
+  await tap('\u2622\ufe0f Slides'); await sleep(600);
+  const scall = await js('window.__st.calls[window.__st.calls.length-1]');
+  check('the Slides request is task scene with his whole text, a picture for the middle sections only', scall[0] === 'scene' && /a picture for \[1\] to \[2\] only/.test(scall[1]) && /\[1\]\nNa 10 000 kobiet 20 ma zespół Downa\./.test(scall[1]) && /never change, cut or add a word/.test(scall[1]), scall);
+  const sshown = await txt('#ai-out');
+  check('the answer shows each section\'s recipe, idea and steps with their cue words', /Gemini suggests \(Slides\)/.test(sshown) && /Slide 1: T02/.test(sshown) && /Idea: Only 20 of 10 000\./.test(sshown) && /Step 1 on "kobiet": kropki/.test(sshown), sshown);
+  check('each step is shown as a still', (await js('document.querySelectorAll("#slideai-1 img").length')) === 1 && (await js('document.querySelectorAll("#slideai-2 img").length')) === 3);
+  check('a number that is neither his nor computed is named, and that slide cannot be accepted', /"951" on the slide is not in your text/.test(await txt('#slideai-2')) && (await js('[...document.querySelectorAll("button")].find(function(b){return b.textContent==="Accept slide 2"}).disabled')) === true, await txt('#slideai-2'));
+  check('his text and his slides are untouched before Accept', (await val('#sec-1')) === 'Na 10 000 kobiet 20 ma zespół Downa.' && (await txt('#slidestat-1')) !== '\u2622\ufe0f Idea', await txt('#slidestat-1'));
+  await tap('Accept slide 1');
+  check('Accept slide 1 makes the picture section 1\'s slide', (await txt('#slidestat-1')) === '\u2622\ufe0f Idea' && /Accepted: slide 1/.test(await txt('#ai-out')), await txt('#slidestat-1'));
+  check('his text stays word for word', (await val('#sec-1')) === 'Na 10 000 kobiet 20 ma zespół Downa.');
+  await tap('Reject slide 2');
+  check('Reject slide 2 leaves section 2 as it was', /Rejected: slide 2 stays as it was/.test(await txt('#ai-out')) && (await txt('#slidestat-2')) !== '\u2622\ufe0f Idea', await txt('#slidestat-2'));
+  await saved(); await sleep(600);
+  check('the accepted picture is drawn as the section\'s slide (its thumbnail)', (await js('document.querySelectorAll("#slidethumb-1 img").length')) === 1, await js('document.querySelector("#slidethumb-1").innerHTML'));
+  await tap('Slide 1');
+  check('its panel names the idea and the cue words, and lists "\u2622\ufe0f Idea" only for it', /Made by \u2622\ufe0f Slides: Only 20 of 10 000\./.test(await txt('#slidepanel-1')) && /Step 1 on "kobiet"/.test(await txt('#slidepanel-1'))
+    && (await js('[...document.querySelectorAll("#slide-2 option")].some(function(o){return o.value==="scene"})')) === false, await txt('#slidepanel-1'));
+  await js('(function(){var s=document.getElementById("slide-1");s.value="auto";s.dispatchEvent(new Event("change"))})()');
+  await js('(function(){var s=document.getElementById("slide-1");s.value="scene";s.dispatchEvent(new Event("change"))})()');
+  check('back on Auto, the picture he left cannot be chosen again by hand (it is gone)', (await val('#slide-1')) === 'auto', await val('#slide-1'));
+  await tap('Done 1');
   // ---- 0.16: music (a stub phone: the file picker and the copy are Java, not tested here) ----
   await js('(function(){var st=window.__st; st.music=""; st.musicCalls=[]; window.Android.musicName=function(id){return st.music;};'
     + ' window.Android.musicPick=function(id){st.musicCalls.push(["pick",id]);return "asking";};'

@@ -150,7 +150,7 @@
   // ---- slide (0.14): a voice section (camera None) may have a template instead of the text card. 0.28: Auto (the
   // default) picks it from his text (film.js autoSlide); the kind and its fields sit in a panel that "Slide N" opens,
   // so the page shows one row per section. Next to the button: what the film will show, and the last step small. ----
-  var KIND_NAME = { auto: 'Auto', none: 'None', photo: 'Photo', title: 'Title', points: 'Points', number: 'Number', code: 'Code', chart: 'Chart', diagram: 'Diagram' };
+  var KIND_NAME = { auto: 'Auto', none: 'None', photo: 'Photo', title: 'Title', points: 'Points', number: 'Number', code: 'Code', chart: 'Chart', diagram: 'Diagram', scene: '☢️ Idea' };
   function field(box, id, labelText, value, multi, onInput) {
     var lab = el('label', '', labelText); lab.setAttribute('for', id);
     var f = multi ? el('textarea') : el('input'); f.id = id; if (!multi) f.type = 'text';
@@ -205,7 +205,8 @@
     panel.style.display = openSlide[s.key] ? '' : 'none';
     box.appendChild(panel);
     var pick = el('select'); pick.id = 'slide-' + i; pick.setAttribute('aria-label', 'Slide of section ' + lab);
-    Object.keys(KIND_NAME).forEach(function (k) { var o = el('option', '', 'Slide: ' + KIND_NAME[k]); o.value = k; if (k === kind) o.selected = true; pick.appendChild(o); });
+    // 0.40: "☢️ Idea" (a scene made by ☢️ Slides) is listed only while the section has one: it cannot be made by hand.
+    Object.keys(KIND_NAME).forEach(function (k) { if (k === 'scene' && kind !== 'scene') return; var o = el('option', '', 'Slide: ' + KIND_NAME[k]); o.value = k; if (k === kind) o.selected = true; pick.appendChild(o); });
     panel.appendChild(pick);
     var autoWhy = el('div', 'small'); autoWhy.id = 'slideauto-' + i; panel.appendChild(autoWhy);
     var fields = el('div'), problems = el('div', 'overtext slideprob');
@@ -239,6 +240,9 @@
         field(fields, p + 'cross', 'Word where the view moves from A to B', cur.cross || '', false, function (v) { cur.cross = v; upd(); });
         var bar = el('div', 'bar'); bar.appendChild(btn('☢️ Code ' + F.label(film, i), 'alt', function () { askCode(i); })); fields.appendChild(bar);
         var cout = el('div'); cout.id = 'codeai-' + i; fields.appendChild(cout);
+      } else if (kind === 'scene') {
+        fields.appendChild(el('div', 'small', 'Made by ☢️ Slides: ' + (cur.idea || '') + ' Choose another kind to replace it.'));
+        (cur.cues || []).forEach(function (c, k) { fields.appendChild(el('div', 'small', 'Step ' + (k + 1) + ' on "' + c + '"' + ((cur.shows || [])[k] ? ': ' + cur.shows[k] : ''))); });
       } else if (kind === 'chart') {
         field(fields, p + 'rows', 'Lines "name: value"', chartText, true, function (v) { chartText = v; put({ kind: 'chart', rows: F.parseChart(v).rows }); });
       } else if (kind === 'diagram') {
@@ -249,7 +253,9 @@
       slideStat(i);
     }
     pick.addEventListener('change', function () {
-      kind = pick.value; var old = film.sections[i].slide;
+      var old = film.sections[i].slide;
+      if (pick.value === 'scene' && !(old && old.kind === 'scene')) { pick.value = kind; return; }   // the scene he left is gone
+      kind = pick.value;
       if (kind === 'photo') { F.setPhoto(film, i, film.sections[i].photo || { move: 'auto' }); touchDirty(); build(); return; }
       if (film.sections[i].photo) F.setPhoto(film, i, null);
       if (kind === 'auto') F.setSlide(film, i, null);
@@ -660,7 +666,8 @@
 
   // ---- Gemini (step 4): "Write with AI" and "Cut with AI". The answer is only shown; his text changes on Accept and not before. ----
   var asking = null;   // the task in flight
-  var TASKS = { write: 'Write', cut: 'Cut' };
+  var TASKS = { write: 'Write', cut: 'Cut', scene: 'Slides' };
+  function aiBusy(on) { ['b-ai-write', 'b-ai-cut', 'b-ai-slides'].forEach(function (id) { var b = $(id); if (b) b.disabled = on; }); }
   function aiMsg(text, cls) { var m = $('ai-msg'); m.textContent = text; m.className = 'small ' + (cls || ''); }
   function marker(i) { var k = film.sections[i].kind; return k === 'intro' ? 'intro' : k === 'outro' ? 'outro' : String(i); }
   // His whole text, each section under its marker ([intro], [1] ... [outro]), exactly as he wrote it.
@@ -681,7 +688,7 @@
     var r = String(window.Android.geminiAsk(task, aiInput(task)));
     if (r.indexOf('error:') === 0) { aiMsg(r.slice(6), 'bad'); return; }
     asking = task; aiMsg('Asking Gemini (' + TASKS[task] + ')... this can take a minute.');
-    $('b-ai-write').disabled = true; $('b-ai-cut').disabled = true; log('QF gemini ask ' + task);
+    aiBusy(true); log('QF gemini ask ' + task);
   }
   $('b-ai-write').addEventListener('click', function () { askAi('write'); });
   $('b-ai-cut').addEventListener('click', function () { askAi('cut'); });
@@ -762,7 +769,7 @@
     var r = String(window.Android.geminiAsk('columns', codeInput(i)));
     if (r.indexOf('error:') === 0) { codeMsg(i, r.slice(6), 'bad'); return; }
     asking = 'columns'; codeAt = i; codeMsg(i, 'Asking Gemini (Code)... this can take a minute.');
-    $('b-ai-write').disabled = true; $('b-ai-cut').disabled = true; log('QF gemini ask columns');
+    aiBusy(true); log('QF gemini ask columns');
   }
   function showCode(i, a) {
     var name = F.label(film, i), prop = F.codeProposal(a, film.sections[i].text, S.splitAt), out = codeMsg(i);
@@ -791,14 +798,82 @@
     out.appendChild(bar);
   }
 
+  // ---- 0.40: ☢️ Slides. One request for the film (prompts/scene.md): for each middle section Gemini names the one idea, a
+  // recipe (T02, T05, T07), its numbers as formulas and one cue word a step. js/core/scene.js checks each by rules (numbers
+  // from his text or computed, cue words in his text in order, the frame); a section's slide changes on its Accept only,
+  // and Accept is closed while anything is wrong. His text is sent word for word and never changed. ----
+  var Q = window.QFScene, KIT = window.QFKit;
+  function slidesInput() {
+    var n = film.sections.length - 2;
+    return 'FORMAT: json\nSECTIONS ([intro] [1] \u2026 [outro], my narration, fixed: never change, cut or add a word; a picture for [1] to [' + n + '] only):\n' + scriptText();
+  }
+  function askSlides() {
+    $('ai-out').textContent = '';
+    if (!window.Android || !window.Android.geminiAsk) { aiMsg('AI help needs the phone.', 'bad'); return; }
+    var any = film.sections.some(function (s, i) { return i > 0 && i < film.sections.length - 1 && F.countWords(s.text); });
+    if (!any) { aiMsg('Write the middle sections first: the slides are made from your words.', 'bad'); return; }
+    if (asking) { aiMsg('Gemini is still answering the last request.', 'bad'); return; }
+    var r = String(window.Android.geminiAsk('scene', slidesInput()));
+    if (r.indexOf('error:') === 0) { aiMsg(r.slice(6), 'bad'); return; }
+    asking = 'scene'; aiMsg('Asking Gemini (Slides)... this can take a minute.');
+    aiBusy(true); log('QF gemini ask scene');
+  }
+  $('b-ai-slides').addEventListener('click', askSlides);
+  function stills(scene) {
+    var row = el('div', 'bar'), c = document.createElement('canvas'); c.width = KIT.W; c.height = KIT.H;
+    var g = c.getContext('2d');
+    scene.steps.forEach(function (st, k) {
+      KIT.draw(g, scene, k, 1);
+      var im = el('img'); im.src = c.toDataURL('image/png'); im.alt = 'Step ' + (k + 1); im.style.width = '64px'; im.style.height = '114px'; im.style.border = '1px solid #4a5868';
+      row.appendChild(im);
+    });
+    return row;
+  }
+  function showSlides(a) {
+    var out = $('ai-out'), measure = KIT.canvasMeasure(), shown = 0;
+    out.textContent = '';
+    out.appendChild(el('h2', '', 'Gemini suggests (Slides)'));
+    (a.sections || []).forEach(function (spec) {
+      var i = Number(spec.id);
+      if (!(i >= 1 && i <= film.sections.length - 2) || String(i) !== String(spec.id)) return;
+      var s = film.sections[i], name = F.label(film, i), prop = Q.proposal(spec, s.text, measure), card = el('div', 'card');
+      if (cameraOf(s) !== 'none') { prop.problems.unshift('This section shows your camera, so it has no slide.'); }
+      card.id = 'slideai-' + i; shown++;
+      card.appendChild(el('b', '', 'Slide ' + name + (prop.slide ? ': ' + prop.slide.recipe + ', ' + Q.RECIPES[prop.slide.recipe].name : '')));
+      if (spec.idea) card.appendChild(el('div', 'small', 'Idea: ' + oneLine(spec.idea)));
+      if (prop.slide) prop.slide.cues.forEach(function (c, k) { card.appendChild(el('div', 'small', 'Step ' + (k + 1) + ' on "' + c + '"' + (prop.slide.shows[k] ? ': ' + oneLine(prop.slide.shows[k]) : ''))); });
+      if (prop.scene) card.appendChild(stills(prop.scene));
+      if (prop.problems.length) card.appendChild(el('div', 'small bad', prop.problems.join(' ') + (prop.slide ? ' Not accepted as it is: Reject, or ask again.' : '')));
+      var bar = el('div', 'bar');
+      var acc = btn('Accept slide ' + name, '', function () {
+        try {
+          F.setSlide(film, i, prop.slide); touchDirty(); renderSections(); ok();
+          card.textContent = ''; card.appendChild(el('div', 'small', 'Accepted: slide ' + name + ' is now this picture.')); log('QF gemini accepted scene ' + name);
+        } catch (e) { fail(e); }
+      });
+      acc.disabled = !prop.slide || prop.problems.length > 0;
+      bar.appendChild(acc);
+      bar.appendChild(btn('Reject slide ' + name, 'alt', function () { card.textContent = ''; card.appendChild(el('div', 'small', 'Rejected: slide ' + name + ' stays as it was.')); log('QF gemini rejected scene ' + name); }));
+      card.appendChild(bar);
+      out.appendChild(card);
+    });
+    if (!shown) out.appendChild(el('div', 'small bad', 'Gemini gave no slide for your sections.'));
+  }
+
   window.onGemini = function (e) {
-    asking = null; $('b-ai-write').disabled = false; $('b-ai-cut').disabled = false;
+    asking = null; aiBusy(false);
     if (e.task === 'columns') {
       var i = codeAt; codeAt = null;
       if (e.t === 'error') { codeMsg(i, e.message, 'bad'); return; }
       var c;
       try { c = JSON.parse(e.answer); } catch (x) { codeMsg(i, 'Gemini\'s answer could not be read.', 'bad'); return; }
       showCode(i, c); return;
+    }
+    if (e.task === 'scene') {
+      if (e.t === 'error') { aiMsg(e.message, 'bad'); return; }
+      var sc;
+      try { sc = JSON.parse(e.answer); } catch (x) { aiMsg('Gemini\'s answer could not be read.', 'bad'); return; }
+      aiMsg(''); showSlides(sc); return;
     }
     if (e.t === 'error') { aiMsg(e.message, 'bad'); return; }
     var a;
