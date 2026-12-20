@@ -53,19 +53,32 @@ find_id() {
     | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p' \
     | awk -v h="$h" -v top="$top" '{ cy=($2+$4)/2; if (cy>top && cy<h) printf "%d %d", ($1+$3)/2, cy }'
 }
-# 0.33: the text field just above the one whose text holds $1, as "x y" when it is on screen, "up" when it is above
-# the screen, "" when $1's field is not found. The points field sits right above the outro field, whose text smoke
-# typed; 0.32's run 1 had no resource-id for the points field and "the 4th field on screen" was the outro again.
-find_above() {
-  adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
-  adb shell cat /sdcard/ui.xml | sed 's/></>\n</g' | grep 'class="android.widget.EditText"' | grep -B1 "$1" | head -2 \
-    | awk -v want="$1" -v h="$H" 'index($0, want) == 0 && NR == 1 { line = $0 } END {
-        if (line == "") exit
-        if (match(line, /bounds="\[-?[0-9]+,-?[0-9]+\]\[-?[0-9]+,-?[0-9]+\]"/)) {
-          b = substr(line, RSTART + 9, RLENGTH - 10); gsub(/\]\[/, ",", b); gsub(/[\[\]]/, "", b); split(b, v, ",")
-          cy = (v[2] + v[4]) / 2
-          if (cy <= 0) print "up"; else if (cy < h) printf "%d %d", (v[1] + v[3]) / 2, cy
-        } }'
+# 0.38.1: scrolls until the node with resource-id $1 is on screen (between the top bar and b-make) and prints its
+# centre as "x y"; "" after 12 tries. $2 is the id of a node that comes AFTER it on the page. uiautomator dumps only
+# nodes visible on the screen, so a missing node can be above or below: once $2 has been seen (or $1 sat under the top
+# bar) the page is scrolled up, else down; a node behind b-make scrolls down. 0.38's CI run, both tries: the old loop
+# only scrolled down, the points field was above the screen (the only text fields in the dump: title and outro), and
+# the fallback "the field above the outro's" was then the title. Short slow swipes (a fifth of the screen, 800 ms)
+# leave no fling, so no field is jumped over.
+seek_id() {
+  local dir=down
+  for i in $(seq 1 12); do
+    adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+    local h=$(lim) top=$(top_lim) xml=$(adb shell cat /sdcard/ui.xml | sed 's/></>\n</g')
+    local at=$(echo "$xml" | grep "resource-id=\"$1\"" | head -1 \
+      | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p' \
+      | awk -v h="$h" -v top="$top" '{ cy=($2+$4)/2; if (cy<=top) printf "up"; else if (cy>=h) printf "down"; else printf "%d %d", ($1+$3)/2, cy }')
+    case "$at" in
+      up) dir=up ;;
+      down) dir=down ;;
+      "") echo "$xml" | grep -q "resource-id=\"$2\"" && dir=up ;;
+      *) echo "$at"; return 0 ;;
+    esac
+    if [ "$dir" = up ]; then adb shell input swipe $(( W / 2 )) $(( H * 4 / 10 )) $(( W / 2 )) $(( H * 6 / 10 )) 800
+    else adb shell input swipe $(( W / 2 )) $(( H * 6 / 10 )) $(( W / 2 )) $(( H * 4 / 10 )) 800; fi
+    sleep 2
+  done
+  echo "seek_id $1: not on screen after 12 scrolls (last direction $dir)" >&2
 }
 # Looks for the button up to 10 times (the page may still be loading), then taps it.
 tap_text() {
@@ -132,18 +145,8 @@ if tap_text "Slide 1" && sleep 2 && tap_text "Slide of section 1" && sleep 2 && 
   sleep 2
   # 0.31.2: by the field's own id (the WebView gives a node its HTML id as resource-id), not "the 4th field on screen":
   # 0.31.1's second run had scrolled the title off the top, the 4th field was the outro, and the points went there.
-  P=""; for i in $(seq 1 6); do P=$(find_id sl1-points); [ -n "$P" ] && break; adb shell input swipe $(( W / 2 )) $(( H * 7 / 10 )) $(( W / 2 )) $(( H * 4 / 10 )) 300; sleep 2; done
-  if [ -z "$P" ]; then
-    echo "The points field has no resource-id on screen: the field above the outro's is used"
-    for i in $(seq 1 6); do
-      P=$(find_above "the outro" | tr -d "\r")
-      case "$P" in
-        up) P=""; adb shell input swipe $(( W / 2 )) $(( H * 4 / 10 )) $(( W / 2 )) $(( H * 6 / 10 )) 300; sleep 2 ;;
-        "") adb shell input swipe $(( W / 2 )) $(( H * 7 / 10 )) $(( W / 2 )) $(( H * 4 / 10 )) 300; sleep 2 ;;
-        *) break ;;
-      esac
-    done
-  fi
+  # 0.38.1: seek_id scrolls both ways (the outro's field sec-2 comes after it); no fallback to another field.
+  P=$(seek_id sl1-points sec-2 | tr -d "\r")
   if [ -n "$P" ]; then
     adb shell input tap $P; sleep 1
     adb shell input text "First%spoint"; adb shell input keyevent 66
