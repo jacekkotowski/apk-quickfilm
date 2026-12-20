@@ -150,11 +150,13 @@ if tap_text "Slide 1" && sleep 2 && tap_text "Slide of section 1" && sleep 2 && 
     adb shell input text "Second%spoint"; adb shell input keyevent 66
     adb shell input text "Third%spoint"; hide_keyboard; sleep 2
     adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+    # 0.37: only the field with resource-id sl1-points counts. 0.36's run 1 typed the points into the film's title
+    # ("Untitled filFirst point...m") and this check passed it, because it only refused the intro and outro fields.
     PT=$(adb shell cat /sdcard/ui.xml | sed 's/></>\n</g' | grep 'class="android.widget.EditText"' | grep "Third point" | head -1)
     case "$PT" in
       "") echo "The points did not reach their field"; rc=1 ;;
-      *Thank*|*intro*) echo "The points went into another text field: $(echo "$PT" | sed -n 's/.* text="\([^"]*\)".*/\1/p')"; rc=1 ;;
-      *) echo "The points are in their field" ;;
+      *'resource-id="sl1-points"'*) echo "The points are in their field" ;;
+      *) echo "The points went into another text field (id $(echo "$PT" | sed -n 's/.*resource-id="\([^"]*\)".*/\1/p')): $(echo "$PT" | sed -n 's/.* text="\([^"]*\)".*/\1/p')"; rc=1 ;;
     esac
   else echo "The points field was not found"; rc=1; fi
 else echo "The slide picker was not found"; rc=1; fi
