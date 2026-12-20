@@ -69,6 +69,8 @@ final class Tighten {
 
     /** 0.36: how much silence is kept before his first word and after his last (s), as KEEP/2 inside; a sound under RUN s is not speech (reasoned: the tap on Start take is a click). */
     static final double END_KEEP = 0.2, RUN = 0.15;
+    /** 0.38, his choice "cut it": a sound shorter than OPENER s followed by GAP s or more of silence is not his first word (reasoned numbers, not measured on his takes). */
+    static final double OPENER = 0.5, GAP = 1.0;
 
     /**
      * 0.36, his ask ("cut silence wherever there is speech"): where the take's speech starts and ends, END_KEEP s kept
@@ -80,13 +82,19 @@ final class Tighten {
         double floor = percentile(lv, 10), voice = percentile(lv, 90);
         if (voice - floor < NEEDS_RANGE_DB) return null;
         double line = floor + (voice - floor) * QUIET_FRACTION;
-        int need = (int) Math.round(RUN / WINDOW), first = -1, last = -1, start = -1;
+        int need = (int) Math.round(RUN / WINDOW), start = -1;
+        List<int[]> runs = new ArrayList<>();
         for (int i = 0; i <= lv.length; i++) {
             boolean b = i < lv.length && lv[i] >= line;
             if (b && start < 0) start = i;
-            else if (!b && start >= 0) { if (i - start >= need) { if (first < 0) first = start; last = i; } start = -1; }
+            else if (!b && start >= 0) { if (i - start >= need) runs.add(new int[] { start, i }); start = -1; }
         }
-        if (first < 0) return null;
+        if (runs.isEmpty()) return null;
+        // 0.38 (his phone: a grunt, then 2-3 s of silence, kept): a sound under OPENER s with GAP s or more of silence
+        // after it, before more sound, is no first word; cut with the silence. The last sound in the take is always kept.
+        int o = (int) Math.round(OPENER / WINDOW), g = (int) Math.round(GAP / WINDOW), k = 0;
+        while (k < runs.size() - 1 && runs.get(k)[1] - runs.get(k)[0] < o && runs.get(k + 1)[0] - runs.get(k)[1] >= g) k++;
+        int first = runs.get(k)[0], last = runs.get(runs.size() - 1)[1];
         return new double[] { Math.max(0, first * WINDOW - END_KEEP), Math.min(seconds, last * WINDOW + END_KEEP) };
     }
 

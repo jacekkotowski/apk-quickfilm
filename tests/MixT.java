@@ -145,6 +145,15 @@ public class MixT {
         ok("silence after the last word is cut to 0.2 s", e2 != null && Math.abs(e2[0]) <= 0.05 && Math.abs(e2[1] - 2.2) <= 0.05, e2 == null ? "null" : e2[0] + ".." + e2[1]);
         double[] e3 = Tighten.ends(Tighten.levels(talk(8000, 30, 0.0, 1.0, 0.1, 2.0, 2.0), FS), 5.1);
         ok("a click under 0.15 s in the silence before the first word (the tap on Start take) is not taken for speech", e3 != null && Math.abs(e3[0] - 2.9) <= 0.05, e3 == null ? "null" : e3[0] + ".." + e3[1]);
+        // 0.38, his phone (2026-12-20): a grunt, then 2-3 s of silence, kept at the start of a camera take; his choice "cut it".
+        double[] g1 = Tighten.ends(Tighten.levels(talk(8000, 30, 0.0, 0.5, 0.3, 2.5, 2.0), FS), 5.3);
+        ok("a grunt under 0.5 s with 1 s or more of silence after it is no first word: the take starts 0.2 s before the words after it", g1 != null && Math.abs(g1[0] - 3.1) <= 0.05, g1 == null ? "null" : g1[0] + ".." + g1[1]);
+        double[] g2 = Tighten.ends(Tighten.levels(talk(8000, 30, 0.0, 0.3, 0.4, 1.2, 0.3, 1.5, 2.0), FS), 5.7);
+        ok("two such sounds, each followed by a long silence, are both cut", g2 != null && Math.abs(g2[0] - 3.5) <= 0.05, g2 == null ? "null" : g2[0] + ".." + g2[1]);
+        double[] g3 = Tighten.ends(Tighten.levels(talk(8000, 30, 0.0, 0.5, 0.3, 0.5, 2.0), FS), 3.3);
+        ok("a short first word followed by a pause under 1 s is kept (it is a word, not a grunt)", g3 != null && Math.abs(g3[0] - 0.3) <= 0.05, g3 == null ? "null" : g3[0] + ".." + g3[1]);
+        double[] g4 = Tighten.ends(Tighten.levels(talk(8000, 30, 0.0, 1.0, 0.3, 1.0), FS), 2.3);
+        ok("a short sound that is the only sound in the take is kept", g4 != null && Math.abs(g4[0] - 0.8) <= 0.05 && Math.abs(g4[1] - 1.5) <= 0.05, g4 == null ? "null" : g4[0] + ".." + g4[1]);
         ok("nothing is trimmed when voice and room are under 12 dB apart", Tighten.ends(Tighten.levels(talk(400, 200, 0.0, 3.0, 2.0), FS), 5.0) == null, "trimmed");
 
         short[] cx = talk(8000, 30, 0.0, 3.0, 2.0, 1.0);   // 3 s of silence, 2 s of his words, 1 s of silence
