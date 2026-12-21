@@ -122,7 +122,8 @@
     T07: { name: 'a calculation in steps', steps: function (p) { return p.rows.length; } },
     T08: { name: 'a formula with its numbers', steps: function () { return 2; } },
     T11: { name: 'a common answer vs the truth', steps: function () { return 2; } },
-    T12: { name: 'a count becomes people', steps: function () { return 2; } }
+    T12: { name: 'a count becomes people', steps: function () { return 2; } },
+    T10: { name: 'a sequence in time', steps: function (p) { return p.times.length; } }
   };
   var RECIPE_NAMES = Object.keys(RECIPES);
   // Under a title the picture starts lower; T02's grid leaves room for its label above the bottom quarter.
@@ -163,6 +164,8 @@
       var lab = String(p.label || '').trim(), t12 = R.T12({ n: p.n, k: p.k, places: spread(p.n, Math.ceil(p.k - 1e-9)), top: PLACE.gridTop[u], height: peopleHeight(u, lab) });
       bg = bg.concat(t12.background); steps = t12.steps;
       if (lab) steps[1].push(K.text(lab, 0, PLACE.label, { color: K.ACCENT }));
+    } else if (slide.recipe === 'T10') {
+      steps = R.T10({ times: p.times, labels: p.labels, top: PLACE.chainTop[u] + R.TIMELINE.below });   // the first label where T07's first row is
     } else throw new Error('no recipe ' + slide.recipe);
     return { background: bg, steps: steps };
   }
@@ -247,6 +250,14 @@
       }
       if (lab12) texts.push(lab12);
       params = { n: n12, k: k12, label: lab12 };
+    } else if (recipe === 'T10') {
+      var times = strs(spec.times).map(function (x, i) { return resolve(x, values, said, 'Time ' + (i + 1), problems); });
+      var labs = strs(spec.labels).map(function (x) { return x.trim(); });
+      if (!times.length) problems.push('T10 needs at least one time.');
+      else if (labs.length !== times.length || labs.some(function (x) { return !x; })) problems.push('T10 needs one label a time (' + times.length + ' times, ' + labs.length + ' labels).');
+      else if (times.every(function (x) { return x !== null; }) && times.some(function (x, i) { return i && !(x > times[i - 1]); })) problems.push('T10: the times must rise (' + times.join(', ') + ').');
+      texts = texts.concat(labs);
+      params = { times: times, labels: labs };
     } else if (recipe === 'T11') {
       var t11 = ['said', 'said_by', 'truth', 'truth_by'].map(function (f) { return String(spec[f] || '').trim(); });
       if (!t11[0] || !t11[2]) problems.push('T11 needs what is said and the truth.');

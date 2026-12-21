@@ -1,7 +1,7 @@
 // Slide recipes (0.39, plan 2026-12-20 step 0): the desktop's tasks (ai-film-lab-v2 slides/docs/patterns/tasks.md)
 // as functions, params -> steps, each step a list of kit shapes (js/core/kit.js), with the desktop's numbers.
 // T02 a share "k of n" (seen: scr-accuracy), T05 two values side by side (scr-accuracy's gauges), T07 a calculation
-// in steps (kit.chain: mil-man, zero-clicks), T08 a formula with its numbers (0.41), T11 a common answer vs the truth (0.42), T12 a count becomes people (0.43). Every number shown is given by the caller; a recipe computes none.
+// in steps (kit.chain: mil-man, zero-clicks), T08 a formula with its numbers (0.41), T11 a common answer vs the truth (0.42), T12 a count becomes people (0.43), T10 a sequence in time (0.44). Every number shown is given by the caller; a recipe computes none.
 (function (root) {
   'use strict';
   var K = typeof module !== 'undefined' && module.exports ? require('./kit.js') : root.QFKit;
@@ -122,6 +122,27 @@
     return { background: [dots], steps: [[all, grey], turned] };
   }
 
-  var api = { T02: T02, T05: T05, T07: T07, T08: T08, T11: T11, T12: T12, figures: figures, CHAIN_COLORS: CHAIN_COLORS, GAUGE: G, FORMULA: FORMULA, TRUTH: TRUTH, PEOPLE: PEOPLE };
+  // T10 (0.44): a sequence in time (tasks.md T10; seen: scr-cost's week(): weeks 12, 15, 17). Vertical, to scale: a dot
+  // (0.09, ACCENT) a time on a line at x -3.6 (DIM, 5) from the event before, the label left-aligned at x -3.1, its
+  // baseline 0.3 under the dot. `top` is the first dot; `per` units a time unit, by default the smallest that keeps the
+  // closest two events one row_step apart (scr-cost chose 0.41 for its 2 weeks). One step an event, each one group.
+  var TIMELINE = { lineX: -3.6, textX: -3.1, dot: 0.09, below: 0.3, width: 5 };
+  function T10(o) {
+    var t = o.times || [], labels = o.labels || [];
+    if (!t.length || labels.length !== t.length) throw new Error('T10 needs one label a time');
+    for (var i = 1; i < t.length; i++) if (!(t[i] > t[i - 1])) throw new Error('T10: the times must rise');
+    var gap = Infinity; for (i = 1; i < t.length; i++) gap = Math.min(gap, t[i] - t[i - 1]);
+    var per = o.per || (t.length > 1 ? K.rowStep() / gap : 1), T = TIMELINE;
+    var ys = t.map(function (v) { return o.top - (v - t[0]) * per; });
+    return t.map(function (_, k) {
+      var st = [];
+      if (k) st.push(K.line(T.lineX, ys[k - 1], T.lineX, ys[k], K.DIM, T.width));
+      st.push(K.dots([[T.lineX, ys[k]]], T.dot, K.ACCENT), K.text(labels[k], T.textX, ys[k] - T.below, { align: 'left' }));
+      st.forEach(function (q) { q.group = 'event ' + k; });
+      return st;
+    });
+  }
+
+  var api = { T02: T02, T05: T05, T07: T07, T08: T08, T10: T10, TIMELINE: TIMELINE, T11: T11, T12: T12, figures: figures, CHAIN_COLORS: CHAIN_COLORS, GAUGE: G, FORMULA: FORMULA, TRUTH: TRUTH, PEOPLE: PEOPLE };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.QFRecipes = api;
 })(this);

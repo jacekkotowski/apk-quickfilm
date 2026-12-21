@@ -124,6 +124,21 @@ check('T12 with n not whole, or k over n, is named', has(Q.proposal(Object.assig
 check('T12 with more people than fit as figures is named', has(Q.proposal(Object.assign({}, t12, { n: '10 000', numbers: [] , k: '499'}), 'Na 10 000 matek 499.', measure).problems, /at most \d+ people as figures/), Q.proposal(Object.assign({}, t12, { n: '10 000', numbers: [], k: '499' }), 'Na 10 000 matek 499.', measure).problems);
 check('T12 has 2 steps: three cues are named', has(Q.proposal(Object.assign({}, t12, { steps: t12.steps.concat([{ cue: 'ciąży' }]) }), said12, measure).problems, /T12 has 2 steps, the answer 3/));
 
+// ---- 0.44 T10: a sequence in time ----
+const said10 = 'W 12 tygodniu wynik jest pozytywny. W 15 tygodniu igła. Wynik przychodzi w 17 tygodniu.';
+const t10 = { idea: 'Five weeks of waiting.', recipe: 'T10', title: 'Czekanie', times: ['12', '15', '17'], labels: ['tydz. 12  alarm', 'tydz. 15  igła', 'tydz. 17  wynik'],
+  numbers: [], steps: [{ cue: 'pozytywny' }, { cue: 'igła' }, { cue: 'przychodzi' }] };
+const p10 = Q.proposal(t10, said10, measure);
+check('a good T10 spec has no problems', p10.problems.length === 0, p10.problems);
+check('T10 is one step an event, to scale (0.4 a week: the closest two one row_step apart)', p10.scene.steps.length === 3 && (function (y) { return Math.abs((y[0] - y[1]) / 3 - 0.4) < 1e-9 && Math.abs((y[1] - y[2]) / 2 - 0.4) < 1e-9; })(p10.scene.steps.map(function (st) { return st.filter(function (x) { return x.t === 'dots'; })[0].points[0][1]; })));
+check('T10\'s first label stands at the top of the picture (6.2, or 4.9 under a title), as T07', p10.scene.steps[0].filter(function (x) { return x.t === 'text'; })[0].baseline === 4.9);
+check('T10 keeps the times as numbers and the labels in the slide', JSON.stringify(p10.slide.params) === JSON.stringify({ times: [12, 15, 17], labels: t10.labels }), p10.slide.params);
+check('T10 times that do not rise are named', has(Q.proposal(Object.assign({}, t10, { times: ['15', '12', '17'] }), said10, measure).problems, /times must rise/));
+check('a T10 time not in his text is named', has(Q.proposal(Object.assign({}, t10, { times: ['12', '16', '17'] }), said10, measure).problems, /"16" is not in your text/));
+check('T10 with not one label a time is named', has(Q.proposal(Object.assign({}, t10, { labels: t10.labels.slice(0, 2) }), said10, measure).problems, /one label a time/));
+check('T10 events so far apart in time that the scale runs into the bottom quarter are named', has(Q.proposal(Object.assign({}, t10, { times: ['1', '2', '30'], labels: ['a', 'b', 'c'], steps: [{ cue: 'w' }, { cue: 'i' }, { cue: 'i' }] }), 'W 1 i 2 i 30 i.', measure).problems, /bottom quarter/));
+check('T10 has a step an event: a missing cue is named', has(Q.proposal(Object.assign({}, t10, { steps: t10.steps.slice(0, 2) }), said10, measure).problems, /T10 has 3 steps, the answer 2/));
+
 // ---- the recipe itself ----
 const none = Q.proposal({ idea: '', recipe: 'none', steps: [] }, said, measure);
 check('"none" means no picture: named, and no slide to accept', none.slide === null && has(none.problems, /no picture/), none);
@@ -144,6 +159,9 @@ check('the film keeps a T11 scene slide (0.42)', film.sections[1].slide.recipe =
 F.setSlide(film, 1, p02.slide);
 F.setSlide(film, 1, p12.slide);
 check('the film keeps a T12 scene slide (0.43)', film.sections[1].slide.recipe === 'T12' && JSON.stringify(Q.build(film.sections[1].slide, measure)) === JSON.stringify(p12.scene));
+F.setSlide(film, 1, p02.slide);
+F.setSlide(film, 1, p10.slide);
+check('the film keeps a T10 scene slide (0.44)', film.sections[1].slide.recipe === 'T10' && JSON.stringify(Q.build(film.sections[1].slide, measure)) === JSON.stringify(p10.scene));
 F.setSlide(film, 1, p02.slide);
 check('a kept scene builds the same picture again', JSON.stringify(Q.build(kept, measure)) === JSON.stringify(p02.scene));
 check('a kept scene has no problems for the film', F.slideProblems(kept).length === 0, F.slideProblems(kept));

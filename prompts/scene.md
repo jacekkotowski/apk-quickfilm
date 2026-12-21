@@ -32,6 +32,7 @@ text or the name of one of your `numbers`.
 | `T08` | one formula and what it gives (a ratio, a rule with its numbers put in) | `formula`: one line with his numbers, e.g. "LR+ = 0.90 / 0.05" (signs × ÷ ≈ /, not * or ~; at most about 17 characters, or it is split after its "="); `result`: the name of one of your `numbers`, or a number from his text | 2: the formula, then the result |
 | `T11` | a common answer, belief or claim against the truth (what doctors guess vs what is true) | `said` (the common answer, e.g. "9 in 10"), `said_by` (who says it, one short word, may be empty), `truth`, `truth_by` (e.g. "truth"); each at most about 8 characters: they stand side by side | 2: the common answer (struck through), then the truth |
 | `T12` | a count that is people, and the few of them it costs (499 mothers with a false alarm, 1.5 pregnancies lost): the human cost | `n` (whole people, at most about 1000), `k` (the people it is about; may be a fraction such as 1.5, then a half figure), `label` (optional, e.g. "1,5 zdrowej ciąży") | 2: the dots become people, then the k turn amber |
+| `T10` | a sequence in time: events at their times (week 12 the alarm, week 15 the needle, week 17 the result) | `times`: 2–6 numbers from his text, rising (weeks, days, years: one unit); `labels`: one a time, at most about 15 characters, e.g. "week 12  alarm" | one an event |
 
    Example (T02): his words "Na 10 000 kobiet w ciąży 20 nosi dziecko z
    zespołem Downa." → idea "Only 20 of 10 000 pregnancies are affected",
@@ -61,6 +62,12 @@ text or the name of one of your `numbers`.
    → `n` "499", `numbers`: [{name "lost", formula "percent_of", inputs
    ["0,3", "499"]}], `k` "lost", cues "matek", "igła". A share of many
    (10 000 and more) is T02: dots, not figures.
+
+   Example (T10): "W 12 tygodniu wynik jest pozytywny. W 15 tygodniu igła.
+   Wynik przychodzi w 17 tygodniu." → `times` ["12", "15", "17"],
+   `labels` ["tydz. 12  alarm", "tydz. 15  igła", "tydz. 17  wynik"], cues
+   "pozytywny", "igła", "przychodzi". The app draws them to scale, so events
+   far apart in time may not fit: then pick fewer.
 
 3. **A title** only when it helps (`title`, at most about 14 characters;
    empty is fine). The picture starts under it.

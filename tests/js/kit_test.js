@@ -1,4 +1,4 @@
-// 0.39 tests of js/core/kit.js (the desktop's frame rules and drawing names) and js/core/recipes.js (T02, T05, T07; 0.41 T08; 0.42 kit.strike, T11; 0.43 T12).
+// 0.39 tests of js/core/kit.js (the desktop's frame rules and drawing names) and js/core/recipes.js (T02, T05, T07; 0.41 T08; 0.42 kit.strike, T11; 0.43 T12; 0.44 T10).
 // The layout part runs in plain node with a fake measure; the drawing part in headless Chrome (pixels measured), and
 // writes the stills next to the desktop's (tests/out/kit-*.png) with the time and size of one step's frames.
 // Needs google-chrome for the page part; skipped with a note when there is none. Run by tests/run.sh. Test names are sentences.
@@ -112,7 +112,19 @@ const few = R.T12({ n: 10, k: 1, places: [4], top: 5, height: 4 });
 check('T12 grows the figures for a few people (at most 4 times the desktop\'s), the row centred', near(few.steps[0][0].h, 0.26 * 4) && near(few.background[0].points[0][0], -9 * 0.222 * 4 / 2 + 0.111 * 4), few.background[0].points[0]);
 check('T12 tells how many fit at the desktop\'s size: 499 in 4.1 units, not 1000', R.figures(499, 4.1) && R.figures(499, 4.1).grow === 1 && R.figures(1000, 4.1) === null);
 check('T12 refuses more people than fit, or k places that are not k', throws(function () { R.T12({ n: 1000, k: 1, places: [1], top: 5.95, height: 4.1 }); }) && throws(function () { R.T12({ n: 10, k: 1.5, places: [1], top: 5, height: 4 }); }));
-check('every recipe step moves at most 3 things (the desktop\'s rule)', [s02, s05, s07, s08, long08, s11, s12.steps].every(function (st) { return st.every(function (x) { return x.length <= 3 || x.every(function (s) { return s.group; }); }); }));
+// 0.44: T10 a sequence in time (scr-cost's week(): dots 0.09 in ACCENT on a line at x -3.6, DIM at 5, labels at x -3.1
+// left-aligned 0.3 under their dot; weeks 12, 15, 17 at 0.41 a week from 1.35)
+const s10 = R.T10({ times: [12, 15, 17], labels: ['week 12  flagged', 'week 15  needle', 'week 17  result'], top: 1.35, per: 0.41 });
+const dotOf = function (st) { return st.filter(function (x) { return x.t === 'dots'; })[0]; }, labOf = function (st) { return st.filter(function (x) { return x.t === 'text'; })[0]; };
+check('T10 is one step an event: a dot in ACCENT at x -3.6, its label left-aligned at x -3.1, 0.3 under the dot (scr-cost)', s10.length === 3 && s10.every(function (st) {
+  var d = dotOf(st), l = labOf(st); return d.color === K.ACCENT && near(d.r, 0.09) && near(d.points[0][0], -3.6) && l.align === 'left' && near(l.x, -3.1) && near(l.baseline, d.points[0][1] - 0.3) && l.color === K.INK; }), s10);
+check('T10 is to scale: weeks 12, 15, 17 at 0.41 a week from 1.35 are at 1.35, 0.12 and -0.7', s10.map(function (st) { return Math.round(dotOf(st).points[0][1] * 100) / 100; }).join() === '1.35,0.12,-0.7', s10.map(function (st) { return dotOf(st).points[0][1]; }));
+check('T10 joins each event to the one before with a DIM line at 5, the first has none', s10[0].every(function (x) { return x.t !== 'line'; }) && s10.slice(1).every(function (st, i) {
+  var l = st.filter(function (x) { return x.t === 'line'; })[0]; return l && l.color === K.DIM && l.width === 5 && near(l.x0, -3.6) && near(l.x1, -3.6) && near(l.y0, dotOf(s10[i]).points[0][1]) && near(l.y1, dotOf(st).points[0][1]); }));
+check('T10 moves one thing a step (each event one group)', s10.every(function (st) { return st.every(function (x) { return x.group === st[0].group; }); }));
+check('T10 chooses its scale so the closest two events are one row_step apart: weeks 12, 15, 17 -> 0.4 a week', near(R.T10({ times: [12, 15, 17], labels: ['a', 'b', 'c'], top: 0 })[1].filter(function (x) { return x.t === 'dots'; })[0].points[0][1], -3 * K.rowStep() / 2));
+check('T10 refuses times that do not rise, or labels not one a time', throws(function () { R.T10({ times: [12, 12], labels: ['a', 'b'], top: 0 }); }) && throws(function () { R.T10({ times: [1, 2], labels: ['a'], top: 0 }); }));
+check('every recipe step moves at most 3 things (the desktop\'s rule)', [s02, s05, s07, s08, long08, s11, s12.steps, s10].every(function (st) { return st.every(function (x) { return x.length <= 3 || x.every(function (s) { return s.group; }); }); }));
 
 // ---- the page part: draw the two stills, measure one step's frames ----
 const chrome = process.env.CHROME || ['google-chrome', 'chromium', 'chromium-browser'].find(function (c) {

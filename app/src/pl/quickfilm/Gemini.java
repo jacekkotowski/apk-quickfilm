@@ -211,7 +211,7 @@ final class Gemini {
     // closed vocabulary (recipe, its params, numbers as formulas, one cue word a step). Nothing is checked here but its
     // shape: the page checks every number and cue word against his text (js/core/scene.js) before he may accept. ----
 
-    static final String[] SCENE_RECIPES = {"T02", "T05", "T07", "T08", "T11", "T12", "none"};   // 0.41: T08 a formula, 0.42: T11 said vs truth, 0.43: T12 people (n, k, label)
+    static final String[] SCENE_RECIPES = {"T02", "T05", "T07", "T08", "T10", "T11", "T12", "none"};   // 0.41: T08 a formula, 0.42: T11 said vs truth, 0.43: T12 people (n, k, label), 0.44: T10 times
     static final String[] SCENE_FORMULAS = {"sum", "difference", "product", "ratio", "percent", "percent_of"};
 
     private static String strEnum(String[] v) { return strList(java.util.Arrays.asList(v)); }
@@ -226,7 +226,7 @@ final class Gemini {
     /** One section's scene spec, in Gemini's dialect. */
     static String sceneSpecSchema() {
         String s = "{\"type\":\"STRING\"}", list = "{\"type\":\"ARRAY\",\"items\":{\"type\":\"STRING\"}}";
-        String[] order = {"idea", "recipe", "why", "title", "numbers", "n", "k", "label", "spread", "a_value", "a_words", "b_value", "b_words", "scale_low", "scale_high", "unit", "rows", "formula", "result", "said", "said_by", "truth", "truth_by", "steps"};
+        String[] order = {"idea", "recipe", "why", "title", "numbers", "n", "k", "label", "spread", "a_value", "a_words", "b_value", "b_words", "scale_low", "scale_high", "unit", "rows", "formula", "result", "said", "said_by", "truth", "truth_by", "times", "labels", "steps"};
         return "{\"type\":\"OBJECT\",\"properties\":{"
                 + "\"idea\":{\"type\":\"STRING\",\"description\":\"the one idea of the section, one sentence\"},"
                 + "\"recipe\":{\"type\":\"STRING\",\"enum\":" + strEnum(SCENE_RECIPES) + "},"
@@ -237,7 +237,7 @@ final class Gemini {
                 + "\"n\":" + s + ",\"k\":" + s + ",\"label\":" + s + ",\"spread\":{\"type\":\"BOOLEAN\"},"
                 + "\"a_value\":" + s + ",\"a_words\":" + list + ",\"b_value\":" + s + ",\"b_words\":" + list + ","
                 + "\"scale_low\":" + s + ",\"scale_high\":" + s + ",\"unit\":" + s + ",\"rows\":" + list + ",\"formula\":" + s + ",\"result\":" + s + ","
-                + "\"said\":" + s + ",\"said_by\":" + s + ",\"truth\":" + s + ",\"truth_by\":" + s + ","
+                + "\"said\":" + s + ",\"said_by\":" + s + ",\"truth\":" + s + ",\"truth_by\":" + s + ",\"times\":" + list + ",\"labels\":" + list + ","
                 + "\"steps\":{\"type\":\"ARRAY\",\"items\":{\"type\":\"OBJECT\",\"properties\":{\"cue\":{\"type\":\"STRING\",\"description\":\"words copied exactly from his narration\"},"
                 + "\"show\":" + s + "},\"required\":[\"cue\",\"show\"],\"propertyOrdering\":[\"cue\",\"show\"]}}},"
                 + "\"required\":[\"idea\",\"recipe\",\"steps\"],\"propertyOrdering\":" + strEnum(order) + "}";
