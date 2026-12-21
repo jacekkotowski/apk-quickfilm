@@ -1,7 +1,7 @@
 // Slide recipes (0.39, plan 2026-12-20 step 0): the desktop's tasks (ai-film-lab-v2 slides/docs/patterns/tasks.md)
 // as functions, params -> steps, each step a list of kit shapes (js/core/kit.js), with the desktop's numbers.
 // T02 a share "k of n" (seen: scr-accuracy), T05 two values side by side (scr-accuracy's gauges), T07 a calculation
-// in steps (kit.chain: mil-man, zero-clicks). Every number shown is given by the caller; a recipe computes none.
+// in steps (kit.chain: mil-man, zero-clicks), T08 a formula with its numbers (0.41). Every number shown is given by the caller; a recipe computes none.
 (function (root) {
   'use strict';
   var K = typeof module !== 'undefined' && module.exports ? require('./kit.js') : root.QFKit;
@@ -57,6 +57,24 @@
     });
   }
 
-  var api = { T02: T02, T05: T05, T07: T07, CHAIN_COLORS: CHAIN_COLORS, GAUGE: G };
+  // T08 (0.41): a formula with its numbers (tasks.md T08; seen: scr-rarity "LR+ = 0.90 / 0.05" at 0.2 in INK, "= 18" at
+  // -0.75 in ACCENT at 72, so the result 0.95 under the formula; mil-drop, mil-wind). Unicode signs (* -> ×, ~ -> ≈). A
+  // formula wider than 8.0 at 56 splits after its first "=" (I01), the rows one row_step apart. Two steps: the formula,
+  // then the result on its own row, "= " before it unless it has "=" or "≈". The numbers are the caller's.
+  var FORMULA = { size: K.MIN_FONT, resultSize: 72, resultGap: 0.95, width: 2 * K.SIDE };
+  function unicode(s) { return String(s).replace(/\s*\*\s*/g, ' × ').replace(/(^|\s)~\s*/g, '$1≈ ').trim(); }
+  function T08(o) {
+    var f = unicode(o.formula || ''), r = unicode(o.result || ''), rows = [f];
+    if (!f || !r) throw new Error('T08 needs a formula and a result');
+    if (!/^[=≈]/.test(r)) r = '= ' + r;
+    var cut = f.indexOf('=');
+    if (o.measure && K.fits(f, FORMULA.size, o.measure) > FORMULA.width && cut > 0 && cut < f.length - 1) rows = [f.slice(0, cut + 1).trim(), f.slice(cut + 1).trim()];
+    var step = K.rowStep(FORMULA.size), x = o.x || 0;
+    var formula = rows.map(function (s, i) { return K.text(s, x, o.top - i * step, { color: K.INK, size: FORMULA.size }); });
+    var last = o.top - (rows.length - 1) * step;
+    return [formula, [K.text(r, x, last - FORMULA.resultGap, { color: K.ACCENT, size: FORMULA.resultSize })]];
+  }
+
+  var api = { T02: T02, T05: T05, T07: T07, T08: T08, CHAIN_COLORS: CHAIN_COLORS, GAUGE: G, FORMULA: FORMULA };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.QFRecipes = api;
 })(this);

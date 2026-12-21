@@ -211,7 +211,7 @@ final class Gemini {
     // closed vocabulary (recipe, its params, numbers as formulas, one cue word a step). Nothing is checked here but its
     // shape: the page checks every number and cue word against his text (js/core/scene.js) before he may accept. ----
 
-    static final String[] SCENE_RECIPES = {"T02", "T05", "T07", "none"};
+    static final String[] SCENE_RECIPES = {"T02", "T05", "T07", "T08", "none"};   // 0.41: T08 a formula with its numbers
     static final String[] SCENE_FORMULAS = {"sum", "difference", "product", "ratio", "percent", "percent_of"};
 
     private static String strEnum(String[] v) { return strList(java.util.Arrays.asList(v)); }
@@ -226,7 +226,7 @@ final class Gemini {
     /** One section's scene spec, in Gemini's dialect. */
     static String sceneSpecSchema() {
         String s = "{\"type\":\"STRING\"}", list = "{\"type\":\"ARRAY\",\"items\":{\"type\":\"STRING\"}}";
-        String[] order = {"idea", "recipe", "why", "title", "numbers", "n", "k", "label", "spread", "a_value", "a_words", "b_value", "b_words", "scale_low", "scale_high", "unit", "rows", "steps"};
+        String[] order = {"idea", "recipe", "why", "title", "numbers", "n", "k", "label", "spread", "a_value", "a_words", "b_value", "b_words", "scale_low", "scale_high", "unit", "rows", "formula", "result", "steps"};
         return "{\"type\":\"OBJECT\",\"properties\":{"
                 + "\"idea\":{\"type\":\"STRING\",\"description\":\"the one idea of the section, one sentence\"},"
                 + "\"recipe\":{\"type\":\"STRING\",\"enum\":" + strEnum(SCENE_RECIPES) + "},"
@@ -236,7 +236,7 @@ final class Gemini {
                 + "\"inputs\":" + list + "},\"required\":[\"name\",\"formula\",\"inputs\"],\"propertyOrdering\":[\"name\",\"formula\",\"inputs\"]}},"
                 + "\"n\":" + s + ",\"k\":" + s + ",\"label\":" + s + ",\"spread\":{\"type\":\"BOOLEAN\"},"
                 + "\"a_value\":" + s + ",\"a_words\":" + list + ",\"b_value\":" + s + ",\"b_words\":" + list + ","
-                + "\"scale_low\":" + s + ",\"scale_high\":" + s + ",\"unit\":" + s + ",\"rows\":" + list + ","
+                + "\"scale_low\":" + s + ",\"scale_high\":" + s + ",\"unit\":" + s + ",\"rows\":" + list + ",\"formula\":" + s + ",\"result\":" + s + ","
                 + "\"steps\":{\"type\":\"ARRAY\",\"items\":{\"type\":\"OBJECT\",\"properties\":{\"cue\":{\"type\":\"STRING\",\"description\":\"words copied exactly from his narration\"},"
                 + "\"show\":" + s + "},\"required\":[\"cue\",\"show\"],\"propertyOrdering\":[\"cue\",\"show\"]}}},"
                 + "\"required\":[\"idea\",\"recipe\",\"steps\"],\"propertyOrdering\":" + strEnum(order) + "}";

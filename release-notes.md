@@ -1,9 +1,8 @@
-## QuickFilm 0.40: ☢️ Slides, Gemini picks a picture for each section's idea
+## QuickFilm 0.41: ☢️ Slides, a formula with its numbers
 
-- **New button ☢️ Slides** (in the fold with ☢️ Write and ☢️ Cut): one request for the whole film. For each middle section Gemini names the one idea and picks a picture from the desktop's recipes: a share "k of n" as dots, two values on two dials, or a calculation in steps with arrows. Or none, and says why.
-- **Checked before you see Accept:** every number on the picture is in your text or is computed by the app from your numbers (Gemini only names the formula); every step appears on a word copied from your narration, in your order; the desktop's frame rules (smallest text 56, the bottom quarter free for captions), nothing overlapping, at most 3 things moving at once. Anything wrong is named, and that slide's Accept stays closed.
-- **Your words are never changed:** Gemini gets your text word for word and writes no narration. Each section has its own "Accept slide N" / "Reject slide N"; nothing changes before Accept.
-- In the film each step appears whole on its word, as the other slides do. The moves between steps (frames, the way you chose) come in a later version.
-- The prompt is `scene.md`; you can edit it in Settings like the others.
+- **New picture for ☢️ Slides: a formula with its numbers** (the desktop's recipe T08, as on the screening film's "LR+ = 0.90 / 0.05 = 18"). First the formula in white, then, on your next cue word, the result alone on its own row in amber, larger (72).
+- **The result is computed by the app**, not written by Gemini: Gemini names the formula (for example a ratio of two of your numbers) and the app writes the number ("= 18"), with a decimal comma when your text uses one. A number on the slide that is not in your text and not computed is named, and Accept stays closed.
+- Signs are written as on the desktop: × ÷ ≈ (a * becomes ×, a ~ becomes ≈). A formula too wide for the frame is split after its "=" onto two rows; if it is still too wide, that is named.
+- The other pictures (dots, two dials, a calculation in steps) are unchanged. The moves between steps (frames) still come in a later version.
 
-**Not tested on a phone, and not tested against the real Gemini: the PC tests use made-up answers. How well Gemini picks recipes and cue words is not known yet.**
+**Not tested on a phone, and not tested against the real Gemini: the PC tests use made-up answers.**

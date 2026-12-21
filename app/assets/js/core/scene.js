@@ -80,6 +80,11 @@
     });
     return { values: values, problems: problems };
   }
+  // A computed number as he writes numbers: at most 2 decimals, no trailing zeros, a decimal comma when his text uses one.
+  function written(v, said) {
+    var t = String(Math.round(v * 100) / 100);
+    return /\d,\d/.test(String(said)) && !/\d\.\d/.test(String(said)) ? t.replace('.', ',') : t;
+  }
   // Numbers written on the slide that are neither his nor computed (each within its own rounding: "19.0" is 19).
   function strangeNumbers(text, known) {
     return numbersOf(text).filter(function (n) {
@@ -114,7 +119,8 @@
   var RECIPES = {
     T02: { name: 'a share "k of n" as dots', steps: function () { return 1; } },
     T05: { name: 'two values on two dials', steps: function () { return 2; } },
-    T07: { name: 'a calculation in steps', steps: function (p) { return p.rows.length; } }
+    T07: { name: 'a calculation in steps', steps: function (p) { return p.rows.length; } },
+    T08: { name: 'a formula with its numbers', steps: function () { return 2; } }
   };
   var RECIPE_NAMES = Object.keys(RECIPES);
   // Under a title the picture starts lower; T02's grid leaves room for its label above the bottom quarter.
@@ -145,6 +151,8 @@
       steps = R.T05({ a: p.a, b: p.b, scale: p.scale, unit: p.unit || '', decimals: dec });
     } else if (slide.recipe === 'T07') {
       steps = R.T07({ rows: p.rows, top: PLACE.chainTop[u] });
+    } else if (slide.recipe === 'T08') {
+      steps = R.T08({ formula: p.formula, result: p.result, top: PLACE.chainTop[u], measure: measure });
     } else throw new Error('no recipe ' + slide.recipe);
     return { background: bg, steps: steps };
   }
@@ -212,6 +220,13 @@
       [['A', a], ['B', b]].forEach(function (x) { if (x[1] !== null && lo < hi && !(x[1] >= lo && x[1] <= hi)) problems.push(x[0] + ' (' + x[1] + ') is off the scale ' + lo + '..' + hi + '.'); });
       texts = texts.concat(aw, bw);
       params = { a: { value: a, words: aw.slice(0, 2) }, b: { value: b, words: bw.slice(0, 2) }, scale: [lo, hi], unit: unit };
+    } else if (recipe === 'T08') {
+      // the result: the name of a computed number (written here, as his text writes decimals) or text checked below
+      var formula = String(spec.formula || '').trim(), result = String(spec.result || '').trim();
+      if (Object.prototype.hasOwnProperty.call(values, result)) result = written(values[result], said);
+      if (!formula || !result) problems.push('T08 needs a formula and a result.');
+      texts = texts.concat([formula, result]);
+      params = { formula: formula, result: result };
     } else {
       var rows = strs(spec.rows).map(function (r) { return r.trim(); }).filter(function (r) { return r; });
       if (!rows.length) problems.push('T07 needs at least one row.');

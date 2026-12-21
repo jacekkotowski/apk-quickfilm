@@ -1,4 +1,4 @@
-// 0.39 tests of js/core/kit.js (the desktop's frame rules and drawing names) and js/core/recipes.js (T02, T05, T07).
+// 0.39 tests of js/core/kit.js (the desktop's frame rules and drawing names) and js/core/recipes.js (T02, T05, T07; 0.41 T08).
 // The layout part runs in plain node with a fake measure; the drawing part in headless Chrome (pixels measured), and
 // writes the stills next to the desktop's (tests/out/kit-*.png) with the time and size of one step's frames.
 // Needs google-chrome for the page part; skipped with a note when there is none. Run by tests/run.sh. Test names are sentences.
@@ -66,7 +66,19 @@ check('T07 rows are 1.25 apart in the chain colours (ACCENT, SECOND, INK, ACCENT
 const arr = s07[1][0];
 check('T07 arrows run from under one baseline to above the next, all equally long', near(arr.y0, 4 - 0.17 - 0.06) && near(arr.y1, 4 - 1.25 + 0.59 + 0.08) && s07.slice(1).every(function (s) { return near(s[0].y0 - s[0].y1, arr.y0 - arr.y1); }));
 check('T07 refuses an empty calculation', throws(function () { R.T07({ rows: [], top: 4 }); }));
-check('every recipe step moves at most 3 things (the desktop\'s rule)', [s02, s05, s07].every(function (st) { return st.every(function (x) { return x.length <= 3 || x.every(function (s) { return s.group; }); }); }));
+// 0.41: T08 a formula with its numbers (scr-rarity: "LR+ = 0.90 / 0.05" at 0.2 in INK, "= 18" at -0.75 in ACCENT at 72)
+const s08 = R.T08({ formula: 'LR+ = 0.90 / 0.05', result: '= 18', top: 0.2, measure: measure });
+check('T08 is two steps: the formula in INK at 56, then the result alone in ACCENT at 72', s08.length === 2 && s08[0].length === 1 && s08[0][0].color === K.INK && s08[0][0].size === 56
+  && s08[1].length === 1 && s08[1][0].color === K.ACCENT && s08[1][0].size === 72 && s08[1][0].s === '= 18', s08);
+check('T08 puts the result 0.95 under the formula, as scr-rarity (0.2 and -0.75)', near(s08[0][0].baseline, 0.2) && near(s08[1][0].baseline, -0.75), s08.map(function (s) { return s[0].baseline; }));
+check('T08 writes "= " before a result that has no "=" or "≈" of its own', R.T08({ formula: 'a = b', result: '18', top: 0 })[1][0].s === '= 18' && R.T08({ formula: 'a = b', result: '≈ 2,500', top: 0 })[1][0].s === '≈ 2,500');
+check('T08 writes the Unicode signs: * as ×, ~ as ≈', R.T08({ formula: '499 * 0.3%', result: '~ 1.5', top: 0 }).map(function (s) { return s[0].s; }).join('|') === '499 × 0.3%|≈ 1.5');
+const long08 = R.T08({ formula: 'drift = 50 cm × 10 ÷ 100 m', result: '= 5 MIL', top: 4, measure: measure });
+check('T08 splits a formula wider than 8.0 at 56 after "=", the rows one row_step apart, the result 0.95 under the last', long08[0].length === 2 && long08[0][0].s === 'drift =' && long08[0][1].s === '50 cm × 10 ÷ 100 m'
+  && near(long08[0][1].baseline, 4 - K.rowStep()) && near(long08[1][0].baseline, 4 - K.rowStep() - 0.95), long08);
+check('T08 keeps a formula that fits on one row', R.T08({ formula: 'drift = wind × lag', result: '= 5', top: 4, measure: measure })[0].length === 1);
+check('T08 refuses an empty formula or result', throws(function () { R.T08({ formula: '', result: '18', top: 0 }); }) && throws(function () { R.T08({ formula: 'a = b', result: ' ', top: 0 }); }));
+check('every recipe step moves at most 3 things (the desktop\'s rule)', [s02, s05, s07, s08, long08].every(function (st) { return st.every(function (x) { return x.length <= 3 || x.every(function (s) { return s.group; }); }); }));
 
 // ---- the page part: draw the two stills, measure one step's frames ----
 const chrome = process.env.CHROME || ['google-chrome', 'chromium', 'chromium-browser'].find(function (c) {

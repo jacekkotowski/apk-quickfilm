@@ -79,6 +79,21 @@ const rows9 = ['1000', '1000', '1000', '1000', '1000', '1000', '1000', '1000', '
 check('T07 with rows running into the bottom quarter is named', has(Q.proposal(Object.assign({}, t07, { rows: rows9, steps: rows9.map(function () { return { cue: 'mamy' }; }) }), said7, measure).problems, /bottom quarter/));
 check('a row wider than the frame is named', has(Q.proposal(Object.assign({}, t07, { rows: ['1000 osób i jeszcze bardzo długi opis', '950', '50', '1000'] }), said7, measure).problems, /past the side/));
 
+// ---- 0.41 T08: a formula with its numbers ----
+const said8 = 'The ratio is 0.90 over 0.05. That makes a positive result eighteen times more likely.';
+const t08 = { idea: 'A positive is 18 times more likely in the sick.', recipe: 'T08', title: '', formula: 'LR+ = 0.90 / 0.05', result: 'lr',
+  numbers: [{ name: 'lr', formula: 'ratio', inputs: ['0.90', '0.05'] }], steps: [{ cue: 'ratio', show: 'the formula' }, { cue: 'makes', show: 'the result' }] };
+const p08 = Q.proposal(t08, said8, measure);
+check('a good T08 spec has no problems: the result is computed by the app (0.90 / 0.05 = 18)', p08.problems.length === 0, p08.problems);
+check('T08 writes the computed result as a number, after "= ", in ACCENT at 72 on its own row', p08.scene.steps.length === 2 && p08.scene.steps[1][0].s === '= 18' && p08.scene.steps[1][0].size === 72 && p08.scene.steps[1][0].color === K.ACCENT, p08.scene.steps[1]);
+check('T08 starts at the top of the picture (6.2, or 4.9 under a title), as T07', p08.scene.steps[0][0].baseline === 6.2 && Q.proposal(Object.assign({}, t08, { title: 'Ratio' }), said8, measure).scene.steps[0][0].baseline === 4.9);
+check('T08 keeps its formula and result in the slide', p08.slide.params.formula === 'LR+ = 0.90 / 0.05' && p08.slide.params.result === '18', p08.slide.params);
+check('a T08 result that is neither his nor computed is named', has(Q.proposal(Object.assign({}, t08, { result: '20' }), said8, measure).problems, /"20" on the slide is not in your text/), Q.proposal(Object.assign({}, t08, { result: '20' }), said8, measure).problems);
+check('a number in the formula that is neither his nor computed is named', has(Q.proposal(Object.assign({}, t08, { formula: 'LR+ = 0.95 / 0.05' }), said8, measure).problems, /"0.95" on the slide/));
+check('T08 without a formula or a result is named', has(Q.proposal(Object.assign({}, t08, { formula: ' ' }), said8, measure).problems, /T08 needs a formula and a result/));
+check('T08 has 2 steps: a third cue is named', has(Q.proposal(Object.assign({}, t08, { steps: t08.steps.concat([{ cue: 'likely' }]) }), said8, measure).problems, /T08 has 2 steps, the answer 3/));
+check('a T08 formula too wide even after its split at "=" is named', has(Q.proposal(Object.assign({}, t08, { formula: 'LR+ = 0.90 / 0.05 and then a very long tail of words' }), said8, measure).problems, /past the side/));
+
 // ---- the recipe itself ----
 const none = Q.proposal({ idea: '', recipe: 'none', steps: [] }, said, measure);
 check('"none" means no picture: named, and no slide to accept', none.slide === null && has(none.problems, /no picture/), none);
@@ -91,6 +106,9 @@ const film = F.fromText('Scena', null, 'Wstęp.\n\n' + said + '\n\nKoniec.', { i
 F.setSlide(film, 1, p02.slide);
 const kept = film.sections[1].slide;
 check('the film keeps a scene slide as it was accepted', kept.kind === 'scene' && kept.recipe === 'T02' && kept.params.n === 10000 && kept.cues[0] === 'kobiet' && kept.idea === t02.idea, kept);
+F.setSlide(film, 1, p08.slide);
+check('the film keeps a T08 scene slide (0.41) and builds the same picture again', film.sections[1].slide.recipe === 'T08' && JSON.stringify(Q.build(film.sections[1].slide, measure)) === JSON.stringify(p08.scene));
+F.setSlide(film, 1, p02.slide);
 check('a kept scene builds the same picture again', JSON.stringify(Q.build(kept, measure)) === JSON.stringify(p02.scene));
 check('a kept scene has no problems for the film', F.slideProblems(kept).length === 0, F.slideProblems(kept));
 check('a scene without cue words is named for the film', has(F.slideProblems({ kind: 'scene', idea: '', recipe: 'T02', title: '', params: {}, cues: [], shows: [] }), /no steps/));

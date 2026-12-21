@@ -163,7 +163,9 @@ public class AiT {
         eq("the Slides answer has a spec for each middle section only, all required, in his order", "[1, 2]|[1, 2]", ssec.get("required") + "|" + ssec.get("propertyOrdering"));
         java.util.Map<String, Object> one = Json.obj(Json.obj(ssec.get("properties")).get("1"));
         eq("a spec names the idea, the recipe and its steps, all required", "[idea, recipe, steps]", String.valueOf(one.get("required")));
-        eq("the recipe is one of the closed list, or none", "[T02, T05, T07, none]", String.valueOf(Json.obj(Json.obj(one.get("properties")).get("recipe")).get("enum")));
+        eq("the recipe is one of the closed list, or none (0.41: T08 a formula with its numbers)", "[T02, T05, T07, T08, none]", String.valueOf(Json.obj(Json.obj(one.get("properties")).get("recipe")).get("enum")));
+        eq("a T08 spec has its formula and its result as text fields", "STRING|STRING",
+            Json.obj(Json.obj(one.get("properties")).get("formula")).get("type") + "|" + Json.obj(Json.obj(one.get("properties")).get("result")).get("type"));
         eq("a number's formula is one of the closed list", "[sum, difference, product, ratio, percent, percent_of]",
             String.valueOf(Json.obj(Json.obj(Json.obj(Json.obj(Json.obj(one.get("properties")).get("numbers")).get("items")).get("properties")).get("formula")).get("enum")));
         yes("the Slides request sends the scene prompt without its INPUT template, then his filled one", partText(sr).startsWith("# scene\nRules.\n\n## INPUT (filled in") && partText(sr).contains("Na 10 000 kobiet 20 ma.") && !partText(sr).contains("FORMAT: text"));

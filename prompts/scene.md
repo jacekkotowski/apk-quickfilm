@@ -29,6 +29,7 @@ text or the name of one of your `numbers`.
 | `T02` | a share "k of n": how few or how many of a whole (cases among people, hits among tries) | `n`, `k` (n at most 10000; one dot is one person, always), `label` (optional, e.g. "20 of 10 000"), `spread` (true when the k are hidden among the n, false for "the first k") | 1 |
 | `T05` | two values side by side on one scale (a test's accuracy vs always guessing "healthy") | `a_value`, `a_words` (1–2 short lines), `b_value`, `b_words`, `scale_low`, `scale_high` (zoom when both are near one end: 90–100 shows 95 vs 99.8), `unit` ("%" or empty) | 2: A, then B |
 | `T07` | a calculation in steps, each row following from the one above (1000 people → 95 % of them → 950) | `rows`: 2–7 short rows, at most about 14 characters each | one a row |
+| `T08` | one formula and what it gives (a ratio, a rule with its numbers put in) | `formula`: one line with his numbers, e.g. "LR+ = 0.90 / 0.05" (signs × ÷ ≈ /, not * or ~; at most about 17 characters, or it is split after its "="); `result`: the name of one of your `numbers`, or a number from his text | 2: the formula, then the result |
 
    Example (T02): his words "Na 10 000 kobiet w ciąży 20 nosi dziecko z
    zespołem Downa." → idea "Only 20 of 10 000 pregnancies are affected",
@@ -44,6 +45,11 @@ text or the name of one of your `numbers`.
    "95% z nich", "950"], cues "mamy", "95", "to"; if his text did not say
    950, `numbers`: [{name "right", formula "percent_of", inputs ["95",
    "1000"]}] and the row "950" may stand, because the app computes it.
+
+   Example (T08): "Iloraz to 0,90 podzielone przez 0,05. Wynik pozytywny jest
+   więc osiemnaście razy bardziej prawdopodobny." → `formula` "LR+ = 0,90 / 0,05",
+   `numbers`: [{name "lr", formula "ratio", inputs ["0,90", "0,05"]}],
+   `result` "lr" (the app writes "= 18"), cues "iloraz", "wynik".
 
 3. **A title** only when it helps (`title`, at most about 14 characters;
    empty is fine). The picture starts under it.
