@@ -3,7 +3,7 @@
 // units: 9 x 16, centre (0, 0), y up, so a recipe's numbers can be copied from a desktop scene as they are.
 // scene = { background: [shape], steps: [[shape], ...] }; a shape is a plain object ({t: 'text' | 'dots' | 'people' |
 // 'line' | 'arc' | 'arrow', ...}). layout needs no DOM (node: require); draw() and measureFrames() need a browser.
-// Not ported yet (no recipe uses them): box, ring, strike, card, keys, code, man, compass, map grid, kit.check overlaps.
+// Not ported yet (no recipe uses them): box, ring, card, keys, code, man, compass, map grid, kit.check overlaps.
 (function (root) {
   'use strict';
 
@@ -83,6 +83,15 @@
   function line(x0, y0, x1, y1, color, width) { return { t: 'line', x0: x0, y0: y0, x1: x1, y1: y1, color: color || INK, width: width || 4 }; }
   function arc(cx, cy, r, start, angle, color, width) { return { t: 'arc', cx: cx, cy: cy, r: r, start: start, angle: angle, color: color || DIM, width: width || 4 }; }
   function arrow(x0, y0, x1, y1, color, width, tip) { return { t: 'arrow', x0: x0, y0: y0, x1: x1, y1: y1, color: color || DIM, width: width || 4, tip: tip || 0.15 }; }
+
+  // kit.strike (0.42): a line through a text, corner to corner of its middle band, 0.1 past each end, rising 0.24:
+  // "9 in 10" crossed out. The desktop takes the middle from the ink's box; here the middle of the band from the
+  // baseline to ASCENT (a line without descenders, as "9 in 10"; reasoned, not measured).
+  function strike(t, measure, color, width) {
+    var b = bounds(t, measure), y = t.baseline + ASCENT * k(t.size) / 2;
+    var s = line(b[0] - 0.1, y - 0.12, b[2] + 0.1, y + 0.12, color || SECOND, width || 6);
+    s.strikes = t; return s;
+  }
 
   // The shape's box in units [left, bottom, right, top].
   function bounds(s, measure) {
@@ -179,7 +188,7 @@
     MIN_FONT: MIN_FONT, TITLE_FONT: TITLE_FONT, BACKGROUND: BACKGROUND, INK: INK, ACCENT: ACCENT, SECOND: SECOND,
     DIM: DIM, SICK: SICK, HEALTHY: HEALTHY, ASCENT: ASCENT, DESCENT: DESCENT, PX_PER_PT: PX_PER_PT, FONT: FONT,
     fontPx: fontPx, px: px, rowStep: rowStep, text: text, fits: fits, title: title, wrap: wrap, columns: columns,
-    pitchFor: pitchFor, gridPoints: gridPoints, dots: dots, people: people, line: line, arc: arc, arrow: arrow,
+    pitchFor: pitchFor, gridPoints: gridPoints, dots: dots, people: people, line: line, arc: arc, arrow: arrow, strike: strike,
     bounds: bounds, problems: problems, canvasMeasure: canvasMeasure, draw: draw, measureFrames: measureFrames
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.QFKit = api;

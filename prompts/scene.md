@@ -30,6 +30,7 @@ text or the name of one of your `numbers`.
 | `T05` | two values side by side on one scale (a test's accuracy vs always guessing "healthy") | `a_value`, `a_words` (1–2 short lines), `b_value`, `b_words`, `scale_low`, `scale_high` (zoom when both are near one end: 90–100 shows 95 vs 99.8), `unit` ("%" or empty) | 2: A, then B |
 | `T07` | a calculation in steps, each row following from the one above (1000 people → 95 % of them → 950) | `rows`: 2–7 short rows, at most about 14 characters each | one a row |
 | `T08` | one formula and what it gives (a ratio, a rule with its numbers put in) | `formula`: one line with his numbers, e.g. "LR+ = 0.90 / 0.05" (signs × ÷ ≈ /, not * or ~; at most about 17 characters, or it is split after its "="); `result`: the name of one of your `numbers`, or a number from his text | 2: the formula, then the result |
+| `T11` | a common answer, belief or claim against the truth (what doctors guess vs what is true) | `said` (the common answer, e.g. "9 in 10"), `said_by` (who says it, one short word, may be empty), `truth`, `truth_by` (e.g. "truth"); each at most about 8 characters: they stand side by side | 2: the common answer (struck through), then the truth |
 
    Example (T02): his words "Na 10 000 kobiet w ciąży 20 nosi dziecko z
    zespołem Downa." → idea "Only 20 of 10 000 pregnancies are affected",
@@ -50,6 +51,10 @@ text or the name of one of your `numbers`.
    więc osiemnaście razy bardziej prawdopodobny." → `formula` "LR+ = 0,90 / 0,05",
    `numbers`: [{name "lr", formula "ratio", inputs ["0,90", "0,05"]}],
    `result` "lr" (the app writes "= 18"), cues "iloraz", "wynik".
+
+   Example (T11): "Zapytani lekarze mówią 9 na 10. Prawda to 1 na 10." →
+   `said` "9 na 10", `said_by` "lekarze", `truth` "1 na 10", `truth_by`
+   "prawda", cues "lekarze", "prawda".
 
 3. **A title** only when it helps (`title`, at most about 14 characters;
    empty is fine). The picture starts under it.

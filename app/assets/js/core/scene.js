@@ -120,7 +120,8 @@
     T02: { name: 'a share "k of n" as dots', steps: function () { return 1; } },
     T05: { name: 'two values on two dials', steps: function () { return 2; } },
     T07: { name: 'a calculation in steps', steps: function (p) { return p.rows.length; } },
-    T08: { name: 'a formula with its numbers', steps: function () { return 2; } }
+    T08: { name: 'a formula with its numbers', steps: function () { return 2; } },
+    T11: { name: 'a common answer vs the truth', steps: function () { return 2; } }
   };
   var RECIPE_NAMES = Object.keys(RECIPES);
   // Under a title the picture starts lower; T02's grid leaves room for its label above the bottom quarter.
@@ -153,6 +154,8 @@
       steps = R.T07({ rows: p.rows, top: PLACE.chainTop[u] });
     } else if (slide.recipe === 'T08') {
       steps = R.T08({ formula: p.formula, result: p.result, top: PLACE.chainTop[u], measure: measure });
+    } else if (slide.recipe === 'T11') {
+      steps = R.T11({ said: p.said, saidBy: p.saidBy, truth: p.truth, truthBy: p.truthBy, top: PLACE.chainTop[u], measure: measure });
     } else throw new Error('no recipe ' + slide.recipe);
     return { background: bg, steps: steps };
   }
@@ -227,6 +230,11 @@
       if (!formula || !result) problems.push('T08 needs a formula and a result.');
       texts = texts.concat([formula, result]);
       params = { formula: formula, result: result };
+    } else if (recipe === 'T11') {
+      var t11 = ['said', 'said_by', 'truth', 'truth_by'].map(function (f) { return String(spec[f] || '').trim(); });
+      if (!t11[0] || !t11[2]) problems.push('T11 needs what is said and the truth.');
+      texts = texts.concat(t11.filter(function (x) { return x; }));
+      params = { said: t11[0], saidBy: t11[1], truth: t11[2], truthBy: t11[3] };
     } else {
       var rows = strs(spec.rows).map(function (r) { return r.trim(); }).filter(function (r) { return r; });
       if (!rows.length) problems.push('T07 needs at least one row.');

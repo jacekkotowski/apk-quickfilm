@@ -274,6 +274,25 @@ async function main() {
     && r8.px[0].ink > 500 && r8.px[0].accent === 0 && r8.px[1].accent > 500 && r8.px[1].ink >= r8.px[0].ink, r8);
   console.log('slides_test: scene T08 pixels ' + JSON.stringify(r8.px));
 
+  // 0.42: T11 the said answer struck in SICK (#E5534B), then the truth in ACCENT (#F2B33D).
+  const s11 = { kind: 'scene', idea: 'x', recipe: 'T11', title: '', params: { said: '9 in 10', saidBy: 'doctors', truth: '1 in 10', truthBy: 'truth' }, cues: ['doctors', 'truth'], shows: ['', ''] };
+  const r11 = await js(`(async function(){ var r = await QFSlides.render(${JSON.stringify(s11)}), out = [];
+      for (var k = 0; k < r.pngs.length; k++) {
+        var im = new Image(); await new Promise(function (ok) { im.onload = ok; im.src = r.pngs[k]; });
+        var c = document.createElement('canvas'); c.width = im.width; c.height = im.height; var g = c.getContext('2d'); g.drawImage(im, 0, 0);
+        var d = g.getImageData(0, 0, c.width, c.height).data, sick = 0, accent = 0, leftSick = 0;
+        for (var i = 0; i < d.length; i += 4) {
+          var x = (i / 4) % c.width;
+          if (Math.abs(d[i] - 229) < 12 && Math.abs(d[i + 1] - 83) < 12 && Math.abs(d[i + 2] - 75) < 12) { sick++; if (x < 540) leftSick++; }
+          if (Math.abs(d[i] - 242) < 12 && Math.abs(d[i + 1] - 179) < 12 && Math.abs(d[i + 2] - 61) < 12) accent++;
+        }
+        out.push({ sick: sick, leftSick: leftSick, accent: accent });
+      }
+      return { steps: r.steps, px: out }; })()`);
+  check('a T11 scene is two pictures: the said answer struck through in SICK on the left, then the truth in ACCENT', r11.steps === 2
+    && r11.px[0].sick > 300 && r11.px[0].leftSick === r11.px[0].sick && r11.px[0].accent === 0 && r11.px[1].accent > 500 && r11.px[1].sick === r11.px[0].sick, r11);
+  console.log('slides_test: scene T11 pixels ' + JSON.stringify(r11.px));
+
   // ---- the Write screen: drawn when the page saves by itself (0.35; on Save before), saved through the bridge, previewed; removed when the slide goes ----
   const film = { version: 1, id: 'fsl1', title: 'Slajdy', length: 60, rate: 1.47, created: 'x', updated: 'x',
     sections: [{ kind: 'intro', text: 'Dzień dobry.', key: 'intro' }, { kind: 'middle', text: 'Trzy rzeczy.', key: 'sabc' }, { kind: 'outro', text: 'Do widzenia.', key: 'outro' }] };

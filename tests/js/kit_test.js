@@ -1,4 +1,4 @@
-// 0.39 tests of js/core/kit.js (the desktop's frame rules and drawing names) and js/core/recipes.js (T02, T05, T07; 0.41 T08).
+// 0.39 tests of js/core/kit.js (the desktop's frame rules and drawing names) and js/core/recipes.js (T02, T05, T07; 0.41 T08; 0.42 kit.strike, T11).
 // The layout part runs in plain node with a fake measure; the drawing part in headless Chrome (pixels measured), and
 // writes the stills next to the desktop's (tests/out/kit-*.png) with the time and size of one step's frames.
 // Needs google-chrome for the page part; skipped with a note when there is none. Run by tests/run.sh. Test names are sentences.
@@ -78,7 +78,24 @@ check('T08 splits a formula wider than 8.0 at 56 after "=", the rows one row_ste
   && near(long08[0][1].baseline, 4 - K.rowStep()) && near(long08[1][0].baseline, 4 - K.rowStep() - 0.95), long08);
 check('T08 keeps a formula that fits on one row', R.T08({ formula: 'drift = wind × lag', result: '= 5', top: 4, measure: measure })[0].length === 1);
 check('T08 refuses an empty formula or result', throws(function () { R.T08({ formula: '', result: '18', top: 0 }); }) && throws(function () { R.T08({ formula: 'a = b', result: ' ', top: 0 }); }));
-check('every recipe step moves at most 3 things (the desktop\'s rule)', [s02, s05, s07, s08, long08].every(function (st) { return st.every(function (x) { return x.length <= 3 || x.every(function (s) { return s.group; }); }); }));
+// 0.42: kit.strike (aimanim/kit.py: corner to corner of the text's middle band, 0.1 past each end, rising 0.24) and
+// T11 a common answer vs the truth (scr-meaning: "9 in 10" at x -2 in DIM struck in SICK, "doctors" 0.85 under it;
+// "1 in 10" and "truth" at x 2 in ACCENT; two steps)
+const said11 = K.text('9 in 10', -2, -2.6, { color: K.DIM }), st = K.strike(said11, measure), bx = K.bounds(said11, measure);
+check('kit.strike crosses a text corner to corner of its middle band, 0.1 past each end, in SECOND at 6 unless told', st.t === 'line' && near(st.x0, bx[0] - 0.1) && near(st.x1, bx[2] + 0.1)
+  && near(st.y1 - st.y0, 0.24) && near((st.y0 + st.y1) / 2, -2.6 + K.ASCENT / 2) && st.color === K.SECOND && st.width === 6 && st.strikes === said11, st);
+check('kit.strike takes its colour and width', K.strike(said11, measure, K.SICK, 8).color === K.SICK && K.strike(said11, measure, K.SICK, 8).width === 8);
+const s11 = R.T11({ said: '9 in 10', saidBy: 'doctors', truth: '1 in 10', truthBy: 'truth', top: -2.6, measure: measure });
+const txt = function (st, s) { return st.filter(function (x) { return x.t === 'text' && x.s === s; })[0]; };
+check('T11 is two steps: the said answer in DIM struck in SICK with who said it under it, then the truth in ACCENT with its label', s11.length === 2
+  && txt(s11[0], '9 in 10').color === K.DIM && txt(s11[0], 'doctors').color === K.DIM && s11[0].some(function (x) { return x.t === 'line' && x.color === K.SICK && x.width === 6; })
+  && txt(s11[1], '1 in 10').color === K.ACCENT && txt(s11[1], 'truth').color === K.ACCENT, s11);
+check('T11 puts the said left at x -2 and the truth right at x 2, each label 0.85 under its answer (scr-meaning -2.6 / -3.45)', txt(s11[0], '9 in 10').x === -2 && txt(s11[1], '1 in 10').x === 2
+  && near(txt(s11[0], 'doctors').baseline, -3.45) && near(txt(s11[1], 'truth').baseline, -3.45));
+check('T11 moves one thing a step: each side is one group', s11.every(function (st) { return st.every(function (x) { return x.group === st[0].group; }); }) && s11[0][0].group !== s11[1][0].group);
+check('T11 leaves out a label not given', R.T11({ said: '9 in 10', truth: '1 in 10', top: 0, measure: measure }).every(function (st) { return st.filter(function (x) { return x.t === 'text'; }).length === 1; }));
+check('T11 refuses a missing answer or truth', throws(function () { R.T11({ said: '', truth: '1', top: 0, measure: measure }); }) && throws(function () { R.T11({ said: '9', truth: ' ', top: 0, measure: measure }); }));
+check('every recipe step moves at most 3 things (the desktop\'s rule)', [s02, s05, s07, s08, long08, s11].every(function (st) { return st.every(function (x) { return x.length <= 3 || x.every(function (s) { return s.group; }); }); }));
 
 // ---- the page part: draw the two stills, measure one step's frames ----
 const chrome = process.env.CHROME || ['google-chrome', 'chromium', 'chromium-browser'].find(function (c) {

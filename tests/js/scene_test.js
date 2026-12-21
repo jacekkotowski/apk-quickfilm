@@ -94,6 +94,21 @@ check('T08 without a formula or a result is named', has(Q.proposal(Object.assign
 check('T08 has 2 steps: a third cue is named', has(Q.proposal(Object.assign({}, t08, { steps: t08.steps.concat([{ cue: 'likely' }]) }), said8, measure).problems, /T08 has 2 steps, the answer 3/));
 check('a T08 formula too wide even after its split at "=" is named', has(Q.proposal(Object.assign({}, t08, { formula: 'LR+ = 0.90 / 0.05 and then a very long tail of words' }), said8, measure).problems, /past the side/));
 
+// ---- 0.42 T11: a common answer vs the truth ----
+const said11 = 'Zapytani lekarze mówią 9 na 10. Prawda to 1 na 10.';
+const t11 = { idea: 'Doctors say 9 in 10, the truth is 1 in 10.', recipe: 'T11', title: '', said: '9 na 10', said_by: 'lekarze', truth: '1 na 10', truth_by: 'prawda',
+  numbers: [], steps: [{ cue: 'lekarze', show: 'their answer, struck' }, { cue: 'prawda', show: 'the truth' }] };
+const p11 = Q.proposal(t11, said11, measure);
+check('a good T11 spec has no problems', p11.problems.length === 0, p11.problems);
+check('T11 is two steps: the said answer struck in SICK on the left, the truth in ACCENT on the right', p11.scene.steps.length === 2 && p11.scene.steps[0].some(function (s) { return s.t === 'line' && s.color === K.SICK; })
+  && p11.scene.steps[0][0].x === -2 && p11.scene.steps[1][0].x === 2 && p11.scene.steps[1][0].color === K.ACCENT, p11.scene.steps);
+check('T11 starts at the top of the picture (6.2, or 4.9 under a title), as T07', p11.scene.steps[0][0].baseline === 6.2 && Q.proposal(Object.assign({}, t11, { title: 'Pytanie' }), said11, measure).scene.steps[0][0].baseline === 4.9);
+check('T11 keeps the four texts in the slide', JSON.stringify(p11.slide.params) === JSON.stringify({ said: '9 na 10', saidBy: 'lekarze', truth: '1 na 10', truthBy: 'prawda' }), p11.slide.params);
+check('a number in the said answer that is not his is named', has(Q.proposal(Object.assign({}, t11, { said: '8 na 10' }), said11, measure).problems, /"8" on the slide/));
+check('T11 without the said answer or the truth is named', has(Q.proposal(Object.assign({}, t11, { truth: '' }), said11, measure).problems, /T11 needs what is said and the truth/));
+check('T11 has 2 steps: one cue is named', has(Q.proposal(Object.assign({}, t11, { steps: [{ cue: 'lekarze' }] }), said11, measure).problems, /T11 has 2 steps, the answer 1/));
+check('two T11 answers so wide they run into each other are named', has(Q.proposal(Object.assign({}, t11, { said: 'lekarze mówią 9 na 10' }), said11, measure).problems, /overlap|past the side/));
+
 // ---- the recipe itself ----
 const none = Q.proposal({ idea: '', recipe: 'none', steps: [] }, said, measure);
 check('"none" means no picture: named, and no slide to accept', none.slide === null && has(none.problems, /no picture/), none);
@@ -108,6 +123,9 @@ const kept = film.sections[1].slide;
 check('the film keeps a scene slide as it was accepted', kept.kind === 'scene' && kept.recipe === 'T02' && kept.params.n === 10000 && kept.cues[0] === 'kobiet' && kept.idea === t02.idea, kept);
 F.setSlide(film, 1, p08.slide);
 check('the film keeps a T08 scene slide (0.41) and builds the same picture again', film.sections[1].slide.recipe === 'T08' && JSON.stringify(Q.build(film.sections[1].slide, measure)) === JSON.stringify(p08.scene));
+F.setSlide(film, 1, p02.slide);
+F.setSlide(film, 1, p11.slide);
+check('the film keeps a T11 scene slide (0.42)', film.sections[1].slide.recipe === 'T11' && JSON.stringify(Q.build(film.sections[1].slide, measure)) === JSON.stringify(p11.scene));
 F.setSlide(film, 1, p02.slide);
 check('a kept scene builds the same picture again', JSON.stringify(Q.build(kept, measure)) === JSON.stringify(p02.scene));
 check('a kept scene has no problems for the film', F.slideProblems(kept).length === 0, F.slideProblems(kept));

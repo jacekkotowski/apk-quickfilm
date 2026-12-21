@@ -1,7 +1,7 @@
 // Slide recipes (0.39, plan 2026-12-20 step 0): the desktop's tasks (ai-film-lab-v2 slides/docs/patterns/tasks.md)
 // as functions, params -> steps, each step a list of kit shapes (js/core/kit.js), with the desktop's numbers.
 // T02 a share "k of n" (seen: scr-accuracy), T05 two values side by side (scr-accuracy's gauges), T07 a calculation
-// in steps (kit.chain: mil-man, zero-clicks), T08 a formula with its numbers (0.41). Every number shown is given by the caller; a recipe computes none.
+// in steps (kit.chain: mil-man, zero-clicks), T08 a formula with its numbers (0.41), T11 a common answer vs the truth (0.42). Every number shown is given by the caller; a recipe computes none.
 (function (root) {
   'use strict';
   var K = typeof module !== 'undefined' && module.exports ? require('./kit.js') : root.QFKit;
@@ -75,6 +75,23 @@
     return [formula, [K.text(r, x, last - FORMULA.resultGap, { color: K.ACCENT, size: FORMULA.resultSize })]];
   }
 
-  var api = { T02: T02, T05: T05, T07: T07, T08: T08, CHAIN_COLORS: CHAIN_COLORS, GAUGE: G, FORMULA: FORMULA };
+  // T11 (0.42): a common answer vs the truth (tasks.md T11; seen: scr-meaning, doctors "9 in 10" vs truth "1 in 10"):
+  // the said answer at x -2 in DIM, struck through in SICK (kit.strike), who said it 0.85 under it in DIM; then the truth
+  // at x 2 in ACCENT with its label. Two steps, each side one group (one thing moving). Labels are optional.
+  var TRUTH = { x: 2.0, labelGap: 0.85 };
+  function T11(o) {
+    var said = String(o.said || '').trim(), truth = String(o.truth || '').trim();
+    if (!said || !truth) throw new Error('T11 needs what is said and the truth');
+    function side(x, s, by, color, group) {
+      var t = K.text(s, x, o.top, { color: color }), out = [t];
+      if (color === K.DIM) out.push(K.strike(t, o.measure, K.SICK));
+      if (String(by || '').trim()) out.push(K.text(String(by).trim(), x, o.top - TRUTH.labelGap, { color: color }));
+      out.forEach(function (q) { q.group = group; });
+      return out;
+    }
+    return [side(-TRUTH.x, said, o.saidBy, K.DIM, 'said'), side(TRUTH.x, truth, o.truthBy, K.ACCENT, 'truth')];
+  }
+
+  var api = { T02: T02, T05: T05, T07: T07, T08: T08, T11: T11, CHAIN_COLORS: CHAIN_COLORS, GAUGE: G, FORMULA: FORMULA, TRUTH: TRUTH };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.QFRecipes = api;
 })(this);
