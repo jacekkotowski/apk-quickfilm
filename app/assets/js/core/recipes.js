@@ -1,7 +1,7 @@
 // Slide recipes (0.39, plan 2026-12-20 step 0): the desktop's tasks (ai-film-lab-v2 slides/docs/patterns/tasks.md)
 // as functions, params -> steps, each step a list of kit shapes (js/core/kit.js), with the desktop's numbers.
 // T02 a share "k of n" (seen: scr-accuracy), T05 two values side by side (scr-accuracy's gauges), T07 a calculation
-// in steps (kit.chain: mil-man, zero-clicks), T08 a formula with its numbers (0.41), T11 a common answer vs the truth (0.42). Every number shown is given by the caller; a recipe computes none.
+// in steps (kit.chain: mil-man, zero-clicks), T08 a formula with its numbers (0.41), T11 a common answer vs the truth (0.42), T12 a count becomes people (0.43). Every number shown is given by the caller; a recipe computes none.
 (function (root) {
   'use strict';
   var K = typeof module !== 'undefined' && module.exports ? require('./kit.js') : root.QFKit;
@@ -92,6 +92,36 @@
     return [side(-TRUTH.x, said, o.saidBy, K.DIM, 'said'), side(TRUTH.x, truth, o.truthBy, K.ACCENT, 'truth')];
   }
 
-  var api = { T02: T02, T05: T05, T07: T07, T08: T08, T11: T11, CHAIN_COLORS: CHAIN_COLORS, GAUGE: G, FORMULA: FORMULA, TRUTH: TRUTH };
+  // T12 (0.43): a count becomes people (tasks.md T12; seen: scr-cost, 499 false alarms, 1.5 lost). The n start as dots
+  // (the background, as the desktop's), step 1 turns each into a figure at the same place (kit.people), step 2 recolours
+  // the k it is about in ACCENT, a fraction of a person at half opacity; those are separate objects from the start (I12),
+  // their grey figures go when they turn (`until`). scr-cost's grid: 36 columns, pitch 0.222 x 0.286, figures 0.26 high,
+  // dots 0.03. For a few people the grid grows, at most 4 times (my number, reasoned: 10 figures 0.26 high are lost on
+  // a phone); `figures` says the size, null when n does not fit even at the desktop's size.
+  var PEOPLE = { cols: 36, px: 0.222, py: 0.286, h: 0.26, dot: 0.03, grow: 4, width: 2 * K.SIDE };
+  function figures(n, height) {
+    for (var f = PEOPLE.grow; f >= 1 - 1e-9; f -= 0.05) {
+      var px = PEOPLE.px * f, cols = Math.min(n, PEOPLE.cols, Math.floor(PEOPLE.width / px + 1e-9)), rows = Math.ceil(n / cols);
+      if (rows * PEOPLE.py * f <= height + 1e-9) return { grow: Math.round(f * 100) / 100, cols: cols, rows: rows };
+    }
+    return null;
+  }
+  function T12(o) {
+    var fit = figures(o.n, o.height), whole = Math.floor(o.k + 1e-9), part = o.k - whole > 1e-9 ? 1 : 0;
+    if (!fit) throw new Error('T12: ' + o.n + ' people do not fit as figures');
+    if (!o.places || o.places.length !== whole + part || whole + part > o.n) throw new Error('T12 needs ' + (whole + part) + ' places for k ' + o.k);
+    var f = fit.grow, px = PEOPLE.px * f, pts = K.gridPoints(o.n, fit.cols, px, -fit.cols * px / 2, o.top, PEOPLE.py * f), h = PEOPLE.h * f;
+    var mine = {}; o.places.forEach(function (i) { mine[i] = true; });
+    var them = o.places.map(function (i) { return pts[i]; }), rest = pts.filter(function (_, i) { return !mine[i]; });
+    var dots = K.dots(pts, PEOPLE.dot * f); dots.until = 0;
+    var grey = K.people(them, h); grey.until = 1; grey.group = 'people';
+    var all = K.people(rest, h); all.group = 'people';
+    var turned = [K.people(them.slice(0, whole), h, K.ACCENT, 1)];
+    if (part) turned.push(K.people(them.slice(whole), h, K.ACCENT, 0.5));
+    turned.forEach(function (q) { q.group = 'turned'; });
+    return { background: [dots], steps: [[all, grey], turned] };
+  }
+
+  var api = { T02: T02, T05: T05, T07: T07, T08: T08, T11: T11, T12: T12, figures: figures, CHAIN_COLORS: CHAIN_COLORS, GAUGE: G, FORMULA: FORMULA, TRUTH: TRUTH, PEOPLE: PEOPLE };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.QFRecipes = api;
 })(this);

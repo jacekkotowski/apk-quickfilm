@@ -121,7 +121,8 @@
     T05: { name: 'two values on two dials', steps: function () { return 2; } },
     T07: { name: 'a calculation in steps', steps: function (p) { return p.rows.length; } },
     T08: { name: 'a formula with its numbers', steps: function () { return 2; } },
-    T11: { name: 'a common answer vs the truth', steps: function () { return 2; } }
+    T11: { name: 'a common answer vs the truth', steps: function () { return 2; } },
+    T12: { name: 'a count becomes people', steps: function () { return 2; } }
   };
   var RECIPE_NAMES = Object.keys(RECIPES);
   // Under a title the picture starts lower; T02's grid leaves room for its label above the bottom quarter.
@@ -139,6 +140,7 @@
     return idx.slice(0, k);
   }
 
+  function peopleHeight(u, label) { return PLACE.gridTop[u] - PLACE.gridBottom[label ? 1 : 0]; }
   function build(slide, measure) {
     var p = slide.params || {}, title = String(slide.title || '').trim(), bg = [], steps, u = title ? 1 : 0;
     if (title) bg.push(K.title(title, measure));
@@ -156,6 +158,11 @@
       steps = R.T08({ formula: p.formula, result: p.result, top: PLACE.chainTop[u], measure: measure });
     } else if (slide.recipe === 'T11') {
       steps = R.T11({ said: p.said, saidBy: p.saidBy, truth: p.truth, truthBy: p.truthBy, top: PLACE.chainTop[u], measure: measure });
+    } else if (slide.recipe === 'T12') {
+      // as T02's grid: the people from gridTop, the label (ACCENT, with the recoloured ones) above the bottom quarter
+      var lab = String(p.label || '').trim(), t12 = R.T12({ n: p.n, k: p.k, places: spread(p.n, Math.ceil(p.k - 1e-9)), top: PLACE.gridTop[u], height: peopleHeight(u, lab) });
+      bg = bg.concat(t12.background); steps = t12.steps;
+      if (lab) steps[1].push(K.text(lab, 0, PLACE.label, { color: K.ACCENT }));
     } else throw new Error('no recipe ' + slide.recipe);
     return { background: bg, steps: steps };
   }
@@ -230,6 +237,16 @@
       if (!formula || !result) problems.push('T08 needs a formula and a result.');
       texts = texts.concat([formula, result]);
       params = { formula: formula, result: result };
+    } else if (recipe === 'T12') {
+      var n12 = resolve(spec.n, values, said, 'n', problems), k12 = resolve(spec.k, values, said, 'k', problems), lab12 = String(spec.label || '').trim();
+      if (n12 !== null && k12 !== null) {
+        var h12 = peopleHeight(title ? 1 : 0, lab12);
+        if (!Number.isInteger(n12) || n12 < 1 || k12 < 0) problems.push('n is a whole number of people and k not below 0 (n ' + n12 + ', k ' + k12 + ').');
+        else if (k12 > n12) problems.push('k (' + k12 + ') is more than n (' + n12 + ').');
+        else if (!R.figures(n12, h12)) problems.push('n is ' + n12 + ': at most ' + R.PEOPLE.cols * Math.floor(h12 / R.PEOPLE.py + 1e-9) + ' people as figures here (T02 shows more, as dots).');
+      }
+      if (lab12) texts.push(lab12);
+      params = { n: n12, k: k12, label: lab12 };
     } else if (recipe === 'T11') {
       var t11 = ['said', 'said_by', 'truth', 'truth_by'].map(function (f) { return String(spec[f] || '').trim(); });
       if (!t11[0] || !t11[2]) problems.push('T11 needs what is said and the truth.');

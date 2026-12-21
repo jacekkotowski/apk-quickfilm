@@ -1,7 +1,7 @@
-## QuickFilm 0.42: ☢️ Slides, a common answer against the truth
+## QuickFilm 0.43: ☢️ Slides, a count becomes people
 
-- **New picture for ☢️ Slides: a common answer against the truth** (the desktop's recipe T11, as on the screening film's "doctors 9 in 10, truth 1 in 10"). First the common answer on the left in grey, struck through in red, with who says it under it; then, on your next cue word, the truth on the right in amber with its label.
-- As with every picture: each number on it must be in your text or computed by the app; two answers so wide that they run into each other are named, and that slide's Accept stays closed.
-- 0.41's formula picture and the others are unchanged. The moves between steps (frames) still come in a later version.
+- **New picture for ☢️ Slides: a count becomes people** (the desktop's recipe T12, as on the screening film's "499 false alarms, 1.5 healthy pregnancies lost"). The slide opens with one dot a person; on your first cue word every dot becomes a small standing figure at its place; on the second, the people the sentence is about turn amber, a part of a person (1.5) as a half-coloured figure, with an optional label under them.
+- The number of people it costs may be computed by the app (0.3% of 499 = 1.497, drawn as one figure and a half). For a few people the figures are drawn larger; more than about 1000 people do not fit as figures, and that is named (a share of thousands is the dots picture).
+- The other pictures are unchanged. The moves between steps (frames) still come in a later version: for now the dots turn into figures at once.
 
 **Not tested on a phone, and not tested against the real Gemini: the PC tests use made-up answers.**

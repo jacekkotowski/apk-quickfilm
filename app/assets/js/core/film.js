@@ -231,7 +231,7 @@
   // 0.40: scene {idea, recipe, title, params, cues, shows}: a picture of the desktop's kit (js/core/scene.js), made by
   // ☢️ Slides and kept as he accepted it (the numbers already resolved, one cue word a step).
   var SLIDE_KINDS = ['title', 'points', 'number', 'code', 'chart', 'diagram', 'scene'];
-  var SCENE_RECIPES = ['T02', 'T05', 'T07', 'T08', 'T11'];   // 0.41: T08, 0.42: T11
+  var SCENE_RECIPES = ['T02', 'T05', 'T07', 'T08', 'T11', 'T12'];   // 0.41: T08, 0.42: T11, 0.43: T12
   var CODE_MAX = 18;   // characters per code line that still read on the phone (evidence-short skill)
   function str(x) { return typeof x === 'string' ? clean(x) : ''; }
   // "name: value" per line. The value is the text after the last colon, a number (comma or dot). Returns {rows, bad:[{line, text}]}.

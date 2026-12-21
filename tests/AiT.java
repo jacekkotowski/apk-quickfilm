@@ -163,7 +163,7 @@ public class AiT {
         eq("the Slides answer has a spec for each middle section only, all required, in his order", "[1, 2]|[1, 2]", ssec.get("required") + "|" + ssec.get("propertyOrdering"));
         java.util.Map<String, Object> one = Json.obj(Json.obj(ssec.get("properties")).get("1"));
         eq("a spec names the idea, the recipe and its steps, all required", "[idea, recipe, steps]", String.valueOf(one.get("required")));
-        eq("the recipe is one of the closed list, or none (0.41: T08 a formula, 0.42: T11 said vs truth)", "[T02, T05, T07, T08, T11, none]", String.valueOf(Json.obj(Json.obj(one.get("properties")).get("recipe")).get("enum")));
+        eq("the recipe is one of the closed list, or none (0.41: T08 a formula, 0.42: T11 said vs truth, 0.43: T12 people)", "[T02, T05, T07, T08, T11, T12, none]", String.valueOf(Json.obj(Json.obj(one.get("properties")).get("recipe")).get("enum")));
         eq("a T11 spec has what is said, who says it, the truth and its label as text fields", "STRING|STRING|STRING|STRING",
             Json.obj(Json.obj(one.get("properties")).get("said")).get("type") + "|" + Json.obj(Json.obj(one.get("properties")).get("said_by")).get("type") + "|"
             + Json.obj(Json.obj(one.get("properties")).get("truth")).get("type") + "|" + Json.obj(Json.obj(one.get("properties")).get("truth_by")).get("type"));

@@ -1,4 +1,4 @@
-// 0.39 tests of js/core/kit.js (the desktop's frame rules and drawing names) and js/core/recipes.js (T02, T05, T07; 0.41 T08; 0.42 kit.strike, T11).
+// 0.39 tests of js/core/kit.js (the desktop's frame rules and drawing names) and js/core/recipes.js (T02, T05, T07; 0.41 T08; 0.42 kit.strike, T11; 0.43 T12).
 // The layout part runs in plain node with a fake measure; the drawing part in headless Chrome (pixels measured), and
 // writes the stills next to the desktop's (tests/out/kit-*.png) with the time and size of one step's frames.
 // Needs google-chrome for the page part; skipped with a note when there is none. Run by tests/run.sh. Test names are sentences.
@@ -95,7 +95,24 @@ check('T11 puts the said left at x -2 and the truth right at x 2, each label 0.8
 check('T11 moves one thing a step: each side is one group', s11.every(function (st) { return st.every(function (x) { return x.group === st[0].group; }); }) && s11[0][0].group !== s11[1][0].group);
 check('T11 leaves out a label not given', R.T11({ said: '9 in 10', truth: '1 in 10', top: 0, measure: measure }).every(function (st) { return st.filter(function (x) { return x.t === 'text'; }).length === 1; }));
 check('T11 refuses a missing answer or truth', throws(function () { R.T11({ said: '', truth: '1', top: 0, measure: measure }); }) && throws(function () { R.T11({ said: '9', truth: ' ', top: 0, measure: measure }); }));
-check('every recipe step moves at most 3 things (the desktop\'s rule)', [s02, s05, s07, s08, long08, s11].every(function (st) { return st.every(function (x) { return x.length <= 3 || x.every(function (s) { return s.group; }); }); }));
+// 0.43: T12 a count becomes people (scr-cost: 499 dots in 36 columns, pitch 0.222 x 0.286 from 5.95, dots 0.03, figures
+// 0.26 high at the same places; 1.5 lost = one figure in ACCENT, one at half opacity)
+const s12 = R.T12({ n: 499, k: 1.5, places: [190, 312], top: 5.95, height: 4.1 });
+const fp = K.gridPoints(499, 36, 0.222, -36 * 0.222 / 2, 5.95, 0.286);
+check('T12 starts as n dots in the background, in scr-cost\'s grid (36 columns, 0.222 x 0.286, dots 0.03)', s12.background.length === 1 && s12.background[0].t === 'dots' && s12.background[0].points.length === 499
+  && near(s12.background[0].r, 0.03) && near(s12.background[0].points[0][0], fp[0][0]) && near(s12.background[0].points[0][1], fp[0][1]) && near(s12.background[0].points[498][1], fp[498][1]), s12.background[0].points.slice(0, 2));
+check('T12 step 1 makes every dot a figure 0.26 high at its place, and the dots go (until step 1)', s12.steps.length === 2 && s12.background[0].until === 0
+  && s12.steps[0].every(function (x) { return x.t === 'people' && near(x.h, 0.26); }) && s12.steps[0].reduce(function (a, x) { return a + x.points.length; }, 0) === 499, s12.steps[0].map(function (x) { return x.points.length; }));
+const whole = s12.steps[1].filter(function (x) { return x.opacity === 1; })[0], half = s12.steps[1].filter(function (x) { return x.opacity === 0.5; })[0];
+check('T12 step 2 recolours the people it is about in ACCENT, a fraction of a person at half opacity: 1.5 = one whole, one half', whole.color === K.ACCENT && whole.points.length === 1 && half.color === K.ACCENT && half.points.length === 1
+  && near(whole.points[0][0], fp[190][0]) && near(half.points[0][1], fp[312][1]), s12.steps[1]);
+check('T12\'s grey figures of those people go when they are recoloured (until step 2)', s12.steps[0].filter(function (x) { return x.until === 1; }).reduce(function (a, x) { return a + x.points.length; }, 0) === 2);
+check('T12 with a whole k has no half figure', R.T12({ n: 10, k: 2, places: [3, 7], top: 5, height: 4 }).steps[1].every(function (x) { return x.opacity === 1; }));
+const few = R.T12({ n: 10, k: 1, places: [4], top: 5, height: 4 });
+check('T12 grows the figures for a few people (at most 4 times the desktop\'s), the row centred', near(few.steps[0][0].h, 0.26 * 4) && near(few.background[0].points[0][0], -9 * 0.222 * 4 / 2 + 0.111 * 4), few.background[0].points[0]);
+check('T12 tells how many fit at the desktop\'s size: 499 in 4.1 units, not 1000', R.figures(499, 4.1) && R.figures(499, 4.1).grow === 1 && R.figures(1000, 4.1) === null);
+check('T12 refuses more people than fit, or k places that are not k', throws(function () { R.T12({ n: 1000, k: 1, places: [1], top: 5.95, height: 4.1 }); }) && throws(function () { R.T12({ n: 10, k: 1.5, places: [1], top: 5, height: 4 }); }));
+check('every recipe step moves at most 3 things (the desktop\'s rule)', [s02, s05, s07, s08, long08, s11, s12.steps].every(function (st) { return st.every(function (x) { return x.length <= 3 || x.every(function (s) { return s.group; }); }); }));
 
 // ---- the page part: draw the two stills, measure one step's frames ----
 const chrome = process.env.CHROME || ['google-chrome', 'chromium', 'chromium-browser'].find(function (c) {

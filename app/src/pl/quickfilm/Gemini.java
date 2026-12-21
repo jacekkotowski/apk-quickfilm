@@ -211,7 +211,7 @@ final class Gemini {
     // closed vocabulary (recipe, its params, numbers as formulas, one cue word a step). Nothing is checked here but its
     // shape: the page checks every number and cue word against his text (js/core/scene.js) before he may accept. ----
 
-    static final String[] SCENE_RECIPES = {"T02", "T05", "T07", "T08", "T11", "none"};   // 0.41: T08 a formula, 0.42: T11 said vs truth
+    static final String[] SCENE_RECIPES = {"T02", "T05", "T07", "T08", "T11", "T12", "none"};   // 0.41: T08 a formula, 0.42: T11 said vs truth, 0.43: T12 people (n, k, label)
     static final String[] SCENE_FORMULAS = {"sum", "difference", "product", "ratio", "percent", "percent_of"};
 
     private static String strEnum(String[] v) { return strList(java.util.Arrays.asList(v)); }

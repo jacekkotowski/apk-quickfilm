@@ -293,6 +293,26 @@ async function main() {
     && r11.px[0].sick > 300 && r11.px[0].leftSick === r11.px[0].sick && r11.px[0].accent === 0 && r11.px[1].accent > 500 && r11.px[1].sick === r11.px[0].sick, r11);
   console.log('slides_test: scene T11 pixels ' + JSON.stringify(r11.px));
 
+  // 0.43: T12 the dots become figures (the dots not drawn any more), then the people it is about in ACCENT, the grey
+  // figures under them gone (a half-opacity figure on the background, not on a grey one).
+  const s12 = { kind: 'scene', idea: 'x', recipe: 'T12', title: '', params: { n: 499, k: 1.5, label: '' }, cues: ['matek', 'igła'], shows: ['', ''] };
+  const r12 = await js(`(async function(){ var r = await QFSlides.render(${JSON.stringify(s12)}), out = [];
+      for (var k = 0; k < r.pngs.length; k++) {
+        var im = new Image(); await new Promise(function (ok) { im.onload = ok; im.src = r.pngs[k]; });
+        var c = document.createElement('canvas'); c.width = im.width; c.height = im.height; var g = c.getContext('2d'); g.drawImage(im, 0, 0);
+        var d = g.getImageData(0, 0, c.width, c.height).data, grey = 0, accent = 0, half = 0;
+        for (var i = 0; i < d.length; i += 4) {
+          if (Math.abs(d[i] - 138) < 10 && Math.abs(d[i + 1] - 144) < 10 && Math.abs(d[i + 2] - 151) < 10) grey++;
+          if (Math.abs(d[i] - 242) < 12 && Math.abs(d[i + 1] - 179) < 12 && Math.abs(d[i + 2] - 61) < 12) accent++;
+          if (Math.abs(d[i] - 129) < 8 && Math.abs(d[i + 1] - 100) < 8 && Math.abs(d[i + 2] - 43) < 8) half++;   // ACCENT at 0.5 on BACKGROUND
+        }
+        out.push({ grey: grey, accent: accent, half: half });
+      }
+      return { steps: r.steps, px: out }; })()`);
+  check('a T12 scene: the figures, then one whole and one half figure in ACCENT on the background, their grey figures gone', r12.steps === 2
+    && r12.px[0].grey > 5000 && r12.px[0].accent === 0 && r12.px[1].accent > 20 && r12.px[1].half > 20 && r12.px[1].grey < r12.px[0].grey, r12);
+  console.log('slides_test: scene T12 pixels ' + JSON.stringify(r12.px));
+
   // ---- the Write screen: drawn when the page saves by itself (0.35; on Save before), saved through the bridge, previewed; removed when the slide goes ----
   const film = { version: 1, id: 'fsl1', title: 'Slajdy', length: 60, rate: 1.47, created: 'x', updated: 'x',
     sections: [{ kind: 'intro', text: 'Dzień dobry.', key: 'intro' }, { kind: 'middle', text: 'Trzy rzeczy.', key: 'sabc' }, { kind: 'outro', text: 'Do widzenia.', key: 'outro' }] };

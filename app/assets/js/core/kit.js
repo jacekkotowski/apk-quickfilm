@@ -161,11 +161,13 @@
     g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke();
   }
   // The frame at step `upto` (0-based), that step's shapes faded in to t (0..1; the desktop's FadeIn), the earlier
-  // steps whole.
+  // steps whole. 0.43: a shape with `until` = k is not drawn from step k on (T12's dots that become figures; way A's
+  // Transform comes later, so for now it goes at once).
   function draw(g, scene, upto, t) {
+    var on = function (s) { if (!(s.until != null && upto >= s.until)) shape(g, s); };
     g.globalAlpha = 1; g.fillStyle = BACKGROUND; g.fillRect(0, 0, W, H);
-    (scene.background || []).forEach(function (s) { shape(g, s); });
-    for (var i = 0; i < upto; i++) scene.steps[i].forEach(function (s) { shape(g, s); });
+    (scene.background || []).forEach(on);
+    for (var i = 0; i < upto; i++) scene.steps[i].forEach(on);
     g.globalAlpha = Math.max(0, Math.min(1, t)); (scene.steps[upto] || []).forEach(function (s) { shape(g, s); }); g.globalAlpha = 1;
   }
   // Way A (plan §4): step `step`'s fade as n PNG frames 1080x1920 (n = 24: 1 s). Returns the count, their bytes and
