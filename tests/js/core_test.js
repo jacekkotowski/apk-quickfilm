@@ -61,6 +61,22 @@ test('Polish letters survive the split exactly', function () {
   assert.strictEqual(s[1].text, PL.toUpperCase() + ' środek');
   assert.strictEqual(s[2].text, PL);
 });
+test('a paste with no blank line is split at every line break', function () {
+  var s = F.split('Hi there.\r\nFirst point.\n  Second point.  \nBye.', { intro: true, outro: true });
+  assert.deepStrictEqual(s.map(function (x) { return x.kind + ':' + x.text; }), ['intro:Hi there.', 'middle:First point.', 'middle:Second point.', 'outro:Bye.']);
+});
+test('his 11-line paste of 2026-12-22 becomes 11 sections, the first the intro and the last the outro', function () {
+  var lines = ['Repeated thoughts\u200b carve grooves.', 'A wandering mind is unhappy.', 'Stop it with two steps.', 'There are four steps.', 'One: acknowledge it.',
+    'Two: feel it.', 'Three: uncouple it.', 'Four: turn it useful.', 'Widen your perspective.', 'Pick one to three goals.', 'Finally, four rules.'];
+  var s = F.split(lines.join('\n'), { intro: true, outro: true });
+  assert.strictEqual(s.length, 11);
+  assert.strictEqual(s[0].text, 'Repeated thoughts carve grooves.');
+  assert.strictEqual(s[10].kind + ':' + s[10].text, 'outro:Finally, four rules.');
+});
+test('zero-width spaces are dropped from his text', function () {
+  assert.strictEqual(F.clean('a\u200bb \u200bc'), 'ab c');
+  assert.strictEqual(F.countWords('\u200b \u200b'), 0);
+});
 test('the split never changes a word', function () {
   var text = 'Ala ma kota, a kot ma Alę.\nDrugi wiersz — z myślnikiem.\n\nŹdźbło trawy (5 cm) i „cudzysłów”.\n\nKoniec!';
   var words = F.wordsOf(text).map(function (w) { return w.word; });

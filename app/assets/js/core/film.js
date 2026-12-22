@@ -21,7 +21,7 @@
   // Line ends to \n and letters to their composed form (NFC): "a" + combining ogonek becomes "ą".
   // Neither changes a word; both make counting, captions and the desktop see the same letters.
   function clean(text) {
-    var t = String(text == null ? '' : text).replace(/\r\n?/g, '\n');
+    var t = String(text == null ? '' : text).replace(/\r\n?/g, '\n').replace(/\u200b/g, '');
     return t.normalize ? t.normalize('NFC') : t;
   }
 
@@ -79,12 +79,14 @@
     return n;
   }
 
-  // Pasted text -> sections. One paragraph = one section.
+  // Pasted text -> sections. One paragraph = one section; a paste with no blank line at all is split at every line
+  // break (0.45: his phone's paste of 2026-12-22 had 11 lines and no blank line, so it was one section).
   // opts.intro: the first paragraph is the intro. opts.outro: the last paragraph is the outro.
   // Without them every paragraph is a middle section and the intro / outro stay empty.
   function split(text, opts) {
     opts = opts || {};
     var ps = paragraphs(text), intro = '', outro = '';
+    if (ps.length === 1) ps = ps[0].split('\n').map(function (p) { return p.trim(); }).filter(function (p) { return p.length > 0; });
     if (opts.intro && ps.length) intro = ps.shift();
     if (opts.outro && ps.length) outro = ps.pop();
     var mid = ps.length ? ps : [''];
@@ -463,6 +465,21 @@
     return { folder: folderName(film.title), slug: slug(film.title), files: files, notes: notes };
   }
 
+  // ---- the INPUT of the ☢️ requests (Write, Cut, Slides), exactly as the phone sends it (0.45: moved here from write.js so
+  // tests/live sends the same text to the real Gemini) ----
+  function marker(film, i) { var k = film.sections[i].kind; return k === 'intro' ? 'intro' : k === 'outro' ? 'outro' : String(i); }
+  // His whole text, each section under its marker ([intro], [1] ... [outro]), exactly as he wrote it.
+  function scriptText(film) { return film.sections.map(function (s, i) { return '[' + marker(film, i) + ']\n' + s.text; }).join('\n\n'); }
+  function aiInput(film, task) {
+    var allowed = budget(film).total.allowed, rate = film.rate || RATE, n = film.sections.length - 2;
+    if (task === 'scene') return 'FORMAT: json\nSECTIONS ([intro] [1] \u2026 [outro], my narration, fixed: never change, cut or add a word; a picture for [1] to [' + n + '] only):\n' + scriptText(film);
+    if (task === 'cut') return 'FORMAT: json\nTARGET: ' + film.length + ' seconds = ' + allowed + ' words (the total must be at most ' + allowed + ' words)\nRATE (words/s, if known): ' + rate + '\nSCRIPT ([intro] [1] \u2026 [outro]):\n' + scriptText(film);
+    return 'FORMAT: json\nLENGTH: ' + (allowed == null ? 'none' : allowed + ' words') + '\nRATE (words/s, if known): ' + rate
+      + '\nPURPOSE AND AUDIENCE: (not given)\nPICTURES (in order, a few words each; or "decide"): one per point of my draft, in my order. My draft has '
+      + n + ' sections, [1] to [' + n + ']; a section of mine holding several points is split, one point per section, and two of my points are never merged.'
+      + ' Answer every section with words; never a section with no words or "-".\nNOTES / DRAFT:\n' + scriptText(film);
+  }
+
   // Text -> UTF-8 bytes (for tests and for a browser download). No BOM.
   function utf8(text) {
     if (typeof TextEncoder !== 'undefined') return new TextEncoder().encode(text);
@@ -476,6 +493,6 @@
     SLIDE_KINDS: SLIDE_KINDS, CODE_MAX: CODE_MAX, parseChart: parseChart, parseDiagram: parseDiagram, setSlide: setSlide, autoSlide: autoSlide, slideOf: slideOf, numbersIn: numbersIn,
     PHOTO_MOVES: PHOTO_MOVES, setPhoto: setPhoto, COVER_KEY: COVER_KEY, setCover: setCover,
     longCodeLines: longCodeLines, slideProblems: slideProblems, codeProposal: codeProposal, allowance: allowance, budget: budget, toJSON: toJSON, fromJSON: fromJSON,
-    folderName: folderName, slug: slug, exportFiles: exportFiles, utf8: utf8 };
+    folderName: folderName, slug: slug, exportFiles: exportFiles, utf8: utf8, scriptText: scriptText, aiInput: aiInput };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.QFFilm = api;
 })(typeof self !== 'undefined' ? self : this);

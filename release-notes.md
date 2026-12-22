@@ -1,7 +1,7 @@
-## QuickFilm 0.44: ☢️ Slides, a sequence in time
+## QuickFilm 0.45: a pasted text is split into sections again
 
-- **New picture for ☢️ Slides: a sequence in time** (the desktop's recipe T10, as on the screening film's "week 12 flagged, week 15 needle, week 17 result"). One event a cue word: an amber dot on a vertical line, its label beside it, drawn to scale, so a longer wait is a longer line.
-- The scale is chosen so the two closest events are one row apart, as on the desktop; events far apart in time then run into the captions' quarter, and that is named (pick fewer events). Times must be numbers from your text, rising.
-- The other pictures are unchanged. The moves between steps (frames) still come in a later version.
+- **Split now works on a paste with no blank lines.** Before, Split cut only at blank lines, so your 11-line paste (one point a line, no blank line) became ONE section of 326 words, all of it in the intro. Now a paste with no blank line at all is split at every line break: your paste becomes the intro, 9 sections and the outro. A paste with blank lines splits at the blank lines, as before.
+- Zero-width spaces (invisible characters some apps put into copied text) are dropped from your text.
+- The text sent to Gemini by ☢️ Write, ☢️ Cut and ☢️ Slides is built in one place (`film.js`), so the PC can send exactly what the phone sends.
 
-**Not tested on a phone, and not tested against the real Gemini: the PC tests use made-up answers.**
+Tested: the PC suite, and your pasted text of 2026-12-22 run through the split. **Not tested on a phone.**

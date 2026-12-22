@@ -669,17 +669,7 @@
   var TASKS = { write: 'Write', cut: 'Cut', scene: 'Slides' };
   function aiBusy(on) { ['b-ai-write', 'b-ai-cut', 'b-ai-slides'].forEach(function (id) { var b = $(id); if (b) b.disabled = on; }); }
   function aiMsg(text, cls) { var m = $('ai-msg'); m.textContent = text; m.className = 'small ' + (cls || ''); }
-  function marker(i) { var k = film.sections[i].kind; return k === 'intro' ? 'intro' : k === 'outro' ? 'outro' : String(i); }
-  // His whole text, each section under its marker ([intro], [1] ... [outro]), exactly as he wrote it.
-  function scriptText() { return film.sections.map(function (s, i) { return '[' + marker(i) + ']\n' + s.text; }).join('\n\n'); }
-  function aiInput(task) {
-    var allowed = F.budget(film).total.allowed, rate = film.rate || F.RATE;
-    if (task === 'cut') return 'FORMAT: json\nTARGET: ' + film.length + ' seconds = ' + allowed + ' words (the total must be at most ' + allowed + ' words)\nRATE (words/s, if known): ' + rate + '\nSCRIPT ([intro] [1] \u2026 [outro]):\n' + scriptText();
-    return 'FORMAT: json\nLENGTH: ' + (allowed == null ? 'none' : allowed + ' words') + '\nRATE (words/s, if known): ' + rate
-      + '\nPURPOSE AND AUDIENCE: (not given)\nPICTURES (in order, a few words each; or "decide"): one per point of my draft, in my order. My draft has '
-      + (film.sections.length - 2) + ' sections, [1] to [' + (film.sections.length - 2) + ']; a section of mine holding several points is split, one point per section, and two of my points are never merged.'
-      + ' Answer every section with words; never a section with no words or "-".\nNOTES / DRAFT:\n' + scriptText();
-  }
+  function aiInput(task) { return F.aiInput(film, task); }   // 0.45: in film.js, so the live Gemini test sends the same
   function askAi(task) {
     $('ai-out').textContent = '';
     if (!window.Android || !window.Android.geminiAsk) { aiMsg('AI help needs the phone.', 'bad'); return; }
@@ -803,10 +793,7 @@
   // from his text or computed, cue words in his text in order, the frame); a section's slide changes on its Accept only,
   // and Accept is closed while anything is wrong. His text is sent word for word and never changed. ----
   var Q = window.QFScene, KIT = window.QFKit;
-  function slidesInput() {
-    var n = film.sections.length - 2;
-    return 'FORMAT: json\nSECTIONS ([intro] [1] \u2026 [outro], my narration, fixed: never change, cut or add a word; a picture for [1] to [' + n + '] only):\n' + scriptText();
-  }
+  function slidesInput() { return F.aiInput(film, 'scene'); }
   function askSlides() {
     $('ai-out').textContent = '';
     if (!window.Android || !window.Android.geminiAsk) { aiMsg('AI help needs the phone.', 'bad'); return; }
