@@ -139,6 +139,23 @@ public class AiT {
         eq("both are listed", "2 kept,3 dropped", changesOf(missing));
         eq("an answer without sections is refused", "GeminiException:Gemini's answer has no sections", thrown(() -> Gemini.appAnswer("{\"changed\":[]}", in)));
 
+        // ---- 0.45: Write answers a free list of sections (intro, then as many as his points, then outro); Cut keeps his ids ----
+        String wr = Gemini.writeRequest("# write\nRules.\n\n## INPUT\n\n```\nFORMAT: text\n```\n", in);
+        java.util.Map<String, Object> wsch = Json.obj(Json.obj(Json.obj(Json.parse(wr)).get("generationConfig")).get("responseSchema"));
+        java.util.Map<String, Object> wsec = Json.obj(Json.obj(wsch.get("properties")).get("sections"));
+        eq("Write's sections are a list of id and text, not his ids as keys", "ARRAY [id, text]", wsec.get("type") + " " + Json.obj(Json.obj(wsec.get("items")).get("properties")).keySet());
+        eq("Write's request still needs his section markers", "IllegalArgumentException:no sections in the input", thrown(() -> Gemini.writeRequest("p", "FORMAT: json\nno markers")));
+        String split = Gemini.writeAnswer("{\"changed\":[],\"sections\":[{\"id\":\"intro\",\"text\":\"Hi.\"},{\"id\":\"1\",\"text\":\"First point.\"},"
+                + "{\"id\":\"2\",\"text\":\"Second line.\"},{\"id\":\"3\",\"text\":\"Third point.\"},{\"id\":\"outro\",\"text\":\"Bye.\"}]}", in);
+        eq("Write may split one of his sections into two: the new section is kept, not dropped", "intro:Hi.|1:First point.|2:Second line.|3:Third point.|outro:Bye.", idsTexts(split));
+        String renum = Gemini.writeAnswer("{\"changed\":[],\"sections\":[{\"id\":\"outro\",\"text\":\"Bye.\"},{\"id\":\"1a\",\"text\":\"A.\"},{\"id\":\"x\",\"text\":\"-\"},"
+                + "{\"id\":\"7\",\"text\":\"B.\"},{\"id\":\"intro\",\"text\":\"Hi.\"}]}", in);
+        eq("Write's middle sections are numbered again 1..n in the order given, intro first, outro last, an empty one left out", "intro:Hi.|1:A.|2:B.|outro:Bye.", idsTexts(renum));
+        eq("the left-out empty section is listed", "x dropped", changesOf(renum));
+        String noIntro = Gemini.writeAnswer("{\"changed\":[],\"sections\":[{\"id\":\"1\",\"text\":\"A.\"}]}", in);
+        eq("an intro or outro Write left out keeps his text", "intro:Hi there.|1:A.|outro:Bye.", idsTexts(noIntro));
+        eq("a Write answer with no middle section is refused", "GeminiException:Gemini's answer has no middle sections", thrown(() -> Gemini.writeAnswer("{\"changed\":[],\"sections\":[{\"id\":\"intro\",\"text\":\"Hi.\"}]}", in)));
+
         // ---- 0.20: the Code button. Gemini fills A, B and the cross word of one code slide from his section's text ----
         String cin = "FORMAT: json\nLENGTH: none\nNOTES: one slide.\nMY NARRATION OF THIS SLIDE (fixed, word for word):\nNajpierw pętla. Potem wektor.";
         String cr = Gemini.codeRequest("# columns\nRules.\n\n## INPUT\n\n```\nFORMAT: text\nLENGTH:\n```\n", cin);

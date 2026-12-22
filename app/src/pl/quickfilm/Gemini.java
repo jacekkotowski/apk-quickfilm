@@ -324,6 +324,60 @@ final class Gemini {
         return "{\"changed\":[" + ch + "],\"sections\":[" + sb + "]}";
     }
 
+    // ---- 0.45: Write answers a free list of sections. Before, his ids were the schema's only keys and a new one was dropped,
+    // so Write could not split a section holding several points, whatever write.md said (his phone, 2026-12-22). ----
+
+    /** Write's answer shape: the changes, then a list of {id, text}: intro, 1 .. n (as many as his points), outro. */
+    static String writeSchema() {
+        return "{\"type\":\"OBJECT\",\"properties\":{" + CHANGED + ","
+                + "\"sections\":{\"type\":\"ARRAY\",\"items\":{\"type\":\"OBJECT\",\"properties\":{\"id\":{\"type\":\"STRING\",\"description\":\"intro, 1, 2, ... n, outro\"},"
+                + "\"text\":{\"type\":\"STRING\"}},\"required\":[\"id\",\"text\"],\"propertyOrdering\":[\"id\",\"text\"]}}},"
+                + "\"required\":[\"changed\",\"sections\"],\"propertyOrdering\":[\"changed\",\"sections\"]}";
+    }
+
+    /** Write from the app: his prompt, the filled INPUT, the free-list schema. */
+    static String writeRequest(String promptText, String input) {
+        if (sectionIds(input).isEmpty()) throw new IllegalArgumentException("no sections in the input");
+        String t = withoutInputTemplate(promptText).replaceAll("\\s+$", "") + "\n\n## INPUT (filled in; answer as FORMAT: json)\n\n" + input;
+        if (t.length() > MAX_TEXT) throw new IllegalArgumentException("too long");
+        return "{\"contents\":[{\"parts\":[{\"text\":\"" + esc(t) + "\"}]}],\"generationConfig\":{\"responseMimeType\":\"application/json\",\"responseSchema\":"
+                + writeSchema() + "}}";
+    }
+
+    /**
+     * Gemini's Write answer as the page reads it: {"changed": [...], "sections": [intro, 1 .. n, outro]}. The middle sections
+     * are numbered again in the order given; an empty one ("-" or blank) is left out and listed; an intro or outro left out or
+     * empty keeps his text. No middle section at all is refused.
+     */
+    static String writeAnswer(String text, String input) throws GeminiException {
+        Map<String, Object> o = Json.obj(parseOrNull(stripFences(text == null ? "" : text)));
+        if (o == null) throw new GeminiException("Gemini's answer could not be read");
+        List<Object> secs = Json.list(o.get("sections"));
+        if (secs == null) throw new GeminiException("Gemini's answer has no sections");
+        Map<String, String> his = sectionTexts(input);
+        StringBuilder ch = changes(o);
+        String intro = null, outro = null;
+        List<String> mids = new java.util.ArrayList<>();
+        for (Object s : secs) {
+            Map<String, Object> m = Json.obj(s);
+            if (m == null) continue;
+            String id = Json.str(m, "id").trim().toLowerCase(java.util.Locale.ROOT), t = Json.str(m, "text").trim();
+            boolean empty = t.isEmpty() || t.equals("-");
+            if (id.equals("intro")) { if (intro == null && !empty) intro = t; continue; }
+            if (id.equals("outro")) { if (outro == null && !empty) outro = t; continue; }
+            if (empty) ch.append(ch.length() > 0 ? "," : "").append("{\"where\":\"").append(esc(id))
+                    .append("\",\"what\":\"dropped\",\"was\":\"\",\"why\":\"Gemini left this section empty; left out\"}");
+            else mids.add(t);
+        }
+        if (mids.isEmpty()) throw new GeminiException("Gemini's answer has no middle sections");
+        if (intro == null) intro = his.containsKey("intro") ? his.get("intro") : "";
+        if (outro == null) outro = his.containsKey("outro") ? his.get("outro") : "";
+        StringBuilder sb = new StringBuilder("{\"id\":\"intro\",\"text\":\"" + esc(intro) + "\"}");
+        for (int i = 0; i < mids.size(); i++) sb.append(",{\"id\":\"").append(i + 1).append("\",\"text\":\"").append(esc(mids.get(i))).append("\"}");
+        sb.append(",{\"id\":\"outro\",\"text\":\"").append(esc(outro)).append("\"}");
+        return "{\"changed\":[" + ch + "],\"sections\":[" + sb + "]}";
+    }
+
     /** The model's text from a generateContent answer, or a GeminiException with a short message. */
     static String replyText(int code, String body, String model) throws GeminiException {
         Object root = parseOrNull(body == null ? "" : body);

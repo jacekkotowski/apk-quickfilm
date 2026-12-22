@@ -627,6 +627,8 @@ public class MainActivity extends Activity {
                         if ("columns.md".equals(name)) answer = Gemini.codeAnswer(Gemini.ask(key, model, Gemini.codeRequest(prompt, in), UA));
                         // 0.40: "scene" is the Slides button (a scene spec for each middle section; the page checks it).
                         else if ("scene.md".equals(name)) answer = Gemini.sceneAnswer(Gemini.ask(key, model, Gemini.sceneRequest(prompt, in), UA), in);
+                        // 0.45: Write answers a free list of sections (it may split his); Cut keeps his sections.
+                        else if ("write.md".equals(name)) answer = Gemini.writeAnswer(Gemini.ask(key, model, Gemini.writeRequest(prompt, in), UA), in);
                         else answer = Gemini.appAnswer(Gemini.ask(key, model, Gemini.appRequest(prompt, in), UA), in);
                         ev.put("t", "done"); ev.put("answer", answer);
                         Log.i(TAG, "QF gemini done " + task);
