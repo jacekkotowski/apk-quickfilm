@@ -226,8 +226,9 @@ final class Gemini {
     /** One section's scene spec, in Gemini's dialect. */
     static String sceneSpecSchema() {
         String s = "{\"type\":\"STRING\"}", list = "{\"type\":\"ARRAY\",\"items\":{\"type\":\"STRING\"}}";
-        String[] order = {"idea", "recipe", "why", "title", "numbers", "n", "k", "label", "spread", "a_value", "a_words", "b_value", "b_words", "scale_low", "scale_high", "unit", "rows", "formula", "result", "said", "said_by", "truth", "truth_by", "times", "labels", "steps"};
+        String[] order = {"id", "idea", "recipe", "why", "title", "numbers", "n", "k", "label", "spread", "a_value", "a_words", "b_value", "b_words", "scale_low", "scale_high", "unit", "rows", "formula", "result", "said", "said_by", "truth", "truth_by", "times", "labels", "steps"};
         return "{\"type\":\"OBJECT\",\"properties\":{"
+                + "\"id\":{\"type\":\"STRING\",\"description\":\"the section's number as in the INPUT: [1] is 1\"},"
                 + "\"idea\":{\"type\":\"STRING\",\"description\":\"the one idea of the section, one sentence\"},"
                 + "\"recipe\":{\"type\":\"STRING\",\"enum\":" + strEnum(SCENE_RECIPES) + "},"
                 + "\"why\":{\"type\":\"STRING\",\"description\":\"with recipe none: why no recipe fits\"},"
@@ -240,16 +241,13 @@ final class Gemini {
                 + "\"said\":" + s + ",\"said_by\":" + s + ",\"truth\":" + s + ",\"truth_by\":" + s + ",\"times\":" + list + ",\"labels\":" + list + ","
                 + "\"steps\":{\"type\":\"ARRAY\",\"items\":{\"type\":\"OBJECT\",\"properties\":{\"cue\":{\"type\":\"STRING\",\"description\":\"words copied exactly from his narration\"},"
                 + "\"show\":" + s + "},\"required\":[\"cue\",\"show\"],\"propertyOrdering\":[\"cue\",\"show\"]}}},"
-                + "\"required\":[\"idea\",\"recipe\",\"steps\"],\"propertyOrdering\":" + strEnum(order) + "}";
+                + "\"required\":[\"id\",\"idea\",\"recipe\",\"steps\"],\"propertyOrdering\":" + strEnum(order) + "}";
     }
 
-    /** The Slides answer's shape: one spec per middle section of his, each required. */
+    /** The Slides answer's shape: a list of specs, each naming its section (0.45: one shape for any number of sections; one
+     * copy per section made Gemini refuse 8 sections and up, HTTP 400 "too many states"). ids is kept for the callers. */
     static String sceneSchema(List<String> ids) {
-        StringBuilder p = new StringBuilder();
-        String spec = sceneSpecSchema();
-        for (String id : ids) p.append(p.length() > 0 ? "," : "").append('"').append(esc(id)).append("\":").append(spec);
-        return "{\"type\":\"OBJECT\",\"properties\":{\"sections\":{\"type\":\"OBJECT\",\"properties\":{" + p + "},\"required\":" + strList(ids)
-                + ",\"propertyOrdering\":" + strList(ids) + "}},\"required\":[\"sections\"]}";
+        return "{\"type\":\"OBJECT\",\"properties\":{\"sections\":{\"type\":\"ARRAY\",\"items\":" + sceneSpecSchema() + "}},\"required\":[\"sections\"]}";
     }
 
     /** The Slides request: his scene prompt without its INPUT template, the filled INPUT (his whole script), the scene schema. */
@@ -286,6 +284,11 @@ final class Gemini {
         Map<String, Object> o = Json.obj(parseOrNull(stripFences(text == null ? "" : text)));
         if (o == null) throw new GeminiException("Gemini's answer could not be read");
         Map<String, Object> secs = Json.obj(o.get("sections"));
+        List<Object> list = Json.list(o.get("sections"));
+        if (secs == null && list != null) {   // 0.45: a list of specs, each with its id; the first one for an id counts
+            secs = new java.util.LinkedHashMap<>();
+            for (Object x : list) { Map<String, Object> m = Json.obj(x); if (m != null && !secs.containsKey(Json.str(m, "id").trim())) secs.put(Json.str(m, "id").trim(), m); }
+        }
         if (secs == null) throw new GeminiException("Gemini's answer has no sections");
         StringBuilder sb = new StringBuilder();
         for (String id : middleIds(input)) {

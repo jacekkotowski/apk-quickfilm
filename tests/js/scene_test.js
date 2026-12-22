@@ -48,6 +48,13 @@ check('T02 draws all n dots, the k cases in SICK, spread among them', p02.scene.
   && (function (ys) { return Math.max.apply(null, ys) - Math.min.apply(null, ys) > 4; })(p02.scene.steps[0][1].points.map(function (q) { return q[1]; })), p02.scene.steps[0][1].points.slice(0, 3));
 check('the cases are spread the same way every time (a fixed seed), so a kept slide draws the same', JSON.stringify(Q.proposal(t02, said, measure).scene) === JSON.stringify(p02.scene));
 check('the title is in the background, at TITLE_FONT or smaller, under TOP', p02.scene.background[0].t === 'text' && p02.scene.background[0].size <= 80);
+// 0.45, live Gemini 2026-12-22: "19 of 518", cases not spread, was closed by "dots runs past the side (-4.17 .. 3.41)":
+// over 400 dots a case is drawn a pitch wide, so a case in the first or last column stuck out of the frame.
+const said518 = 'Out of 518 positive results, only 19 are actually correct.';
+[false, true].forEach(function (sp) {
+  const p518 = Q.proposal({ recipe: 'T02', idea: 'x', n: '518', k: '19', label: '19 of 518', spread: sp, numbers: [], steps: [{ cue: '518', show: '' }] }, said518, measure);
+  check('T02 with 518 dots and big case dots stays inside the frame (spread ' + sp + ')', p518.problems.length === 0, p518.problems);
+});
 check('T02 with k over n is named', has(Q.proposal(Object.assign({}, t02, { n: '20', k: '10 000' }), said, measure).problems, /k .* more than n/));
 check('T02 with more than 10,000 dots is named (one dot a person, the kit draws at most 10,000)', has(Q.proposal(Object.assign({}, t02, { n: '20000' }), 'Na 20000 kobiet 20 ma.', measure).problems, /at most 10,000/));
 check('T02 with n not in his text is named', has(Q.proposal(Object.assign({}, t02, { n: '5000' }), said, measure).problems, /"5000" is not in your text/));

@@ -147,8 +147,10 @@
     if (title) bg.push(K.title(title, measure));
     if (slide.recipe === 'T02') {
       var label = String(p.label || '').trim(), top = PLACE.gridTop[u], height = top - PLACE.gridBottom[label ? 1 : 0];
-      var g = K.pitchFor(p.n, 2 * K.SIDE, height);
-      steps = R.T02({ n: p.n, k: p.k, top: top, height: height, cases: p.spread ? spread(p.n, p.k) : null, caseDot: p.n > 400 ? g.pitch : null });
+      // Over 400 dots a case is drawn a pitch wide: the grid leaves half a pitch free at each side for it (0.45, it stuck out).
+      var big = p.n > 400, g = K.pitchFor(p.n, 2 * K.SIDE, height), w = big ? 2 * K.SIDE - g.pitch : 2 * K.SIDE;
+      if (big) g = K.pitchFor(p.n, w, height);
+      steps = R.T02({ n: p.n, k: p.k, top: top, width: w, height: height, cases: p.spread ? spread(p.n, p.k) : null, caseDot: big ? g.pitch : null });
       if (label) steps[0].push(K.text(label, 0, PLACE.label));
     } else if (slide.recipe === 'T05') {
       var dec = Number.isInteger(p.a.value) && Number.isInteger(p.b.value) ? 0 : 1;

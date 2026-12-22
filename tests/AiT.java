@@ -186,9 +186,16 @@ public class AiT {
         String sr = Gemini.sceneRequest("# scene\nRules.\n\n## INPUT\n\n```\nFORMAT: text\n```\n", sin);
         java.util.Map<String, Object> ssch = Json.obj(Json.obj(Json.obj(Json.parse(sr)).get("generationConfig")).get("responseSchema"));
         java.util.Map<String, Object> ssec = Json.obj(Json.obj(ssch.get("properties")).get("sections"));
-        eq("the Slides answer has a spec for each middle section only, all required, in his order", "[1, 2]|[1, 2]", ssec.get("required") + "|" + ssec.get("propertyOrdering"));
-        java.util.Map<String, Object> one = Json.obj(Json.obj(ssec.get("properties")).get("1"));
-        eq("a spec names the idea, the recipe and its steps, all required", "[idea, recipe, steps]", String.valueOf(one.get("required")));
+        // 0.45: the specs are a list with the section's id, not one copy of the spec per section: with his 9 sections the
+        // live Gemini refused the old schema (HTTP 400 "too many states", 8 middle sections and up).
+        eq("the Slides answer is a list of specs, one shape whatever the number of sections", "ARRAY", String.valueOf(ssec.get("type")));
+        java.util.Map<String, Object> one = Json.obj(ssec.get("items"));
+        eq("a spec names its section, the idea, the recipe and its steps, all required", "[id, idea, recipe, steps]", String.valueOf(one.get("required")));
+        StringBuilder many = new StringBuilder("FORMAT: json\nSECTIONS:\n[intro]\nHi.");
+        for (int i = 1; i <= 30; i++) many.append("\n\n[").append(i).append("]\nPoint ").append(i).append('.');
+        int len9 = Gemini.sceneSchema(Gemini.middleIds(sin)).length(), len30 = Gemini.sceneSchema(Gemini.middleIds(many + "\n\n[outro]\nBye.")).length();
+        eq("the schema is as long for 30 sections as for 2", len9, len30);
+        yes("each spec's id is his section's number from the INPUT", partText(sr).contains("[1]") && String.valueOf(Json.obj(Json.obj(one.get("properties")).get("id")).get("description")).contains("[1]"));
         eq("the recipe is one of the closed list, or none (0.41: T08 a formula, 0.42: T11 said vs truth, 0.43: T12 people, 0.44: T10 a sequence in time)", "[T02, T05, T07, T08, T10, T11, T12, none]", String.valueOf(Json.obj(Json.obj(one.get("properties")).get("recipe")).get("enum")));
         eq("a T11 spec has what is said, who says it, the truth and its label as text fields", "STRING|STRING|STRING|STRING",
             Json.obj(Json.obj(one.get("properties")).get("said")).get("type") + "|" + Json.obj(Json.obj(one.get("properties")).get("said_by")).get("type") + "|"
@@ -211,6 +218,9 @@ public class AiT {
             Json.str(s1, "recipe") + "|" + Json.str(s1, "n") + "|" + s1.get("spread") + "|" + Json.str(Json.obj(Json.list(s1.get("numbers")).get(0)), "formula") + "|"
             + String.join(",", new String[]{Json.str(Json.list(Json.obj(Json.list(s1.get("numbers")).get(0)).get("inputs")).get(0)), Json.str(Json.list(Json.obj(Json.list(s1.get("numbers")).get(0)).get("inputs")).get(1))}) + "|"
             + Json.str(Json.obj(Json.list(s1.get("steps")).get(0)), "cue"));
+        String sl = Gemini.sceneAnswer("{\"sections\":[{\"id\":\"2\",\"idea\":\"y\",\"recipe\":\"none\",\"steps\":[]},{\"id\":\"1\",\"idea\":\"x\",\"recipe\":\"T07\",\"rows\":[\"a\"],\"steps\":[]},{\"id\":\"9\",\"recipe\":\"T02\"}]}", sin);
+        java.util.List<Object> sll = Json.list(Json.obj(Json.parse(sl)).get("sections"));
+        eq("a list answer comes back in his order by id, a made-up id dropped", "1:T07,2:none", Json.str(Json.obj(sll.get(0)), "id") + ":" + Json.str(Json.obj(sll.get(0)), "recipe") + "," + Json.str(Json.obj(sll.get(1)), "id") + ":" + Json.str(Json.obj(sll.get(1)), "recipe") + (sll.size() == 2 ? "" : " +"));
         String sm = Gemini.sceneAnswer("{\"sections\":{\"1\":{\"idea\":\"x\",\"recipe\":\"T07\",\"rows\":[\"a\"],\"steps\":[{\"cue\":\"Na\",\"show\":\"\"}]}}}", sin);
         java.util.Map<String, Object> s2 = Json.obj(Json.list(Json.obj(Json.parse(sm)).get("sections")).get(1));
         eq("a section Gemini left out comes back as no picture, with the reason", "2|none|Gemini left this section out", Json.str(s2, "id") + "|" + Json.str(s2, "recipe") + "|" + Json.str(s2, "why"));

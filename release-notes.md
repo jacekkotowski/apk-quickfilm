@@ -1,7 +1,6 @@
-## QuickFilm 0.48: the Write and Cut prompts rewritten
+## QuickFilm 0.49: ☢️ Slides works on longer films
 
-- **write.md**: Write cuts your text into sections, one point per section, and keeps your words. It no longer shortens your draft to the length (Cut does that), every change must be listed, and the parts of one exercise stay one section.
-- **cut.md**: each section's new text comes only from that same section (no texts moved between sections), a cut order (repeats, background, announcing sentences, then shortening), no telegraph style, every change listed.
-- If you saved your own version of write.md or cut.md in Settings, yours is still used: press "Restore original" to get these.
+- **☢️ Slides failed on any film with 8 or more middle sections**: Gemini refused the request (HTTP 400, "too many states"), because the answer's shape repeated the full slide description once per section. Now it is one list, the same size for any number of sections.
+- **A share of more than 400 dots ran off the frame** when the cases sat at the edge (Gemini's "19 of 518" was closed by "dots runs past the side"). The grid now leaves room for the larger case dots.
 
-Tested against the real Gemini on your paste: Write kept 326 of 326 words (flash-lite) and 321 of 326 (3.5-flash, dashes to commas). Cut at 3 min fitted with both models. Not tested on a phone.
+Tested against the real Gemini: your 9-section text now gets an answer. Every section is "no recipe", because the recipes draw numbers and your text has none, so each keeps its simple slide. A numbers script (the Down syndrome example): 5 of 5 slides can be accepted with gemini-3.5-flash, 3 of 5 with flash-lite (it gives too few steps). Not tested on a phone.
