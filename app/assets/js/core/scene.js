@@ -64,7 +64,9 @@
     problems.push(where + ': "' + t + '" is not in your text, nor computed before it.');
     return null;
   }
-  function compute(numbers, said) {
+  // script (0.51, his yes): the whole film's text; a number may come from any section of it.
+  function compute(numbers, said, script) {
+    if (script) said = String(said || '') + '\n' + script;
     var values = {}, problems = [];
     (numbers || []).forEach(function (nb) {
       nb = nb || {};
@@ -205,7 +207,11 @@
 
   // ---- Gemini's spec for one section -> {slide, scene, problems}; slide null when there is nothing to accept ----
   function strs(a) { return Array.isArray(a) ? a.map(function (x) { return String(x == null ? '' : x); }) : []; }
-  function proposal(spec, said, measure) {
+  // said = his words of this section (cue words come from it); script (0.51, his yes) = the whole film's text, where the
+  // numbers may come from; without it, only this section's numbers.
+  function proposal(spec, said, measure, script) {
+    var cueText = said;
+    if (script) said = String(said || '') + '\n' + script;
     spec = spec || {};
     var recipe = String(spec.recipe || '').trim(), problems = [];
     if (!recipe || recipe === 'none') return { slide: null, scene: null, problems: ['Gemini found no picture for this section' + (spec.why ? ' (' + spec.why + ')' : '') + '; it keeps its simple slide.'] };
@@ -277,10 +283,10 @@
     var steps = Array.isArray(spec.steps) ? spec.steps : [], cues = steps.map(function (s) { return String(s && s.cue || '').trim(); });
     var slide = { kind: 'scene', idea: String(spec.idea || '').trim(), recipe: recipe, title: title, params: params, cues: cues,
       shows: steps.map(function (s) { return String(s && s.show || '').trim(); }) };
-    if (blocked) return { slide: null, scene: null, problems: problems.concat(cueProblems(cues, said)) };
+    if (blocked) return { slide: null, scene: null, problems: problems.concat(cueProblems(cues, cueText)) };
     var need = RECIPES[recipe].steps(params);
     if (cues.length !== need) problems.push(recipe + ' has ' + need + (need === 1 ? ' step' : ' steps') + ', the answer ' + cues.length + '.');
-    problems = problems.concat(cueProblems(cues, said));
+    problems = problems.concat(cueProblems(cues, cueText));
     var scene = build(slide, measure);
     problems = problems.concat(K.problems(scene, measure), overlaps(scene, measure), moving(scene));
     return { slide: slide, scene: scene, problems: problems };

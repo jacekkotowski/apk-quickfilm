@@ -57,6 +57,12 @@ const said518 = 'Out of 518 positive results, only 19 are actually correct.';
 });
 check('T02 with k over n is named', has(Q.proposal(Object.assign({}, t02, { n: '20', k: '10 000' }), said, measure).problems, /k .* more than n/));
 check('T02 with more than 10,000 dots is named (one dot a person, the kit draws at most 10,000)', has(Q.proposal(Object.assign({}, t02, { n: '20000' }), 'Na 20000 kobiet 20 ma.', measure).problems, /at most 10,000/));
+// 0.51, his yes: a slide may use numbers from the whole script, not only its own section; cue words stay its own.
+const ownSec = 'Each of them spends 20 euros a week.', script = 'A shop gives a free coffee to 10 000 people.\n' + ownSec;
+check('a number said in another section of the script may stand on the slide (his yes, 0.51)', Q.proposal(Object.assign({}, t02, { steps: [{ cue: 'spends' }] , label: '' }), ownSec, measure, script).problems.length === 0, Q.proposal(Object.assign({}, t02, { steps: [{ cue: 'spends' }], label: '' }), ownSec, measure, script).problems);
+check('a number in no section of the script is still named', has(Q.proposal(Object.assign({}, t02, { n: '5000', steps: [{ cue: 'spends' }], label: '' }), ownSec, measure, script).problems, /"5000" is not in your text/));
+check('a cue word from another section is still named: the step must come on words of its own section', has(Q.proposal(Object.assign({}, t02, { steps: [{ cue: 'coffee' }], label: '' }), ownSec, measure, script).problems, /"coffee" is not in your text/));
+check('a formula may take its inputs from another section', Q.compute([{ name: 'w', formula: 'product', inputs: ['10 000', '20'] }], ownSec, script).values.w === 200000);
 check('T02 with n not in his text is named', has(Q.proposal(Object.assign({}, t02, { n: '5000' }), said, measure).problems, /"5000" is not in your text/));
 check('a number in a label that is neither his nor computed is named', has(Q.proposal(Object.assign({}, t02, { label: '20 na 12 000' }), said, measure).problems, /"12 000" on the slide is not in your text/));
 const t02c = Object.assign({}, t02, { label: '19 wykrytych', numbers: [{ name: 'found', formula: 'percent_of', inputs: ['95', '20'] }] });

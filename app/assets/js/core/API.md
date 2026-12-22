@@ -80,9 +80,9 @@ reads as `auto`. `setPhoto(film, i, photo|null)`. The picture is not in the film
 
 ## QFScene (scene.js, 0.40)
 
-`proposal(spec, said, measure)` -> `{slide, scene, problems}`: one section of Gemini's ☢️ Slides answer (prompts/scene.md)
+`proposal(spec, said, measure, script)` -> `{slide, scene, problems}`: one section of Gemini's ☢️ Slides answer (prompts/scene.md)
 checked by rules: the recipe one of `RECIPE_NAMES`; `numbers` [{name, formula, inputs}] computed by `FORMULAS` (sum,
-difference, product, ratio, percent, percent_of), each input a number of `said` or a name before it; every number written
+difference, product, ratio, percent, percent_of), each input a number of `said` or a name before it (0.51: with `script`, the whole film's text, a number of any section); every number written
 on the slide is in `said` or computed (within its own rounding); one cue word a step, each in `said` after the one before;
 the frame (`QFKit.problems`), no text overlapping, at most 3 things moving a step. `slide` is null when there is nothing
 to draw (recipe `none`, unknown, or params that cannot be read). `build(slide, measure)` -> kit scene; `check(slide,

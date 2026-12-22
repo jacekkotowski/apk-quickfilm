@@ -18,7 +18,7 @@ function lower(t) { return F.wordsOf(t).map(function (w) { return w.word.toLower
 if (task === 'scene') {
   var measure = function (t, px) { return Array.from(t).length * px * 0.55; }, ok = 0;
   (ans.sections || []).forEach(function (s) {
-    var said = F.clean((his[s.id] || '').trim()), p = Q.proposal(s, said, measure);
+    var said = F.clean((his[s.id] || '').trim()), p = Q.proposal(s, said, measure, F.clean(hisAll));
     if (!p.problems.length) ok++;
     console.log('[' + s.id + '] recipe ' + s.recipe + (s.idea ? ' — idea: ' + s.idea : '') + (s.why ? ' — why: ' + s.why : ''));
     (s.steps || []).forEach(function (st, i) { console.log('    step ' + (i + 1) + ' cue "' + st.cue + '": ' + st.show); });

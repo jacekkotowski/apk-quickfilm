@@ -16,7 +16,9 @@ Never a number that is not in his text. A number his text does not give
 but that follows from it (a percent of a count, a difference) goes in
 `numbers` as a formula with its inputs; the app computes it. Every number
 you write anywhere (n, k, a value, a label, a row) is either copied from his
-text or the name of one of your `numbers`.
+text or the name of one of your `numbers`. His text is the whole script:
+a slide may use a number he says in another section (1,000 said in [1]
+may be used in [2]); the cue words still come from the section itself.
 
 ## For each middle section ([1], [2], …)
 

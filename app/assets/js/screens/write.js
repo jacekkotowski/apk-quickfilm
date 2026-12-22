@@ -824,7 +824,7 @@
     (a.sections || []).forEach(function (spec) {
       var i = Number(spec.id);
       if (!(i >= 1 && i <= film.sections.length - 2) || String(i) !== String(spec.id)) return;
-      var s = film.sections[i], name = F.label(film, i), prop = Q.proposal(spec, s.text, measure), card = el('div', 'card');
+      var s = film.sections[i], name = F.label(film, i), prop = Q.proposal(spec, s.text, measure, film.sections.map(function (x) { return x.text || ''; }).join('\n')), card = el('div', 'card');
       if (cameraOf(s) !== 'none') { prop.problems.unshift('This section shows your camera, so it has no slide.'); }
       card.id = 'slideai-' + i; shown++;
       card.appendChild(el('b', '', 'Slide ' + name + (prop.slide ? ': ' + prop.slide.recipe + ', ' + Q.RECIPES[prop.slide.recipe].name : '')));
