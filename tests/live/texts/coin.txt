@@ -1,0 +1,6 @@
+Can a fair coin land heads ten times in a row?
+The chance is one half times itself ten times, one in 1,024.
+Toss it in a class of 1,000 students and about one of them will get ten heads.
+Most people think a run of heads makes tails more likely.
+In fact the coin has no memory: the next toss is still 50 percent.
+So a streak is not a sign, it is what chance looks like.
