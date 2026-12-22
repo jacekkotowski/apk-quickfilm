@@ -27,11 +27,19 @@
   // centres x -+2.05 at y 2.6, radius 1.2, two label rows 5.25 / 4.45, the scale's ends at 1.9, the value at 0.95 in 64.
   // Zoom the scale when both values are near one end (90-100 % shows 95 vs 99.8; 0-100 % does not).
   var G = { x: 2.05, y: 2.6, r: 1.2, labels: [5.25, 4.45], tick: 1.9, value: 0.95, valueFont: 64, stroke: 8, decimals: 1, unit: '%' };
+  // 0.52: a side of T05 and T11 is COL units wide (3.7: 0.15 from the middle, 0.15 inside SIDE; my numbers). A label wider
+  // than that wraps at its spaces (kit.wrap) instead of running off; one word wider than COL still does not fit.
+  var COL = 3.7;
+  function lines(s, measure) { return measure ? K.wrap(String(s), COL, K.MIN_FONT, measure) : [String(s)]; }
   function gauge(x, v, color, words, scale, o) {
     var lo = scale[0], hi = scale[1];
     if (!(v >= lo && v <= hi)) throw new Error('T05: ' + v + ' is off the scale ' + lo + '..' + hi);
     var a = Math.PI * (hi - v) / (hi - lo), out = [];
-    (words || []).slice(0, 2).forEach(function (w, i) { out.push(K.text(w, x, G.labels[i])); });
+    // his 1-2 label lines, each wrapped; the last line stays at the lower row, more lines go up a row (0.8) each
+    var ls = [];
+    (words || []).slice(0, 2).forEach(function (w) { ls = ls.concat(lines(w, o.measure)); });
+    var gap = G.labels[0] - G.labels[1];
+    ls.forEach(function (w, i) { out.push(K.text(w, x, G.labels[1] + (ls.length - 1 - i) * gap)); });
     out.push(K.arc(x, G.y, G.r, 0, Math.PI, K.DIM, G.stroke));
     out.push(K.text(String(lo), x - G.r, G.tick, { color: K.DIM }), K.text(String(hi), x + G.r, G.tick, { color: K.DIM }));
     out.push(K.line(x, G.y, x + 0.9 * G.r * Math.cos(a), G.y + 0.9 * G.r * Math.sin(a), color, G.stroke));
@@ -83,9 +91,16 @@
     var said = String(o.said || '').trim(), truth = String(o.truth || '').trim();
     if (!said || !truth) throw new Error('T11 needs what is said and the truth');
     function side(x, s, by, color, group) {
-      var t = K.text(s, x, o.top, { color: color }), out = [t];
-      if (color === K.DIM) out.push(K.strike(t, o.measure, K.SICK));
-      if (String(by || '').trim()) out.push(K.text(String(by).trim(), x, o.top - TRUTH.labelGap, { color: color }));
+      // 0.52: the answer and its label each wrap to the side's width (COL), a row step a line; a struck answer every line
+      var out = [], y = o.top, step = K.rowStep(K.MIN_FONT);
+      lines(s, o.measure).forEach(function (l, i) {
+        if (i) y -= step;
+        var t = K.text(l, x, y, { color: color }); out.push(t);
+        if (color === K.DIM) out.push(K.strike(t, o.measure, K.SICK));
+      });
+      if (String(by || '').trim()) lines(String(by).trim(), o.measure).forEach(function (l, i) {
+        y -= i ? step : TRUTH.labelGap; out.push(K.text(l, x, y, { color: color }));
+      });
       out.forEach(function (q) { q.group = group; });
       return out;
     }
@@ -143,6 +158,6 @@
     });
   }
 
-  var api = { T02: T02, T05: T05, T07: T07, T08: T08, T10: T10, TIMELINE: TIMELINE, T11: T11, T12: T12, figures: figures, CHAIN_COLORS: CHAIN_COLORS, GAUGE: G, FORMULA: FORMULA, TRUTH: TRUTH, PEOPLE: PEOPLE };
+  var api = { T02: T02, T05: T05, T07: T07, T08: T08, T10: T10, TIMELINE: TIMELINE, T11: T11, T12: T12, figures: figures, CHAIN_COLORS: CHAIN_COLORS, GAUGE: G, FORMULA: FORMULA, TRUTH: TRUTH, COL: COL, PEOPLE: PEOPLE };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.QFRecipes = api;
 })(this);

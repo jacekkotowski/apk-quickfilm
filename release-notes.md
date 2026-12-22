@@ -1,10 +1,9 @@
-## QuickFilm 0.51: a slide may use numbers from the whole script
+## QuickFilm 0.52: long labels wrap on two-sided slides
 
-- **☢️ Slides: a number you say in one section may now appear on another section's slide** (your "Yes"). Before, "1,000" said in section 1 and used on slide 2 closed that slide ("not in your text"). A number that is in no section is still refused, and each step still comes on a word of its own section.
-- The Slides prompt tells Gemini so. If you saved your own scene prompt on the phone, it still wins: Settings, Restore original, to get the new one.
+- **☢️ Slides, "a common answer vs the truth" (T11) and "two values on two dials" (T05): a label too wide for its side now wraps onto lines** instead of running off the side, which closed the slide. "more likely" (4.4 units wide, a side holds 3.7) becomes "more" / "likely"; a struck answer is struck on every line.
+- One word wider than a side (about 7 letters, e.g. "independent") still cannot fit, because wrapping does not split words: such a slide stays closed and says so.
+- The Slides prompt tells Gemini this. If you saved your own scene prompt on the phone, it still wins: Settings, Restore original.
 
-Live test (coffee text, Slides): gemini-3.5-flash refused (its 20 requests for today are used up); gemini-3.5-flash-lite answered, 0 of 7 slides acceptable, none of them because of a number from another section (flash-lite gave too few steps, or a "0" not in your text). A 3.5-flash run follows when the daily limit resets.
+Drawn on the PC in Chromium with the app's font: both slides inside the frame, no frame problems. Not tested on a phone.
 
-From 0.50: ☢️ uses gemini-3.5-flash by default; Google's free tier allows 20 requests a day per model.
-
-Not tested on a phone.
+From 0.51: a slide may use numbers from the whole script. From 0.50: gemini-3.5-flash by default; the free tier allows 20 requests a day per model.

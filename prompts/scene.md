@@ -32,7 +32,7 @@ may be used in [2]); the cue words still come from the section itself.
 | `T05` | two values side by side on one scale (a test's accuracy vs always guessing "healthy") | `a_value`, `a_words` (1–2 short lines), `b_value`, `b_words`, `scale_low`, `scale_high` (zoom when both are near one end: 90–100 shows 95 vs 99.8), `unit` ("%" or empty) | 2: A, then B |
 | `T07` | a calculation in steps, each row following from the one above (1000 people → 95 % of them → 950) | `rows`: 2–7 short rows, at most about 14 characters each | one a row |
 | `T08` | one formula and what it gives (a ratio, a rule with its numbers put in) | `formula`: one line with his numbers, e.g. "LR+ = 0.90 / 0.05" (signs × ÷ ≈ /, not * or ~; at most about 17 characters, or it is split after its "="); `result`: the name of one of your `numbers`, or a number from his text | 2: the formula, then the result |
-| `T11` | a common answer, belief or claim against the truth (what doctors guess vs what is true) | `said` (the common answer, e.g. "9 in 10"), `said_by` (who says it, one short word, may be empty), `truth`, `truth_by` (e.g. "truth"); each at most about 8 characters: they stand side by side | 2: the common answer (struck through), then the truth |
+| `T11` | a common answer, belief or claim against the truth (what doctors guess vs what is true) | `said` (the common answer, e.g. "9 in 10"), `said_by` (who says it, one short word, may be empty), `truth`, `truth_by` (e.g. "truth"); they stand side by side: about 7 characters a line, longer ones of several words are wrapped onto lines, but one word longer than about 7 characters does not fit | 2: the common answer (struck through), then the truth |
 | `T12` | a count that is people, and the few of them it costs (499 mothers with a false alarm, 1.5 pregnancies lost): the human cost | `n` (whole people, at most about 1000), `k` (the people it is about; may be a fraction such as 1.5, then a half figure), `label` (optional, e.g. "1,5 zdrowej ciąży") | 2: the dots become people, then the k turn amber |
 | `T10` | a sequence in time: events at their times (week 12 the alarm, week 15 the needle, week 17 the result) | `times`: 2–6 numbers from his text, rising (weeks, days, years: one unit); `labels`: one a time, at most about 15 characters, e.g. "week 12  alarm" | one an event |
 
@@ -88,8 +88,9 @@ may be used in [2]); the cue words still come from the section itself.
 
 9 × 16 units, text at least 56 points, the top unit clear, the bottom
 quarter kept for captions, at most 3 things moving in a step. Short labels:
-two dials side by side leave about 3.5 units (about 7 characters) for each
-label line. Metric units only.
+two dials side by side leave about 3.7 units (about 7 characters) for each
+label line; a label of several words is wrapped onto more lines, one word
+longer than that does not fit. Metric units only.
 
 ## Answer
 

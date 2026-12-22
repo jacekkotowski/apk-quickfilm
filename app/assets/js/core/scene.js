@@ -156,7 +156,7 @@
       if (label) steps[0].push(K.text(label, 0, PLACE.label));
     } else if (slide.recipe === 'T05') {
       var dec = Number.isInteger(p.a.value) && Number.isInteger(p.b.value) ? 0 : 1;
-      steps = R.T05({ a: p.a, b: p.b, scale: p.scale, unit: p.unit || '', decimals: dec });
+      steps = R.T05({ a: p.a, b: p.b, scale: p.scale, unit: p.unit || '', decimals: dec, measure: measure });
     } else if (slide.recipe === 'T07') {
       steps = R.T07({ rows: p.rows, top: PLACE.chainTop[u] });
     } else if (slide.recipe === 'T08') {

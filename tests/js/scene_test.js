@@ -79,7 +79,11 @@ check('a good T05 spec has no problems (the scale ends are not checked against h
 check('T05 is two steps, values from his text', p05.scene.steps.length === 2 && p05.slide.params.a.value === 95 && p05.slide.params.b.value === 99.8, p05.slide.params);
 check('T05 shows one decimal when a value has one, as the desktop: 95.0% and 99.8%', p05.scene.steps[0].some(function (s) { return s.s === '95.0%'; }) && p05.scene.steps[1].some(function (s) { return s.s === '99.8%'; }));
 check('T05 with a value off its scale is named', has(Q.proposal(Object.assign({}, t05, { scale_low: '96' }), said5, measure).problems, /off the scale/));
-check('two labels so wide they run into each other are named', has(Q.proposal(Object.assign({}, t05, { a_words: ['bardzo długie słowo'] }), said5, measure).problems, /overlap|past the side/), Q.proposal(Object.assign({}, t05, { a_words: ['bardzo długie słowo'] }), said5, measure).problems);
+check('a dial label of one word too wide for its side is named (wrapping cannot split a word)', has(Q.proposal(Object.assign({}, t05, { a_words: ['niezawodności'] }), said5, measure).problems, /overlap|past the side/), Q.proposal(Object.assign({}, t05, { a_words: ['niezawodności'] }), said5, measure).problems);
+// 0.52 (his "Do the right thing" on the wrap question): a label of several words wraps onto lines instead of running off.
+const p05w = Q.proposal(Object.assign({}, t05, { a_words: ['more likely'] }), said5, measure);
+check('a dial label of two words too wide for its side is wrapped onto two lines, not run off the side', p05w.problems.length === 0 && p05w.scene.steps[0].some(function (x) { return x.s === 'more'; }) && p05w.scene.steps[0].some(function (x) { return x.s === 'likely'; }), p05w.problems);
+check('a dial label that fits stays on one line', p05.scene.steps[0].some(function (x) { return x.s === 'test'; }));
 
 // ---- T07: a calculation in steps ----
 const said7 = 'Mamy 1000 osób. 95% z nich to 950. Zostaje 50.';
@@ -120,7 +124,11 @@ check('T11 keeps the four texts in the slide', JSON.stringify(p11.slide.params) 
 check('a number in the said answer that is not his is named', has(Q.proposal(Object.assign({}, t11, { said: '8 na 10' }), said11, measure).problems, /"8" on the slide/));
 check('T11 without the said answer or the truth is named', has(Q.proposal(Object.assign({}, t11, { truth: '' }), said11, measure).problems, /T11 needs what is said and the truth/));
 check('T11 has 2 steps: one cue is named', has(Q.proposal(Object.assign({}, t11, { steps: [{ cue: 'lekarze' }] }), said11, measure).problems, /T11 has 2 steps, the answer 1/));
-check('two T11 answers so wide they run into each other are named', has(Q.proposal(Object.assign({}, t11, { said: 'lekarze mówią 9 na 10' }), said11, measure).problems, /overlap|past the side/));
+check('a T11 label of one word too wide for its side is named (wrapping cannot split a word)', has(Q.proposal(Object.assign({}, t11, { said_by: 'najczęściej' }), said11, measure).problems, /overlap|past the side/));
+const p11w = Q.proposal(Object.assign({}, t11, { truth_by: 'more likely' }), said11, measure);
+check('a T11 label of two words too wide for its side is wrapped onto two lines, not run off the side', p11w.problems.length === 0 && p11w.scene.steps[1].some(function (x) { return x.s === 'more'; }) && p11w.scene.steps[1].some(function (x) { return x.s === 'likely'; }), p11w.problems);
+const p11s = Q.proposal(Object.assign({}, t11, { said: 'mówią 9 na 10' }), said11, measure);
+check('a wrapped said answer is struck through on every line', p11s.problems.length === 0 && p11s.scene.steps[0].filter(function (x) { return x.t === 'line' && x.color === K.SICK; }).length === p11s.scene.steps[0].filter(function (x) { return x.t === 'text' && x.color === K.DIM && x.strikes !== false && /mówią|9|10/.test(x.s); }).length && p11s.scene.steps[0].filter(function (x) { return x.t === 'line'; }).length >= 2, p11s.problems.concat(p11s.scene ? p11s.scene.steps[0].map(function (x) { return x.t + ':' + (x.s || ''); }) : []));
 
 // ---- 0.43 T12: a count becomes people ----
 const said12 = 'Fałszywy alarm dostaje 499 matek. Igła zabiera 0,3% ciąż, czyli 1,5 zdrowej ciąży.';
