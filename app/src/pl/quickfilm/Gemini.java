@@ -22,8 +22,11 @@ import java.util.regex.Pattern;
 final class Gemini {
     private Gemini() {}
 
-    /** The model Stash Reader uses. */
-    static final String DEFAULT_MODEL = "gemini-3.5-flash-lite";
+    /** The model (0.50, his word "Just use a better model then"): splits and keeps his words where flash-lite did not
+     *  (measured 2026-12-22); its free limit ran out after about 15 requests in a day with his key. */
+    static final String DEFAULT_MODEL = "gemini-3.5-flash";
+    /** The default before 0.50; Settings stored it with every save, so a stored one is read as the new default. */
+    static final String OLD_DEFAULT = "gemini-3.5-flash-lite";
     static final String BASE = "https://generativelanguage.googleapis.com/v1beta/models/";
     static final String KEY_HEADER = "x-goog-api-key";
     /** Characters of the prompt plus input sent at most. */
@@ -38,6 +41,12 @@ final class Gemini {
         String m = model == null ? "" : model.trim();
         if (m.startsWith("models/")) m = m.substring(7);
         return m.matches("[A-Za-z0-9._-]{1,80}") ? m : DEFAULT_MODEL;
+    }
+
+    /** The model to use from what the preferences hold: nothing or the old default -> the default; else cleanModel. */
+    static String storedModel(String stored) {
+        String m = cleanModel(stored);
+        return OLD_DEFAULT.equals(m) ? DEFAULT_MODEL : m;
     }
 
     static String endpoint(String base, String model) { return base + cleanModel(model) + ":generateContent"; }

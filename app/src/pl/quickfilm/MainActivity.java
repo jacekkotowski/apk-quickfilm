@@ -581,7 +581,7 @@ public class MainActivity extends Activity {
                 String key = prefs().getString("geminiKey", "");
                 o.put("keySet", !key.isEmpty());
                 o.put("keyMasked", Gemini.mask(key));
-                o.put("model", Gemini.cleanModel(prefs().getString("geminiModel", Gemini.DEFAULT_MODEL)));
+                o.put("model", Gemini.storedModel(prefs().getString("geminiModel", Gemini.DEFAULT_MODEL)));
                 o.put("defaultModel", Gemini.DEFAULT_MODEL);
                 JSONArray ps = new JSONArray();
                 for (String n : Prompts.NAMES) { JSONObject p = new JSONObject(); p.put("name", n); p.put("mine", Prompts.overridden(getFilesDir(), n)); ps.put(p); }
@@ -615,7 +615,7 @@ public class MainActivity extends Activity {
             final String key = prefs().getString("geminiKey", "");
             if (key.isEmpty()) return "error:No Gemini key yet. Open Settings and paste your key.";
             if (asking != null && asking.isAlive()) return "error:Gemini is still answering the last request.";
-            final String model = Gemini.cleanModel(prefs().getString("geminiModel", Gemini.DEFAULT_MODEL));
+            final String model = Gemini.storedModel(prefs().getString("geminiModel", Gemini.DEFAULT_MODEL));
             final String in = input == null ? "" : input;
             Thread th = new Thread(() -> {
                 JSONObject ev = new JSONObject();

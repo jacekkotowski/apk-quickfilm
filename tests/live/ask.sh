@@ -8,7 +8,7 @@ set -e
 export LC_ALL=C.UTF-8
 cd "$(dirname "$0")/../.."
 TASK=$1; SRC=$2; LEN=$3; shift 3
-MODEL=${MODEL:-gemini-3.5-flash-lite}
+MODEL=${MODEL:-gemini-3.5-flash}
 S=app/src/pl/quickfilm; O=out_test/live; mkdir -p $O
 [ -f $O/pl/quickfilm/Live.class ] && [ $O/pl/quickfilm/Live.class -nt $S/Gemini.java ] || \
   javac -nowarn --release 11 -encoding UTF-8 -d $O $S/Gemini.java $S/Json.java tests/live/Live.java 2>&1 | grep -v "^Picked up" || true

@@ -38,6 +38,10 @@ public class AiT {
         eq("a model name with models/ in front is accepted", "gemini-x", Gemini.cleanModel(" models/gemini-x "));
         eq("a model name that would change the address falls back to the default", Gemini.DEFAULT_MODEL, Gemini.cleanModel("a/b?key=1"));
         eq("an empty model name falls back to the default", Gemini.DEFAULT_MODEL, Gemini.cleanModel(""));
+        eq("the default model is gemini-3.5-flash, on his word 'Just use a better model then'", "gemini-3.5-flash", Gemini.DEFAULT_MODEL);
+        eq("a stored gemini-3.5-flash-lite is the old default and reads as the new one", "gemini-3.5-flash", Gemini.storedModel("gemini-3.5-flash-lite"));
+        eq("nothing stored reads as the default", "gemini-3.5-flash", Gemini.storedModel(null));
+        eq("another stored model is kept", "gemini-2.5-pro", Gemini.storedModel("gemini-2.5-pro"));
 
         // ---- the key: masked to the page, kept when the page sends the mask back ----
         String k = "AIzaSyABCDEFGHIJKLMNOPQRSTUVWXYZ012345";
