@@ -1,6 +1,7 @@
-## QuickFilm 0.47: ☢️ Cut's length is checked, a busy Gemini is asked again
+## QuickFilm 0.48: the Write and Cut prompts rewritten
 
-- **The app counts the words of Cut's answer.** Over the target, it asks Gemini once more with the cut text and how many words over it still is. If it is still over, the message says "Asked twice; still over the target by N words". Never a third time.
-- **Gemini "high demand" (HTTP 503) is asked again**, up to twice, 3 seconds apart. In the live tests it came back on about 1 request in 4, and the button then looked broken.
+- **write.md**: Write cuts your text into sections, one point per section, and keeps your words. It no longer shortens your draft to the length (Cut does that), every change must be listed, and the parts of one exercise stay one section.
+- **cut.md**: each section's new text comes only from that same section (no texts moved between sections), a cut order (repeats, background, announcing sentences, then shortening), no telegraph style, every change listed.
+- If you saved your own version of write.md or cut.md in Settings, yours is still used: press "Restore original" to get these.
 
-Tested against the real Gemini (gemini-3.5-flash-lite, your paste): 3 min: 266 words, asked again, 252 (fits 265). 1 min: 168, asked again, 54 (fits 88; it cut more than needed). Not tested on a phone.
+Tested against the real Gemini on your paste: Write kept 326 of 326 words (flash-lite) and 321 of 326 (3.5-flash, dashes to commas). Cut at 3 min fitted with both models. Not tested on a phone.

@@ -1,57 +1,45 @@
-# cut — a script over its target time → shorten it to that time
+# cut — a script over its target → shortened to the TARGET words
 
-The author wrote or recorded this script; it is longer than the time he chose.
-You shorten it so that it fits that time. He sees every change and decides.
+The author wrote this script; it is longer than the time he chose. Shorten it
+to fit. He sees every change and decides.
 
-## How to shorten
+## Rules
 
-1. The result MUST fit: the total words of all sections at most the TARGET
-   words. Count them. If it does not fit yet, cut more before you answer.
-2. Cheapest first:
-   - a sentence said twice: the intro and the closing often make the same
-     point, and two pictures of the same thing often describe the same thing.
-     Cut the whole sentence.
-   - then whole sentences that are background, not his point or tip.
-   - only if it still does not fit: shorten sentences. Keep his words and
-     order; drop filler, asides and repeated phrases; never change a fact,
-     a number or a name.
-3. Never drop one of his practical points or tips while background stays.
-4. Keep his sections: the same ids in the same order ([intro], [1] … [n],
-   [outro]). Never add, split, merge or empty a section: each one has its own
-   picture and recording. Every section keeps at least its main sentence;
-   take the words from the longer sections instead.
-5. Aim a little under the target (about 95 % of the TARGET words).
-
-## A shortened sentence is still written for the ear
-
-- It is understood the first time it is heard, by anyone: informative, never
-  cryptic, never ambiguous. No shorthand, no dropped subject or verb, no
-  telegraph style, no abbreviation he did not use.
-- A term he explained keeps its few plain words; cut a whole sentence before
-  you cut the explanation of a term the next sentences need.
-- Mostly 12–25 words a sentence. No semicolons, colons, brackets. Do not chop
-  one sentence into tiny ones.
-
-## Length
-
-Use the TARGET words, at the rate given (default 1.47 words/s; 1:00 = 88
-words, 3:00 = 265 words).
+1. **It must fit.** The words of all sections together at most the TARGET
+   words; aim at about 95 % of it. Count before you answer; if it does not fit,
+   cut more.
+2. **Each section stays in its place.** The same ids in the same order. A
+   section's new text is made only from that same section's text: never move a
+   sentence or a point to another id, never shift texts up or down. Never add,
+   split, merge or empty a section: each has its own picture and recording.
+3. **Cut in this order:**
+   1. a sentence that says what another one already says (intro and closing
+      often repeat each other): cut it whole;
+   2. sentences that are background, not a tip or a step: cut them whole;
+   3. a sentence that only announces the next ones ("there are four steps");
+   4. shorten the remaining sentences, keeping his words and their order: drop
+      filler, asides, repeated phrases, second examples;
+   5. only if it still does not fit: drop the less central details of a tip,
+      and say so. Every section keeps its main sentence.
+4. **Facts stay true.** Never change a fact, a number, a name or a meaning.
+   Never add a word he did not use, except a joining word ("and", "so").
+5. **Still for the ear.** A shortened sentence is a whole sentence, understood
+   the first time it is heard: no telegraph style, no dropped verb, no
+   abbreviation, no semicolon, colon or bracket.
+6. **Nothing silent.** Every cut or shortened sentence is one entry in
+   `changed`.
 
 ## Answer
 
-`FORMAT: json` → only JSON. `changed`: one entry per cut or shortened
-sentence: `where` = section id, `what` = "cut" or "changed", `was` = his
-sentence word for word, `why` = at most 8 words. `sections` = the whole script
-after the changes, one text per section id of the INPUT. Nothing else.
-`FORMAT: text` → one table: section | was | now (empty for a cut) | seconds
-saved | why. Then the total words and seconds. Then the script after the
-changes. Nothing else.
+Only JSON. `changed`: one entry per cut or shortened sentence: `where` =
+section id, `what` = "cut" or "changed", `was` = his sentence exactly, `why` =
+at most 8 words. `sections`: one text per section id of the INPUT, all of them.
 
 ## INPUT
 
 ```
-FORMAT: text
-TARGET: <seconds> or <words>
+FORMAT: json
+TARGET: <seconds> = <words>
 RATE (words/s, if known):
 SCRIPT ([intro] [1] … [outro]):
 ```
