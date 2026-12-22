@@ -1,6 +1,13 @@
-## QuickFilm 0.49: ☢️ Slides works on longer films
+## QuickFilm 0.50: the better Gemini model by default
 
-- **☢️ Slides failed on any film with 8 or more middle sections**: Gemini refused the request (HTTP 400, "too many states"), because the answer's shape repeated the full slide description once per section. Now it is one list, the same size for any number of sections.
-- **A share of more than 400 dots ran off the frame** when the cases sat at the edge (Gemini's "19 of 518" was closed by "dots runs past the side"). The grid now leaves room for the larger case dots.
+- **☢️ Write, Cut and Slides now ask gemini-3.5-flash** instead of gemini-3.5-flash-lite (your word: "Just use a better model then"). On your 326-word paste flash split the text into 18 sections and kept your words; flash-lite did not split it and invented "Hello and welcome".
+- If Settings still holds gemini-3.5-flash-lite (the old default, saved with every Save), it is read as gemini-3.5-flash. Any other model you typed is kept.
 
-Tested against the real Gemini: your 9-section text now gets an answer. Every section is "no recipe", because the recipes draw numbers and your text has none, so each keeps its simple slide. A numbers script (the Down syndrome example): 5 of 5 slides can be accepted with gemini-3.5-flash, 3 of 5 with flash-lite (it gives too few steps). Not tested on a phone.
+**The limit (measured 2026-12-22, your key):** Google's free tier allows **20 requests a day for each model** (Gemini's own refusal: "requests per day ... Free Tier", value 20). After that every ☢️ button says "Gemini's free limit is reached for now" until the count resets (the refusal said retry in about 11 hours). A film takes about 3 requests (Write, Cut, Slides; Cut asks once more when over), so about 6 films a day.
+
+Live test with gemini-3.5-flash on the invented texts (3 answered, 6 refused by the daily limit):
+- coffee, Write: 9 sections, none of your 76 words gone, 5 words not yours (an added intro and outro), 5 words over the 1-minute budget.
+- flood, Cut (1 min): 65 of 65 words kept, nothing moved between sections, fits.
+- flood, Slides: 0 of 7 acceptable, every section "no recipe" (the times are spread over 3 sections; a slide may use only its own section's numbers).
+
+Not tested on a phone.
