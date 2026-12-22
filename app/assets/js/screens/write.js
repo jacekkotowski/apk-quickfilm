@@ -666,6 +666,7 @@
 
   // ---- Gemini (step 4): "Write with AI" and "Cut with AI". The answer is only shown; his text changes on Accept and not before. ----
   var asking = null;   // the task in flight
+  var cutFirst = null; // 0.45: Cut's first answer ({changed, words}) while it is asked once more
   var TASKS = { write: 'Write', cut: 'Cut', scene: 'Slides' };
   function aiBusy(on) { ['b-ai-write', 'b-ai-cut', 'b-ai-slides'].forEach(function (id) { var b = $(id); if (b) b.disabled = on; }); }
   function aiMsg(text, cls) { var m = $('ai-msg'); m.textContent = text; m.className = 'small ' + (cls || ''); }
@@ -862,10 +863,26 @@
       try { sc = JSON.parse(e.answer); } catch (x) { aiMsg('Gemini\'s answer could not be read.', 'bad'); return; }
       aiMsg(''); showSlides(sc); return;
     }
+    var first = cutFirst; cutFirst = null;
     if (e.t === 'error') { aiMsg(e.message, 'bad'); return; }
     var a;
     try { a = JSON.parse(e.answer); } catch (x) { aiMsg('Gemini\'s answer could not be read.', 'bad'); return; }
-    aiMsg(''); showAnswer(e.task, a);
+    // 0.45: Cut's words counted here. Over the target the first time: asked once more with the cut text; never a third time.
+    var allowed = F.budget(film).total.allowed, plan = F.answerPlan(a.sections || []);
+    var words = [plan.intro].concat(plan.mids, [plan.outro]).reduce(function (n, t) { return n + F.countWords(t); }, 0);
+    if (e.task === 'cut' && allowed != null && words > allowed && !first && plan.mids.length === film.sections.length - 2) {
+      var tmp = F.fromJSON(F.toJSON(film)); F.applyAnswer(tmp, plan);
+      var r = String(window.Android.geminiAsk('cut', F.aiInput(tmp, 'cut', { over: words })));
+      if (r.indexOf('error:') !== 0) {
+        cutFirst = { changed: a.changed || [], words: words };
+        asking = 'cut'; aiBusy(true); log('QF gemini ask cut again ' + words + '/' + allowed);
+        aiMsg('Gemini\'s cut is ' + words + ' words, ' + (words - allowed) + ' over ' + allowed + '. Asking once more...');
+        return;
+      }
+    }
+    if (first) a.changed = first.changed.concat(a.changed || []);
+    aiMsg(first && words > allowed ? 'Asked twice; still over the target by ' + (words - allowed) + ' words. Cut the rest yourself or Reject.' : '', first && words > allowed ? 'bad' : '');
+    showAnswer(e.task, a);
   };
 
   // ---- music (0.16): one track under the voices, ducked while he talks (Music.java). The phone keeps it with the film. ----

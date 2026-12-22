@@ -470,10 +470,13 @@
   function marker(film, i) { var k = film.sections[i].kind; return k === 'intro' ? 'intro' : k === 'outro' ? 'outro' : String(i); }
   // His whole text, each section under its marker ([intro], [1] ... [outro]), exactly as he wrote it.
   function scriptText(film) { return film.sections.map(function (s, i) { return '[' + marker(film, i) + ']\n' + s.text; }).join('\n\n'); }
-  function aiInput(film, task) {
-    var allowed = budget(film).total.allowed, rate = film.rate || RATE, n = film.sections.length - 2;
+  // opts.over (Cut asked once more, 0.45): the words of the last cut, so Gemini is told how far over it still was.
+  function aiInput(film, task, opts) {
+    var allowed = budget(film).total.allowed, rate = film.rate || RATE, n = film.sections.length - 2, over = opts && opts.over;
     if (task === 'scene') return 'FORMAT: json\nSECTIONS ([intro] [1] \u2026 [outro], my narration, fixed: never change, cut or add a word; a picture for [1] to [' + n + '] only):\n' + scriptText(film);
-    if (task === 'cut') return 'FORMAT: json\nTARGET: ' + film.length + ' seconds = ' + allowed + ' words (the total must be at most ' + allowed + ' words)\nRATE (words/s, if known): ' + rate + '\nSCRIPT ([intro] [1] \u2026 [outro]):\n' + scriptText(film);
+    if (task === 'cut') return 'FORMAT: json\nTARGET: ' + film.length + ' seconds = ' + allowed + ' words (the total must be at most ' + allowed + ' words)\n'
+      + (over ? 'YOUR LAST CUT (the script below): still ' + over + ' words, ' + (over - allowed) + ' over. Cut at least ' + (over - allowed) + ' more words, whole sentences first.\n' : '')
+      + 'RATE (words/s, if known): ' + rate + '\nSCRIPT ([intro] [1] \u2026 [outro]):\n' + scriptText(film);
     return 'FORMAT: json\nLENGTH: ' + (allowed == null ? 'none' : allowed + ' words') + '\nRATE (words/s, if known): ' + rate
       + '\nPURPOSE AND AUDIENCE: (not given)\nPICTURES (in order, a few words each; or "decide"): one per point of my draft, in my order. My draft has '
       + n + ' sections, [1] to [' + n + ']; a section of mine holding several points is split, one point per section, and two of my points are never merged.'

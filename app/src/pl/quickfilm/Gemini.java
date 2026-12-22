@@ -385,6 +385,7 @@ final class Gemini {
         if (code != 200 || (o != null && o.get("error") != null)) {
             Map<String, Object> e = o == null ? null : Json.obj(o.get("error"));
             if (code == 429 || Json.str(e, "status").equals("RESOURCE_EXHAUSTED")) throw new Limit(errorMessage(code, body, model));
+            if (code == 503) throw new Busy(errorMessage(code, body, model));
             throw new GeminiException(errorMessage(code, body, model));
         }
         if (o == null) throw new GeminiException("Gemini's answer could not be read");
@@ -445,8 +446,25 @@ final class Gemini {
         return ask(BASE, key, model, requestJson, agent);
     }
 
-    /** As ask, with the address's start given (the PC tests use a local server). */
+    /** 0.45: the wait before asking again when Gemini is busy (HTTP 503); the PC tests make it short. */
+    static int RETRY_MS = 3000;
+    static final int RETRIES = 2;
+
+    /** As ask, with the address's start given (the PC tests use a local server). A busy Gemini (503) is asked again up to twice. */
     static String ask(String base, String key, String model, String requestJson, String agent) throws IOException, GeminiException {
+        for (int i = 0; ; i++) {
+            try { return askOnce(base, key, model, requestJson, agent); }
+            catch (Busy e) {
+                if (i >= RETRIES) throw e;
+                try { Thread.sleep(RETRY_MS); } catch (InterruptedException x) { Thread.currentThread().interrupt(); throw e; }
+            }
+        }
+    }
+
+    /** Gemini is busy for now (HTTP 503): worth asking again. */
+    static class Busy extends GeminiException { Busy(String m) { super(m); } }
+
+    static String askOnce(String base, String key, String model, String requestJson, String agent) throws IOException, GeminiException {
         HttpURLConnection h = (HttpURLConnection) new URL(endpoint(base, model)).openConnection();
         try {
             h.setConnectTimeout(15000); h.setReadTimeout(120000);

@@ -1,8 +1,6 @@
-## QuickFilm 0.46: ☢️ Write can split a section
+## QuickFilm 0.47: ☢️ Cut's length is checked, a busy Gemini is asked again
 
-- **☢️ Write now answers its own list of sections** (intro, 1 … n, outro), so a section of yours holding several points comes back as several sections. Before, the app made your section numbers the only ones Gemini could answer and threw away any new one, so Write could not split anything, whatever its prompt said.
-- An empty section in Gemini's answer is left out and named; an intro or outro it left out keeps your text.
-- ☢️ Cut still answers exactly your sections.
-- New for testing on the PC: `tests/live/ask.sh` sends the app's real Write, Cut or Slides request to the real Gemini and measures the answer.
+- **The app counts the words of Cut's answer.** Over the target, it asks Gemini once more with the cut text and how many words over it still is. If it is still over, the message says "Asked twice; still over the target by N words". Never a third time.
+- **Gemini "high demand" (HTTP 503) is asked again**, up to twice, 3 seconds apart. In the live tests it came back on about 1 request in 4, and the button then looked broken.
 
-Tested against the real Gemini on your paste (as one block): gemini-3.5-flash split it into 18 sections and kept your words (5 of 326 changed: dashes became commas). **gemini-3.5-flash-lite, the app's default, did not split it at all.** Not tested on a phone.
+Tested against the real Gemini (gemini-3.5-flash-lite, your paste): 3 min: 266 words, asked again, 252 (fits 265). 1 min: 168, asked again, 54 (fits 88; it cut more than needed). Not tested on a phone.

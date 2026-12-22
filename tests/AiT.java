@@ -64,13 +64,15 @@ public class AiT {
 
         // ---- the call itself, against a local server ----
         final String[] seen = new String[4]; // header key, path, query, body
-        final int[] status = {200}; final String[] reply = {good};
+        final int[] status = {200}; final String[] reply = {good}; final int[] busy = {0}, calls = {0};
         HttpServer srv = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         srv.createContext("/", ex -> {
             seen[0] = ex.getRequestHeaders().getFirst("x-goog-api-key"); seen[1] = ex.getRequestURI().getPath(); seen[2] = ex.getRequestURI().getQuery();
             seen[3] = new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
-            byte[] b = reply[0].getBytes(StandardCharsets.UTF_8);
-            ex.sendResponseHeaders(status[0], b.length); try (OutputStream o = ex.getResponseBody()) { o.write(b); }
+            calls[0]++;
+            boolean b503 = busy[0] > 0; if (b503) busy[0]--;
+            byte[] b = (b503 ? "{\"error\":{\"code\":503,\"message\":\"This model is currently experiencing high demand.\",\"status\":\"UNAVAILABLE\"}}" : reply[0]).getBytes(StandardCharsets.UTF_8);
+            ex.sendResponseHeaders(b503 ? 503 : status[0], b.length); try (OutputStream o = ex.getResponseBody()) { o.write(b); }
         });
         srv.start();
         String base = "http://127.0.0.1:" + srv.getAddress().getPort() + "/v1beta/models/";
@@ -79,6 +81,13 @@ public class AiT {
             eq("the key travels in the x-goog-api-key header", "SECRETKEY", seen[0]);
             eq("the address has the model and no key", "/v1beta/models/my-model:generateContent null", seen[1] + " " + seen[2]);
             yes("the body is the request", req.equals(seen[3]));
+            // 0.45: Gemini's "high demand" 503 came back on 7 of ~30 live requests (2026-12-22); asked again up to twice, 3 s apart.
+            Gemini.RETRY_MS = 10;
+            busy[0] = 2; calls[0] = 0;
+            eq("Gemini busy (503) twice, then an answer: asked again and the answer comes back", "{\"task\":\"write\",\"changed\":[]} 3", Gemini.ask(base, "K", "m", req, "t") + " " + calls[0]);
+            busy[0] = 5; calls[0] = 0;
+            eq("busy three times: three requests in all, then the busy message", "Busy 3", thrown(() -> Gemini.ask(base, "K", "m", req, "t")).split(":")[0] + " " + calls[0]);
+            busy[0] = 0;
             status[0] = 429; reply[0] = "{\"error\":{\"code\":429,\"message\":\"Quota\",\"status\":\"RESOURCE_EXHAUSTED\"}}";
             eq("a 429 from the server becomes the free-limit message", "Limit:Gemini's free limit is reached for now. Try again later.", thrown(() -> Gemini.ask(base, "K", "m", req, "t")));
             status[0] = 403; reply[0] = "{\"error\":{\"message\":\"API key not valid\"}}";

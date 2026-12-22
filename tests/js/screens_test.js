@@ -242,7 +242,8 @@ async function main() {
       geminiAsk: function(task, input){
         st.calls.push([task, input]);
         if (!st.key) return 'error:No Gemini key yet. Open Settings and paste your key.';
-        setTimeout(function(){ window.onGemini(st.next); }, 50);
+        var next = st.queue && st.queue.length ? st.queue.shift() : st.next;
+        setTimeout(function(){ window.onGemini(next); }, 50);
         return 'ok';
       }
     };
@@ -299,6 +300,29 @@ async function main() {
   await tap('Accept');
   check('Accept puts the new text in', (await val('#sec-1')) === 'Zdanie jeden. Zdanie trzy.' && (await val('#sec-0')) === 'Wstęp stary.', await val('#sec-1'));
   check('Accept is saved by itself: "Saving…" at once', (await txt('#status')) === 'Saving…', await txt('#status'));
+  // ---- 0.45: the page counts Cut's words; over the target it asks Gemini once more with the cut text, else it names it ----
+  const W = function (n, w) { return Array(n).fill(w).join(' ') + '.'; };
+  await js('window.__st.queue = [{ t: "done", task: "cut", answer: JSON.stringify({ changed: [{ where: "1", what: "cut", was: "Zdanie trzy.", why: "first round" }],'
+    + ' sections: [{ id: "intro", text: "Wstęp stary." }, { id: "1", text: "' + W(100, 'raz') + '" }, { id: "outro", text: "Koniec stary." }] }) },'
+    + ' { t: "done", task: "cut", answer: JSON.stringify({ changed: [{ where: "1", what: "changed", was: "raz raz", why: "second round" }],'
+    + ' sections: [{ id: "intro", text: "Wstęp stary." }, { id: "1", text: "' + W(70, 'dwa') + '" }, { id: "outro", text: "Koniec stary." }] }) }]');
+  var ncalls = await js('window.__st.calls.length');
+  await tap('\u2622\ufe0f Cut'); await sleep(700);
+  const again = await js('window.__st.calls.slice(' + ncalls + ')');
+  check('Cut over the target is asked once more: two requests, the second with the cut text and how far over it was',
+    again.length === 2 && again[1][0] === 'cut' && /raz raz raz/.test(again[1][1]) && /104 words, 16 over/.test(again[1][1]) && !/Zdanie jeden jeszcze raz/.test(again[1][1]), again);
+  const twice = await txt('#ai-out');
+  check('the second answer is shown with both rounds of changes', /dwa dwa/.test(twice) && !/raz raz raz/.test(twice.split('New text')[1] || '') && /first round/.test(twice) && /second round/.test(twice), twice);
+  check('and it fits: no "still over" line', !/Still over/.test(twice), twice);
+  await tap('Reject');
+  await js('window.__st.queue = [{ t: "done", task: "cut", answer: JSON.stringify({ changed: [], sections: [{ id: "intro", text: "Wstęp stary." }, { id: "1", text: "' + W(100, 'raz') + '" }, { id: "outro", text: "Koniec stary." }] }) },'
+    + ' { t: "done", task: "cut", answer: JSON.stringify({ changed: [], sections: [{ id: "intro", text: "Wstęp stary." }, { id: "1", text: "' + W(95, 'dwa') + '" }, { id: "outro", text: "Koniec stary." }] }) }]');
+  ncalls = await js('window.__st.calls.length');
+  await tap('\u2622\ufe0f Cut'); await sleep(700);
+  check('asked twice and still over: not a third time, and the message names it', (await js('window.__st.calls.length')) === ncalls + 2
+    && /asked twice/i.test(await txt('#ai-msg')) && /still over the target by 11 words/i.test(await txt('#ai-msg')), await txt('#ai-msg'));
+  await tap('Reject');
+  await js('window.__st.queue = []');
   await js('window.__st.next = { t: "error", task: "write", message: "Gemini\'s free limit is reached for now. Try again later." }');
   await tap('\u2622\ufe0f Write'); await sleep(400);
   check('the free-limit error is one line and the text stays', (await txt('#ai-msg')) === "Gemini's free limit is reached for now. Try again later." && (await val('#sec-1')) === 'Zdanie jeden. Zdanie trzy.', await txt('#ai-msg'));
