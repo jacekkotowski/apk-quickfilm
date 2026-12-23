@@ -20,6 +20,8 @@ You cut his text into those sections. You do not shorten it: Cut does that.
    with the first of them.
 3. **Intro and closing.** [intro] is his opening, [outro] his closing, as given
    in the INPUT. Keep them there; do not move points into or out of them.
+   When his [intro] or [outro] is empty, leave its `text` empty: never write
+   an opening or a closing for him.
 4. **Notes, not sentences.** Only where he gave notes or a topic (no full
    sentences) do you write sentences, within LENGTH (1.47 words a second:
    1:00 = 88 words, 3:00 = 265): plain words, 12–25 words a sentence, a concrete
@@ -33,7 +35,7 @@ Only JSON. `changed`: one entry per change: `where` = section id, `what` =
 "cut", "changed" or "added", `was` = his words exactly, `why` = at most 8 words.
 `sections`: a list in order: `{id: "intro"}`, then `{id: "1"}` … `{id: "n"}`
 (as many as his points), then `{id: "outro"}`, each with its `text`. Every
-section has words.
+middle section has words; an empty [intro] or [outro] of his stays empty.
 
 ## INPUT
 

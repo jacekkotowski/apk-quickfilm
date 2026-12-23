@@ -1,9 +1,7 @@
-## QuickFilm 0.52: long labels wrap on two-sided slides
+## QuickFilm 0.53: ☢️ Write no longer invents an intro or a closing
 
-- **☢️ Slides, "a common answer vs the truth" (T11) and "two values on two dials" (T05): a label too wide for its side now wraps onto lines** instead of running off the side, which closed the slide. "more likely" (4.4 units wide, a side holds 3.7) becomes "more" / "likely"; a struck answer is struck on every line.
-- One word wider than a side (about 7 letters, e.g. "independent") still cannot fit, because wrapping does not split words: such a slide stays closed and says so.
-- The Slides prompt tells Gemini this. If you saved your own scene prompt on the phone, it still wins: Settings, Restore original.
+- **When your intro or closing is empty, ☢️ Write leaves it empty.** The prompt said "every section has words", so Gemini wrote an opening and a closing for you (measured on the coffee text: "Here is why a free sample works so well." and "That is how one cheap gift pays off.", 17 words not yours). If you saved your own write prompt on the phone, it still wins: Settings, Restore original.
 
-Drawn on the PC in Chromium with the app's font: both slides inside the frame, no frame problems. Not tested on a phone.
+Live with gemini-3.5-flash (2026-12-23): coffee Cut kept all 76 of your words, nothing moved, fits 1 minute. The next requests were refused by the daily limit (20 a day; it resets at 08:00 UTC = 9:00 in Poland). The new Write prompt is not yet tested live.
 
-From 0.51: a slide may use numbers from the whole script. From 0.50: gemini-3.5-flash by default; the free tier allows 20 requests a day per model.
+Not tested on a phone.
