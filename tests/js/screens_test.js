@@ -229,7 +229,7 @@ async function main() {
   const STUB = `(function(){
     var st = { key: '', model: 'gemini-test', mine: {}, orig: 'ORIGINAL ', calls: [] };
     window.__st = st;
-    var names = ['write.md','cut.md','evidence.md','columns.md','youtube.md'];
+    var names = ['write.md','cut.md','evidence.md','columns.md','youtube.md','scene.md'];
     window.Android = {
       log: function(){ return 'ok'; },
       settingsGet: function(){ return JSON.stringify({ keySet: !!st.key, keyMasked: st.key ? 'AIza\u2022\u2022\u2022\u2022' + st.key.slice(-4) : '', model: st.model, defaultModel: 'gemini-test',
@@ -251,14 +251,22 @@ async function main() {
   const added = await send('Page.addScriptToEvaluateOnNewDocument', { source: STUB });
   await go('settings.html');
   check('Settings with the phone shows the model', (await val('#model')) === 'gemini-test', await val('#model'));
-  check('five prompts are listed', (await js('document.querySelectorAll("#prompt-list button").length')) === 5);
-  await tap('write.md');
+  check('six prompts are listed, the four behind a ☢️ button first and named after it (0.55)', (await js('[].map.call(document.querySelectorAll("#prompt-list button"),function(b){return b.textContent}).join("|")')) === '☢️ Write|☢️ Cut|☢️ Slides|☢️ Code|evidence.md|youtube.md', await txt('#prompt-list'));
+  await tap('☢️ Write');
   check('a prompt opens in the textarea with the original', (await val('#prompt-text')) === 'ORIGINAL write.md', await val('#prompt-text'));
   await type('#prompt-text', 'My own write prompt zażółć');
   await tap('Save prompt');
   check('the saved prompt is his', (await js('window.__st.mine["write.md"]')) === 'My own write prompt zażółć');
   check('the list marks it as his', /yours/.test(await txt('#prompt-list')), await txt('#prompt-list'));
-  await tap('cut.md'); await tap('write.md');
+  await type('#prompt-text', 'Changed, Save not tapped');
+  await tap('☢️ Cut'); await tap('☢️ Write');
+  check('opening another prompt saves the changes first (0.55)', (await val('#prompt-text')) === 'Changed, Save not tapped' && (await js('window.__st.mine["write.md"]')) === 'Changed, Save not tapped', await val('#prompt-text'));
+  check('a prompt only read is not saved as his', (await js('"cut.md" in window.__st.mine')) === false);
+  await type('#prompt-text', 'Changed before leaving');
+  await js('window.dispatchEvent(new Event("pagehide"))');
+  check('leaving Settings saves the changes', (await js('window.__st.mine["write.md"]')) === 'Changed before leaving');
+  await type('#prompt-text', 'My own write prompt zażółć'); await tap('Save prompt');
+  await tap('☢️ Cut'); await tap('☢️ Write');
   check('opening it again shows his version', (await val('#prompt-text')) === 'My own write prompt zażółć', await val('#prompt-text'));
   await tap('Restore original');
   check('Restore original deletes his version and shows the original', (await js('"write.md" in window.__st.mine')) === false && (await val('#prompt-text')) === 'ORIGINAL write.md', await val('#prompt-text'));
