@@ -86,7 +86,9 @@ difference, product, ratio, percent, percent_of), each input a number of `said` 
 on the slide is in `said` or computed (within its own rounding); one cue word a step, each in `said` after the one before;
 the frame (`QFKit.problems`), no text overlapping, at most 3 things moving a step. `slide` is null when there is nothing
 to draw (recipe `none`, unknown, or params that cannot be read). `build(slide, measure)` -> kit scene; `check(slide,
-measure)` -> sentences; `readings("10,000")` -> both readings; `numbersOf(text)`, `compute`, `cueProblems`.
+measure)` -> sentences; `untrue(slide)` (0.56) -> what is false on it, in words: a T08 formula or a T07 row whose result it does not make,
+a formula holding its own result, T05 with two equal values, T11 with said = truth (part of `proposal` and `check`; a formula with words
+or units inside is not judged); `readings("10,000")` -> both readings; `numbersOf(text)`, `compute`, `cueProblems`.
 - `save(Android, filmId, key, result)`: `savePng("films/<film>/<key>/slide/stepN.png", dataUrl)` for each step, then
   `saveResult(".../slide/slide.json", {kind, steps, texts, engine})`; Java (`Slides.java`) removes older steps past
   `steps`. `remove(Android, filmId, key)`: an empty slide.json removes the folder (the film shows the text card).

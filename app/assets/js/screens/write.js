@@ -390,12 +390,13 @@
       throw new Error('Section ' + F.label(film, i) + ': the slide was not drawn (' + (e && e.message || e) + '); the film shows the text card.');
     });
   }
-  // One drawing at a time, in section order.
+  // One drawing at a time, in section order. A slide that cannot be drawn does not stop the ones after it (0.56); the
+  // faults come together at the end.
   function drawSlides() {
     drawQueue = drawQueue.catch(function () {}).then(function () {
-      var p = Promise.resolve();
-      film.sections.forEach(function (s, i) { if (i > 0 && i < film.sections.length - 1) p = p.then(function () { return drawOne(i); }); });
-      return p;
+      var p = Promise.resolve(), faults = [];
+      film.sections.forEach(function (s, i) { if (i > 0 && i < film.sections.length - 1) p = p.then(function () { return drawOne(i); }).catch(function (e) { faults.push(String(e && e.message || e)); }); });
+      return p.then(function () { if (faults.length) throw new Error(faults.join(' ')); });
     });
     return drawQueue;
   }
@@ -636,7 +637,8 @@
     if (!window.Android || !window.Android.filmMake) { makeMsg('Making the film needs the phone.', 'bad'); return; }
     $('b-make').disabled = true; makeMsg('Drawing the slides');
     depthNotes = [];
-    drawSlides().then(depthPhotos).then(timeWords).then(function () {
+    // 0.56: a slide not drawn (a false one, say) shows the text card, as its message says; the film is made and names it.
+    drawSlides().catch(function (e) { depthNotes.push(String(e && e.message || e)); }).then(depthPhotos).then(timeWords).then(function () {
       var secs = film.sections.map(function (s, i) { return { kind: s.kind, key: s.key, label: F.label(film, i), text: F.spoken(s), photo: s.photo ? s.photo.move : '' }; });
       if (film.cover) secs.unshift({ kind: 'cover', key: F.COVER_KEY, label: 'Cover', text: '', photo: '' });   // 0.25: the opening card
       var r = String(window.Android.filmMake(film.id, film.title, JSON.stringify(secs)));

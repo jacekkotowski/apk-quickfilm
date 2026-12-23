@@ -530,6 +530,19 @@ async function main() {
   check('back to voice only, the picker returns', (await js('!!document.getElementById("slide-1")')) === true);
   await go('films.html'); await finger('#list .card', 200, 0); await tap('Yes, delete 1');
 
+  // ---- 0.56: a false slide he accepted before 0.56 is not drawn; the slides after it are, and the film is still made ----
+  await js('(function(){var F=window.QFFilm,f=F.fromText("False slide",60,"The chance is one in 1,024.\\n\\nThree floods above 6 metres.",{intro:false,outro:false}); f.id="falseone"; F.ensureKeys(f);'
+    + ' f.sections[1].slide={kind:"scene",idea:"x",recipe:"T08",title:"",params:{formula:"1 / 1,024",result:"1,024"},cues:["chance","1,024"],shows:["",""]};'
+    + ' f.sections[2].slide={kind:"number",number:"3",caption:"floods"};'
+    + ' localStorage.setItem("qf.film."+f.id,F.toJSON(f));})()');
+  await go('write.html?id=falseone');
+  await js('(function(){var st=window.__st||{}; window.__st=st; window.Android=window.Android||{}; st.made=null; window.Android.filmMake=function(id,title,secs){st.made=JSON.parse(secs);return "started";};})()');
+  await tap('Make film'); await sleep(500);
+  check('the film with a false slide is still made, with all its sections', (await js('window.__st.made && window.__st.made.length')) === 4, await txt('#make-out'));
+  check('the false slide is not drawn, the slide after it is', (await js('document.querySelectorAll("#slidethumb-1 img").length')) === 0 && (await js('document.querySelectorAll("#slidethumb-2 img").length')) === 1, await js('document.querySelector("#slidethumb-2").innerHTML'));
+  await js('window.onMake({t:"done",file:"made/x.mp4",where:"Movies",bytes:1,seconds:1,ms:1})');
+  check('under the made film the false slide is named with its reason', /was not drawn \("1 \/ 1,024" makes 0\.000977, not 1,024/.test(await txt('#make-out')), await txt('#make-out'));
+
   ws.close(); proc.kill(); server.close();
   try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) {}
   console.log('screens_test: ' + (checks - fails) + ' of ' + checks + ' checks passed');

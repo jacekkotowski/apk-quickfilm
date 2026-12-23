@@ -2,7 +2,7 @@
 // vocabulary (prompts/scene.md: the idea, a recipe of js/core/recipes.js, its params, one cue word a step, the numbers
 // as formulas); this file checks it by rules before he may accept it, and turns an accepted one into kit shapes.
 // Checks: the recipe is one of RECIPES; every number on the slide is in his text or computed here from FORMULAS; every
-// cue word is in his narration, in order; the frame rules (kit.problems), nothing overlapping, at most 3 things moving
+// cue word is in his narration, in order; what a formula makes is what the slide says (0.56, untrue); the frame rules (kit.problems), nothing overlapping, at most 3 things moving
 // a step. Gemini writes no code and no number of its own. layout needs no DOM (node: require).
 (function (root) {
   'use strict';
@@ -92,6 +92,82 @@
     return numbersOf(text).filter(function (n) {
       return !n.readings.some(function (r) { var tol = 0.5 * Math.pow(10, -r.decimals) + 1e-9; return known.some(function (v) { return Math.abs(v - r.value) <= tol; }); });
     }).map(function (n) { return n.text; });
+  }
+
+  // ---- 0.56: is the slide true? The app works the formula out itself ("1 / 1,024 = 1,024" could be accepted live) ----
+  // An expression of numbers, + - × ÷ ^ ( ) and % ("5 % of 1,200", "1 in 1,024") -> every value it may have ("1,024" has
+  // two readings); null when it holds anything else (words, units inside): then nothing is judged.
+  var NUMAT = /^(?:\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)*)/;
+  function valuesOf(text) {
+    var t = String(text).replace(/[€$£]|zł/g, ' ').replace(/[×·*]/g, '*').replace(/[÷:]/g, '/').replace(/[−–]/g, '-')
+      .replace(/(\d|%|\))\s*x\s*(?=[\d(])/g, '$1*').replace(/([\d%)])\s*(?:of|z|ze)\s+(?=[\d(])/gi, '$1*').replace(/(\d)\s+(?:in|na)\s+(?=\d)/gi, '$1/');
+    var toks = [], sets = [[]], m;
+    while ((t = t.trim())) {
+      if ((m = NUMAT.exec(t))) {
+        toks.push({ num: sets[0].length }); var rs = readings(m[0]), next = [];
+        sets.forEach(function (s) { rs.forEach(function (r) { next.push(s.concat(r.value)); }); });
+        if (next.length > 256) return null;
+        sets = next; t = t.slice(m[0].length);
+      } else if (/^[-+*\/^()%]/.test(t)) { toks.push({ op: t[0] }); t = t.slice(1); } else return null;
+    }
+    if (!toks.length) return null;
+    var out = sets.map(function (nums) { return evaluate(toks, nums); });
+    return out.some(function (v) { return v === null; }) ? null : out;
+  }
+  function evaluate(toks, nums) {
+    var i = 0, bad = false;
+    function op(list) { return i < toks.length && toks[i].op && list.indexOf(toks[i].op) >= 0 ? toks[i++].op : ''; }
+    function atom() {
+      var v;
+      if (op('-')) return -atom();
+      if (op('(')) { v = sum(); if (!op(')')) bad = true; } else if (i < toks.length && toks[i].num !== undefined) v = nums[toks[i++].num]; else { bad = true; return 0; }
+      while (op('%')) v /= 100;
+      return v;
+    }
+    function power() { var v = atom(); return op('^') ? Math.pow(v, power()) : v; }
+    function product() { var v = power(), o; while ((o = op('*/'))) { var w = power(); v = o === '*' ? v * w : v / w; } return v; }
+    function sum() { var v = product(), o; while ((o = op('+-'))) { var w = product(); v = o === '+' ? v + w : v - w; } return v; }
+    var r = sum();
+    return bad || i < toks.length || !isFinite(r) ? null : r;
+  }
+  function isBare(t) { var m = NUMAT.exec(t = String(t).replace(/[€$£%]|zł/g, ' ').trim()); return !!m && m[0].length === t.length; }
+  // Does this written result say one of these values? Its own rounding is allowed ("0.67" for 2 / 3; after ≈ the rounding
+  // of its last digit that is not 0: "≈ 100"), but never a 0 for something. null: it cannot be read.
+  function says(result, vals) {
+    var t = String(result).trim(), about = /^[≈~]/.test(t); t = t.replace(/^[=≈~\s]+/, '');
+    var list = numbersOf(t);
+    if (/^[<>≤≥]/.test(t) || !list.length) return null;
+    if (list.length === 1 && !/[-+*\/×÷^(]/.test(t.replace(/^[-−]/, ''))) {
+      var pct = /\d\s*%/.test(t) ? 100 : 1, sign = /^[-−]/.test(t) ? -1 : 1;
+      return list[0].readings.some(function (r) {
+        var unit = Math.pow(10, -r.decimals);
+        if (about && r.value) while (Math.abs(r.value / (unit * 10) - Math.round(r.value / (unit * 10))) < 1e-9) unit *= 10;
+        return vals.some(function (v) { v *= pct; return Math.abs(v - sign * r.value) <= 0.5 * unit + 1e-9 * Math.max(1, Math.abs(v)) && (r.value !== 0 || near(v, 0)); });
+      });
+    }
+    var w = valuesOf(t);
+    return w && w.some(function (x) { return vals.some(function (v) { return Math.abs(v - x) <= 1e-6 * Math.max(Math.abs(v), Math.abs(x)); }); });
+  }
+  function makes(formula, result) {
+    var vals = valuesOf(formula);
+    if (!vals || says(result, vals) !== false) return [];
+    return ['"' + String(formula).trim() + '" makes ' + Number(vals[0].toPrecision(vals[0] % 1 && Math.abs(vals[0]) < 1000 ? 3 : 9)) + ', not ' + String(result).trim().replace(/^[=\s]+/, '') + ': the slide would be false.'];
+  }
+  // What is false on a slide, in words ([] = nothing found; a formula with words in it cannot be judged).
+  function untrue(slide) {
+    var p = slide.params || {}, out = [];
+    if (slide.recipe === 'T08') {
+      var parts = String(p.formula || '').split(/[=≈]/), last = parts[parts.length - 1];
+      if (parts.length > 1 && isBare(last)) return ['The formula "' + p.formula + '" already holds its result; the app writes the result itself.'];
+      out = makes(last, p.result);
+    } else if (slide.recipe === 'T07') {
+      (p.rows || []).forEach(function (r) { var s = String(r).split(/(?=[=≈])/); for (var i = 1; i < s.length; i++) out = out.concat(makes(s[i - 1].replace(/^[=≈]/, ''), s[i])); });
+    } else if (slide.recipe === 'T05') {
+      if (p.a && p.b && p.a.value !== null && near(p.a.value, p.b.value)) out.push('Both dials show ' + p.a.value + ': there is nothing to compare.');
+    } else if (slide.recipe === 'T11') {
+      if (words(p.said).length && words(p.said).join(' ') === words(p.truth).join(' ')) out.push('What is said and the truth are the same ("' + p.truth + '").');
+    }
+    return out;
   }
 
   // ---- cue words: copied exactly from his narration, each after the one before (whole words, any case) ----
@@ -202,7 +278,7 @@
   function check(slide, measure) {
     var scene;
     try { scene = build(slide, measure); } catch (e) { return [String(e && e.message || e)]; }
-    return K.problems(scene, measure).concat(overlaps(scene, measure), moving(scene));
+    return untrue(slide).concat(K.problems(scene, measure), overlaps(scene, measure), moving(scene));
   }
 
   // ---- Gemini's spec for one section -> {slide, scene, problems}; slide null when there is nothing to accept ----
@@ -288,12 +364,12 @@
     if (cues.length !== need) problems.push(recipe + ' has ' + need + (need === 1 ? ' step' : ' steps') + ', the answer ' + cues.length + '.');
     problems = problems.concat(cueProblems(cues, cueText));
     var scene = build(slide, measure);
-    problems = problems.concat(K.problems(scene, measure), overlaps(scene, measure), moving(scene));
+    problems = problems.concat(untrue(slide), K.problems(scene, measure), overlaps(scene, measure), moving(scene));
     return { slide: slide, scene: scene, problems: problems };
   }
 
   var api = { MAX_DOTS: MAX_DOTS, MAX_MOVING: MAX_MOVING, FORMULAS: FORMULAS, RECIPES: RECIPES, RECIPE_NAMES: RECIPE_NAMES,
-    readings: readings, numbersOf: numbersOf, compute: compute, cueProblems: cueProblems, build: build, overlaps: overlaps,
+    readings: readings, numbersOf: numbersOf, compute: compute, cueProblems: cueProblems, untrue: untrue, build: build, overlaps: overlaps,
     moving: moving, check: check, proposal: proposal, spread: spread };
   if (node) module.exports = api; else root.QFScene = api;
 })(this);

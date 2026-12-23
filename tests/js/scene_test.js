@@ -190,6 +190,23 @@ check('a scene without cue words is named for the film', has(F.slideProblems({ k
 check('a scene with an unknown recipe is refused by the film', (function () { try { F.setSlide(film, 1, { kind: 'scene', recipe: 'T99', cues: ['a'] }); return false; } catch (e) { return true; } })());
 check('the film checks its picture again before drawing: a frame fault in a kept scene is named', has(Q.check(Object.assign({}, kept, { title: 'Bardzo bardzo długi tytuł który nie mieści się nigdzie' }), measure), /past the side/));
 
+// ---- 0.56: a false slide is refused (his ask, after "1 / 1,024 = 1,024" could be accepted live) ----
+const tr = function (formula, result) { return Q.untrue({ recipe: 'T08', params: { formula: formula, result: result } }); };
+const saidCoin = 'The chance is one half times itself ten times, one in 1,024.';
+const pCoin = Q.proposal({ recipe: 'T08', idea: 'x', formula: '1 / 1,024', result: '1,024', steps: [{ cue: 'times' }, { cue: '1,024' }] }, saidCoin, measure, 'The next toss is 1 of 2.');
+check('"1 / 1,024 = 1,024" cannot be accepted, and the reason gives what the formula really makes', has(pCoin.problems, /"1 \/ 1,024" makes 0\.000977, not 1,024/), pCoin.problems);
+const falseOnes = [['300 × 4', '1,300'], ['0.90 / 0.05', '1.8'], ['62,400 / 500', '100'], ['20 / 10,000', '0.2'], ['1 / 1,024', '0'], ['5 % of 1,200', '600'], ['LR+ = 0,90 / 0,05', '19'], ['2 × (3 + 4)', '10'], ['0.5^10', '0.5'], ['1 / 2', '2 / 1']];
+check('a formula with a result it does not make is refused', falseOnes.every(function (x) { return tr(x[0], x[1]).length === 1; }), falseOnes.filter(function (x) { return tr(x[0], x[1]).length !== 1; }));
+const trueOnes = [['300 × 4', '1,200'], ['300 * 4', '= 1200'], ['LR+ = 0.90 / 0.05', '18'], ['LR+ = 0,90 / 0,05', '18'], ['62,400 / 500', '124.8'], ['62,400 / 500', '≈ 125'], ['62,400 / 500', '≈ 100'], ['499 × 0.3 %', '1.5'], ['5 % of 1,200', '60 alarms'],
+  ['20 / 10,000', '0.2 %'], ['1 / 1,024', '1 in 1,024'], ['2 / 3', '0.67'], ['0.5^2', '25 %'], ['10 000 − 20', '9 980'], ['0,3 % z 1 000', '3'], ['1/2 × 1/2', '1/4'], ['200 € × 45', '9,000 €']];
+check('a true formula stays open: rounding, ≈, %, units, his decimal comma', trueOnes.every(function (x) { return !tr(x[0], x[1]).length; }), trueOnes.filter(function (x) { return tr(x[0], x[1]).length; }).map(function (x) { return tr(x[0], x[1]); }));
+check('a formula in words or units that cannot be worked out is not judged', !tr('drift = wind × lag', '5').length && !tr('50 cm × 10 ÷ 100 m', '5 MIL').length && !tr('a = b', '18').length);
+check('a formula that already holds its result is refused (the app would write it twice)', has(tr('300 × 4 = 1,200', '1,200'), /already holds its result/) && has(tr('Cost = 500', '500'), /already holds its result/));
+check('two dials with the same value are refused: there is nothing to compare', has(Q.proposal(Object.assign({}, t05, { a_value: '95', b_value: '95' }), said5, measure).problems, /Both dials show 95/));
+check('a common answer that equals the truth is refused', has(Q.untrue({ recipe: 'T11', params: { said: '1 in 10', truth: '1 in 10 ' } }), /same/) && !Q.untrue({ recipe: 'T11', params: { said: '9 in 10', truth: '1 in 10' } }).length);
+check('a false row of a calculation is refused, a true one stays', has(Q.untrue({ recipe: 'T07', params: { rows: ['300 people', '300 × 4 = 1,300'] } }), /makes 1200, not 1,300/) && !Q.untrue({ recipe: 'T07', params: { rows: ['300 people', '300 × 4 = 1,200', 'Mon  2 km'] } }).length);
+check('a false slide he accepted before 0.56 is refused when the film draws it', has(Q.check({ kind: 'scene', recipe: 'T08', title: '', params: { formula: '1 / 1,024', result: '1,024' } }, measure), /not 1,024/));
+
 // ---- 0.55: the prompt's own patterns (prompts/scene.md): what Gemini copies must itself pass every rule ----
 const md = require('fs').readFileSync(require('path').join(__dirname, '../../prompts/scene.md'), 'utf8');
 const shown = {}, re = /SCRIPT\n([\s\S]*?)\n\nANSWER\n(\{.*\})/g;
