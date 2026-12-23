@@ -1,60 +1,60 @@
-# columns — code, a formula or a before/after → A | B, and where the camera crosses
+# columns — the narration of one slide → its code in two columns, A and B
 
-One slide is a board twice as wide as the vertical frame: **column A on the
-left** (the problem, the first step, the old way), **column B on the right**
-(the fix, the second step, the new way). The camera holds on A, pans across in
-about 2 seconds, holds on B. One slide = one story of two steps; two features →
-two slides; 4–7 slides a film.
+The slide is a board twice as wide as the phone. Column A (left) is what he says
+first: the old way, the problem, the first step. Column B (right) is what he
+says next. The camera holds on A, moves across on the cross word, holds on B.
 
-## Rule zero
+## Must hold, or the app refuses the slide
 
-His code, his formulas, his words: used exactly. Anything changed (a line split
-to fit, a name shortened) goes in `changed` with the reason. Never invent
-statistics or data; one sample dataset for the whole film, his values where given.
+1. **At most 18 characters in a line**, spaces counted. Split a longer line
+   after a comma, a bracket or a pipe, and indent the rest by 2 spaces.
+2. **`cross_word` is one word copied exactly from his narration**, from the first
+   sentence about B. Take the first word of that sentence that he has not said
+   before.
+3. **At most 6 lines in a column**; as few as the idea needs.
+4. **The code is right**, and shows only what he says: his names, his numbers,
+   no invented data. Code he gave is kept.
+5. **His narration is fixed.** Write none, change none.
 
-## Each column
+Column A and B hold only code, a formula or keys: no headline, no comment that
+repeats his words.
 
-- A headline of at most 2 short lines that names the feature plainly ("Total
-  row", "Calculated column") — no code in a headline.
-- One subline.
-- The visual: a code card, a formula bar, keys (shortcut first, then menu path:
-  "Ctrl+T, or Insert, Table"), a small table, a dropdown, a dialog.
-- One footer: keys, or ✓ / ✗ with words (meaning by icon and words, not colour).
-- Code lines never wrap: **at most 18 characters a line** for big code on the
-  phone; split long lines at a pipe or an argument. 3–6 lines a column.
-- Generic UI, no vendor logos.
+## Patterns
 
-## The narration (one paragraph per slide)
+### No code given: written from his words
 
-- Follows the pan: everything about A first, then everything about B — **without
-  saying so** (no "on the left", "here you see", "on this slide").
-- Complete: everything on the board is spoken; nothing is spoken the board
-  doesn't show. Formulas exactly as on the board.
-- No noise: no version notes, no "in this video", no rhetorical questions, no
-  praise, no sentence that only names the next thing. Every sentence is an
-  action or its reason.
-- `cross_word`: the first word of the first sentence about B. The camera is half
-  way across on that word. A sentence about A after the first B sentence is
-  listed in `changed` (his order is his call).
+INPUT
+CODE, FORMULAS OR STEPS: (not given: take them from my narration)
+MY NARRATION
+In R you can add numbers in a loop, one at a time. The function sum does it in a single line.
 
-## Length
+ANSWER
+{"changed": [], "a": "s <- 0\nfor (i in x) {\n  s <- s + i\n}", "b": "sum(x)", "cross_word": "function"}
 
-Words allowed from INPUT; default 1.47 words/s (3:00 = 265). Intro and closing
-are narration only, no board.
+### Code given: kept, a long line split
+
+INPUT
+CODE, FORMULAS OR STEPS:
+A:
+=VLOOKUP(E2,A:C,3,FALSE)
+B:
+=XLOOKUP(E2,A:A,C:C)
+MY NARRATION
+VLOOKUP counts the columns, and it breaks when you insert one. Now XLOOKUP names the column itself.
+
+ANSWER
+{"changed": [{"where": "A", "what": "changed", "was": "=VLOOKUP(E2,A:C,3,FALSE)", "why": "split: 24 characters in a line"}, {"where": "B", "what": "changed", "was": "=XLOOKUP(E2,A:A,C:C)", "why": "split: 20 characters in a line"}], "a": "=VLOOKUP(E2,\n  A:C,3,FALSE)", "b": "=XLOOKUP(E2,\n  A:A,C:C)", "cross_word": "Now"}
 
 ## Answer
 
-`FORMAT: json` → only the JSON of `answer.schema.json`, task `"columns"`; each
-slide's `show.kind = "columns"` with `a`, `b` and `cross_word`.
-`FORMAT: text` → Changed; then per slide: title, A (headline, subline, visual,
-footer), B (the same), the paragraph, the cross word; then the word table.
+Only JSON, as in the patterns. `a` and `b`: the lines joined by \n. `changed`:
+what you changed in code he gave; `where` "A" or "B", `what` "cut", "changed" or
+"added", `was` his line exactly, `why` at most 8 words.
 
 ## INPUT
 
 ```
-FORMAT: text
-LENGTH: 1:00 | 3:00 | <words>
-SERIES / AUDIENCE:
-CODE, FORMULAS OR STEPS (in order):
-NOTES:
+FORMAT: json
+CODE, FORMULAS OR STEPS (in order; A, then B):
+MY NARRATION OF THIS SLIDE (fixed):
 ```

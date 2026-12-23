@@ -68,16 +68,19 @@ public class AiT {
 
         // ---- the call itself, against a local server ----
         final String[] seen = new String[4]; // header key, path, query, body
-        final int[] status = {200}; final String[] reply = {good}; final int[] busy = {0}, calls = {0};
+        final int[] status = {200}; final String[] reply = {good}; final int[] busy = {0}, calls = {0}; final String[] slow = {""}, limit = {""};
         HttpServer srv = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         srv.createContext("/", ex -> {
             seen[0] = ex.getRequestHeaders().getFirst("x-goog-api-key"); seen[1] = ex.getRequestURI().getPath(); seen[2] = ex.getRequestURI().getQuery();
             seen[3] = new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
             calls[0]++;
+            if (!slow[0].isEmpty() && seen[1].contains(slow[0])) { try { Thread.sleep(600); } catch (InterruptedException x) { } }
+            if (!limit[0].isEmpty() && seen[1].contains(limit[0])) { byte[] l = "{\"error\":{\"code\":429,\"message\":\"Quota\",\"status\":\"RESOURCE_EXHAUSTED\"}}".getBytes(StandardCharsets.UTF_8); ex.sendResponseHeaders(429, l.length); try (OutputStream o = ex.getResponseBody()) { o.write(l); } return; }
             boolean b503 = busy[0] > 0; if (b503) busy[0]--;
             byte[] b = (b503 ? "{\"error\":{\"code\":503,\"message\":\"This model is currently experiencing high demand.\",\"status\":\"UNAVAILABLE\"}}" : reply[0]).getBytes(StandardCharsets.UTF_8);
             ex.sendResponseHeaders(b503 ? 503 : status[0], b.length); try (OutputStream o = ex.getResponseBody()) { o.write(b); }
         });
+        srv.setExecutor(java.util.concurrent.Executors.newCachedThreadPool(r -> { Thread t = new Thread(r); t.setDaemon(true); return t; }));
         srv.start();
         String base = "http://127.0.0.1:" + srv.getAddress().getPort() + "/v1beta/models/";
         try {
@@ -85,17 +88,44 @@ public class AiT {
             eq("the key travels in the x-goog-api-key header", "SECRETKEY", seen[0]);
             eq("the address has the model and no key", "/v1beta/models/my-model:generateContent null", seen[1] + " " + seen[2]);
             yes("the body is the request", req.equals(seen[3]));
-            // 0.45: Gemini's "high demand" 503 came back on 7 of ~30 live requests (2026-12-22); asked again up to twice, 3 s apart.
-            Gemini.RETRY_MS = 10;
+            // 0.57 (his ask): a busy or silent model -> gemini-3.5-flash-lite is asked once, and the answer says which one it was.
+            // Before, a 503 was asked again twice: on 2026-12-23 that got no answer in 9 repeats and used up the 5 requests a minute.
+            final String text = "{\"task\":\"write\",\"changed\":[]}";
+            final java.util.List<String> notes = new java.util.ArrayList<>();
+            calls[0] = 0;
+            Gemini.Reply r0 = Gemini.askEither(base, "K", "gemini-3.5-flash", req, "t", notes::add);
+            eq("the model answers: one request, no other model asked, and it is named", text + "|gemini-3.5-flash|1|Answered by gemini-3.5-flash.|[]", r0.text + "|" + r0.model + "|" + calls[0] + "|" + r0.by + "|" + notes);
+            reply[0] = good.substring(0, good.length() - 1) + ",\"modelVersion\":\"gemini-3.6-flash\"}";
+            eq("Google answers with another model than the one asked: the one that wrote it is named", "Answered by gemini-3.6-flash (asked as gemini-3.5-flash).", Gemini.askEither(base, "K", "gemini-3.5-flash", req, "t", null).by);
+            reply[0] = good;
+            busy[0] = 1; calls[0] = 0;
+            Gemini.Reply r1 = Gemini.askEither(base, "K", "gemini-3.5-flash", req, "t", notes::add);
+            eq("Flash busy (503): Lite is asked once, straight away, with the same request, and the answer says so", text + "|gemini-3.5-flash-lite|2|/v1beta/models/gemini-3.5-flash-lite:generateContent|true",
+                r1.text + "|" + r1.model + "|" + calls[0] + "|" + seen[1] + "|" + req.equals(seen[3]));
+            eq("the sentence names both models", "gemini-3.5-flash was busy. Answered by gemini-3.5-flash-lite.", r1.by);
+            eq("while Lite is asked, he is told", "[gemini-3.5-flash was busy. Asking gemini-3.5-flash-lite...]", String.valueOf(notes));
             busy[0] = 2; calls[0] = 0;
-            eq("Gemini busy (503) twice, then an answer: asked again and the answer comes back", "{\"task\":\"write\",\"changed\":[]} 3", Gemini.ask(base, "K", "m", req, "t") + " " + calls[0]);
-            busy[0] = 5; calls[0] = 0;
-            eq("busy three times: three requests in all, then the busy message", "Busy 3", thrown(() -> Gemini.ask(base, "K", "m", req, "t")).split(":")[0] + " " + calls[0]);
-            busy[0] = 0;
+            eq("both busy: two requests in all, never a third, and both are named", "Busy:gemini-3.5-flash was busy and gemini-3.5-flash-lite is busy too. Try again later. 2", thrown(() -> Gemini.askEither(base, "K", "gemini-3.5-flash", req, "t", null)) + " " + calls[0]);
+            busy[0] = 1; calls[0] = 0;
+            eq("Lite itself busy: there is no lighter one to ask", "Busy 1", thrown(() -> Gemini.askEither(base, "K", "gemini-3.5-flash-lite", req, "t", null)).split(":")[0] + " " + calls[0]);
+            Gemini.READ_MS = 200; slow[0] = "gemini-3.5-flash:"; calls[0] = 0; busy[0] = 0;
+            Gemini.Reply r2 = Gemini.askEither(base, "K", "gemini-3.5-flash", req, "t", null);
+            eq("Flash gives no answer in time: Lite is asked once", "gemini-3.5-flash-lite|gemini-3.5-flash gave no answer in time. Answered by gemini-3.5-flash-lite.|2", r2.model + "|" + r2.by + "|" + calls[0]);
+            slow[0] = "gemini"; calls[0] = 0;
+            eq("neither answers in time: said so, not \"No internet\"", "Busy:gemini-3.5-flash gave no answer in time and gemini-3.5-flash-lite gave none either. Try again later. 2", thrown(() -> Gemini.askEither(base, "K", "gemini-3.5-flash", req, "t", null)) + " " + calls[0]);
+            slow[0] = ""; Gemini.READ_MS = 5000;
+            limit[0] = "gemini-3.5-flash:"; calls[0] = 0;
+            Gemini.Reply r3 = Gemini.askEither(base, "K", "gemini-3.5-flash", req, "t", null);
+            eq("Flash's free limit is reached: Lite has its own count and is asked once", "gemini-3.5-flash-lite|gemini-3.5-flash's free limit is reached. Answered by gemini-3.5-flash-lite.|2", r3.model + "|" + r3.by + "|" + calls[0]);
+            limit[0] = "gemini"; calls[0] = 0;
+            eq("both free limits reached: said so", "Limit:The free limit is reached for gemini-3.5-flash and gemini-3.5-flash-lite. Try again later. 2", thrown(() -> Gemini.askEither(base, "K", "gemini-3.5-flash", req, "t", null)) + " " + calls[0]);
+            limit[0] = "";
             status[0] = 429; reply[0] = "{\"error\":{\"code\":429,\"message\":\"Quota\",\"status\":\"RESOURCE_EXHAUSTED\"}}";
             eq("a 429 from the server becomes the free-limit message", "Limit:Gemini's free limit is reached for now. Try again later.", thrown(() -> Gemini.ask(base, "K", "m", req, "t")));
             status[0] = 403; reply[0] = "{\"error\":{\"message\":\"API key not valid\"}}";
             eq("a 403 from the server says the key was not accepted", "GeminiException:Gemini did not accept the key: API key not valid", thrown(() -> Gemini.ask(base, "K", "m", req, "t")));
+            calls[0] = 0; thrown(() -> Gemini.askEither(base, "K", "gemini-3.5-flash", req, "t", null));
+            eq("a refused key is not tried again on Lite", 1, calls[0]);
         } finally { srv.stop(0); }
         eq("no server: an IOException, the app says it is offline", "IOException", thrown(() -> Gemini.ask("http://127.0.0.1:1/", "K", "m", req, "t")).split(":")[0].replace("ConnectException", "IOException"));
 

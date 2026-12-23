@@ -1,10 +1,10 @@
-## QuickFilm 0.56: a false slide can no longer be accepted
+## QuickFilm 0.57: when Flash is busy, Flash-Lite answers
 
-- **The app now does the sum itself.** With gemini-3.5-flash-lite a slide saying "1 / 1,024 = 1,024" could be accepted. Now "Accept slide" stays closed and the reason is shown: "1 / 1,024" makes 0.000977, not 1,024. Rounding is allowed (2 / 3 = 0.67, ≈ 125), and %, "5 % of 1,200" and "1 in 1,024" are understood.
-- Also refused: a formula that already holds its result (it would be shown twice), two dials with the same value (50 % against 50 %), a common answer that equals the truth, and a calculation row such as "300 × 4 = 1,300".
-- A false slide you accepted before is not drawn any more; its section shows the text card. The film is still made, and the slide is named under it with the reason.
-- A slide that cannot be drawn no longer stops the slides after it, or the film.
+- **One other model is asked, once.** When gemini-3.5-flash is busy, gives no answer within 2 minutes, or has used up its free limit, the app sends the same request to gemini-3.5-flash-lite, one time. While it waits, the page says so. This holds for ☢️ Write, Cut, Slides and Code.
+- **You see who answered.** The first line of every answer names the model that wrote it, as Google reports it: "gemini-3.5-flash was busy. Answered by gemini-3.5-flash-lite." Google can answer with a newer model than the one asked for; then both names are shown.
+- The app no longer repeats a request to a busy model.
+- **Write, Cut and Code have new prompts**, built as Google's guide advises: what must hold first, short, then whole examples of the answer. Cut's examples show one script over its target and one that already fits; Code's keep 18 characters a line and a cross word from your text.
 
-Not judged: a formula with words or units inside ("drift = wind × lag", "50 cm × 10"), and whether the picture fits what you mean. Read each slide before you accept it.
+If you saved your own version of a prompt, the app keeps using yours: "Restore original" in Settings brings the new one.
 
-Not tested on a phone.
+Flash-Lite makes more mistakes than Flash: read its answer before you accept it. The new prompts were checked against the app's rules, not on Gemini, and nothing was tested on a phone.

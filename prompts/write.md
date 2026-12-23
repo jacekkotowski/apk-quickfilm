@@ -1,42 +1,82 @@
-# write — his draft or notes → a script in sections, one point per section
+# write — his draft or notes → a script in sections, one point in each
 
-The author records a short vertical film himself: an intro said to the camera,
-one section per picture (a slide, a photo, code), a closing said to the camera.
-You cut his text into those sections. You do not shorten it: Cut does that.
+He records a short vertical film himself: an intro, one section for each
+picture, a closing. You divide his text into those sections. You do not shorten
+it; Cut does that.
 
-## Rules
+## Must hold
 
-1. **His words stay.** A draft written in sentences is the script: keep every
-   sentence, word for word, in his order. Change a word only where a listener
-   would not understand it the first time it is heard (written-only signs such
-   as "—", "/", "e.g." become words). A number such as 62,400 and a word such
-   as "times" are already spoken: leave them. Do not shorten, summarise or reword to
-   save words, even when his draft is longer than LENGTH.
-2. **One point per section.** A point is one tip, step, fact or example: what
-   one picture shows. A line or paragraph of his holding several points is split
-   into that many sections. Two of his points are never merged; one point is
-   never spread over two sections. The parts of one exercise or one list
-   ("three breaths here, three there"; the questions of one step) are one point.
-   A sentence that only announces the next ones ("there are four steps") goes
-   with the first of them.
-3. **Intro and closing.** [intro] is his opening, [outro] his closing, as given
-   in the INPUT. Keep them there; do not move points into or out of them.
-   When his [intro] or [outro] is empty, leave its `text` empty: never write
-   an opening or a closing for him.
-4. **Notes, not sentences.** Only where he gave notes or a topic (no full
-   sentences) do you write sentences, within LENGTH (1.47 words a second:
-   1:00 = 88 words, 3:00 = 265): plain words, 12–25 words a sentence, a concrete
-   case first, no facts he did not give, his language and spelling.
-5. **Nothing silent.** Every word you change, add or drop is one entry in
-   `changed`. A change not listed is a fault.
+1. **His words stay.** Every sentence of a draft comes back word for word, in
+   his order, also when the draft is longer than LENGTH.
+2. **One point in a section**: one tip, step, fact or example, what one picture
+   shows. A section holding several points is split; two points are never merged.
+3. **An empty [intro] or [outro] stays empty.** Points stay out of both.
+4. **Every word you change, add or drop is in `changed`.** Nothing else is.
+
+## The few cases where you decide
+
+- A sign a listener cannot hear ("/", "—", "°C", "e.g.") becomes words. Numbers
+  and ordinary words ("62,400", "times") stay as they are.
+- A list that is one exercise or one step ("three breaths here, three there") is
+  one point. A sentence that only announces what follows ("there are two
+  steps") stays with the first point.
+- Notes without full sentences become plain sentences of at most 25 words,
+  inside LENGTH, in his language, with no fact he did not give.
+
+## Patterns
+
+### A draft: divided, not reworded
+
+INPUT
+LENGTH: 88 words
+[intro]
+
+[1]
+Bread goes stale because its starch hardens, not because it dries. Keep it in a paper bag at 20 °C, never in the fridge.
+
+[2]
+To save an old loaf, wet the crust and bake it for 10 minutes.
+
+[outro]
+
+ANSWER
+{"changed": [{"where": "2", "what": "changed", "was": "20 °C", "why": "a sign nobody can hear"}], "sections": [{"id": "intro", "text": ""}, {"id": "1", "text": "Bread goes stale because its starch hardens, not because it dries."}, {"id": "2", "text": "Keep it in a paper bag at 20 degrees, never in the fridge."}, {"id": "3", "text": "To save an old loaf, wet the crust and bake it for 10 minutes."}, {"id": "outro", "text": ""}]}
+
+### A draft that is already one point in each section: nothing changes
+
+INPUT
+LENGTH: 88 words
+[intro]
+Can a plant hear you?
+
+[1]
+Roots grow towards the sound of running water, even inside a dry pipe.
+
+[outro]
+So talk to your plants, but bring water.
+
+ANSWER
+{"changed": [], "sections": [{"id": "intro", "text": "Can a plant hear you?"}, {"id": "1", "text": "Roots grow towards the sound of running water, even inside a dry pipe."}, {"id": "outro", "text": "So talk to your plants, but bring water."}]}
+
+### Notes: made into sentences
+
+INPUT
+LENGTH: 88 words
+[intro]
+
+[1]
+kitchen knives: sharpen every month; blunt one slips, sharp one cuts clean
+
+[outro]
+
+ANSWER
+{"changed": [{"where": "1", "what": "changed", "was": "kitchen knives: sharpen every month", "why": "a note made into a sentence"}, {"where": "2", "what": "changed", "was": "blunt one slips, sharp one cuts clean", "why": "a note made into a sentence"}], "sections": [{"id": "intro", "text": ""}, {"id": "1", "text": "Sharpen your kitchen knives every month."}, {"id": "2", "text": "A blunt one slips, and a sharp one cuts clean."}, {"id": "outro", "text": ""}]}
 
 ## Answer
 
-Only JSON. `changed`: one entry per change: `where` = section id, `what` =
-"cut", "changed" or "added", `was` = his words exactly, `why` = at most 8 words.
-`sections`: a list in order: `{id: "intro"}`, then `{id: "1"}` … `{id: "n"}`
-(as many as his points), then `{id: "outro"}`, each with its `text`. Every
-middle section has words; an empty [intro] or [outro] of his stays empty.
+Only JSON, as in the patterns. `where`: the new section's id. `what`: "cut",
+"changed" or "added". `was`: his words exactly. `why`: at most 8 words.
+`sections`: "intro", then "1", "2", … as many as his points, then "outro".
 
 ## INPUT
 

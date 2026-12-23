@@ -749,8 +749,8 @@
     return 'FORMAT: json\nLENGTH: none (one slide; its narration below is already written)\nSERIES / AUDIENCE: (not given)\n'
       + 'CODE, FORMULAS OR STEPS (in order): ' + (mine ? '\nA:\n' + (sl.a || '') + '\nB:\n' + (sl.b || '') : '(not given: take them from my narration)') + '\n'
       + 'NOTES: One slide only. My narration below is fixed: do not change, cut or add a word of it, and write no narration. '
-      + 'Write column A (what the narration says first) and column B (what it says next) as code, 3 to 6 lines each, at most '
-      + F.CODE_MAX + ' characters a line. cross_word: one word copied exactly from my narration, the first word of the first sentence about B. '
+      + 'Write column A (what the narration says first) and column B (what it says next) as code, at most 6 lines each, at most '
+      + F.CODE_MAX + ' characters a line. cross_word: one word copied exactly from my narration, from the first sentence about B, a word not said before it. '
       + 'Keep my code where I gave it; anything you change in it goes in changed.\n'
       + 'MY NARRATION OF THIS SLIDE (fixed, word for word):\n' + s.text;
   }
@@ -850,20 +850,23 @@
     if (!shown) out.appendChild(el('div', 'small bad', 'Gemini gave no slide for your sections.'));
   }
 
+  // 0.57: which model answered, first line of the answer.
+  function saidBy(out, by) { if (out && by) out.insertBefore(el('div', 'small', by), out.firstChild); }
   window.onGemini = function (e) {
+    if (e.t === 'asking') { if (e.task === 'columns') codeMsg(codeAt, e.message); else aiMsg(e.message); return; }   // still waiting: the second model
     asking = null; aiBusy(false);
     if (e.task === 'columns') {
       var i = codeAt; codeAt = null;
       if (e.t === 'error') { codeMsg(i, e.message, 'bad'); return; }
       var c;
       try { c = JSON.parse(e.answer); } catch (x) { codeMsg(i, 'Gemini\'s answer could not be read.', 'bad'); return; }
-      showCode(i, c); return;
+      showCode(i, c); saidBy($('codeai-' + i), e.by); return;
     }
     if (e.task === 'scene') {
       if (e.t === 'error') { aiMsg(e.message, 'bad'); return; }
       var sc;
       try { sc = JSON.parse(e.answer); } catch (x) { aiMsg('Gemini\'s answer could not be read.', 'bad'); return; }
-      aiMsg(''); showSlides(sc); return;
+      aiMsg(''); showSlides(sc); saidBy($('ai-out'), e.by); return;
     }
     var first = cutFirst; cutFirst = null;
     if (e.t === 'error') { aiMsg(e.message, 'bad'); return; }
@@ -876,7 +879,7 @@
       var tmp = F.fromJSON(F.toJSON(film)); F.applyAnswer(tmp, plan);
       var r = String(window.Android.geminiAsk('cut', F.aiInput(tmp, 'cut', { over: words })));
       if (r.indexOf('error:') !== 0) {
-        cutFirst = { changed: a.changed || [], words: words };
+        cutFirst = { changed: a.changed || [], words: words, by: e.by };
         asking = 'cut'; aiBusy(true); log('QF gemini ask cut again ' + words + '/' + allowed);
         aiMsg('Gemini\'s cut is ' + words + ' words, ' + (words - allowed) + ' over ' + allowed + '. Asking once more...');
         return;
@@ -885,6 +888,7 @@
     if (first) a.changed = first.changed.concat(a.changed || []);
     aiMsg(first && words > allowed ? 'Asked twice; still over the target by ' + (words - allowed) + ' words. Cut the rest yourself or Reject.' : '', first && words > allowed ? 'bad' : '');
     showAnswer(e.task, a);
+    saidBy($('ai-out'), first && first.by && first.by !== e.by ? 'First cut: ' + first.by + ' Second: ' + e.by : e.by);
   };
 
   // ---- music (0.16): one track under the voices, ducked while he talks (Music.java). The phone keeps it with the film. ----

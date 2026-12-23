@@ -195,7 +195,7 @@ final class Gemini {
         return "{\"type\":\"OBJECT\",\"properties\":{" + CHANGED + ","
                 + "\"a\":{\"type\":\"STRING\",\"description\":\"column A: code lines joined by newlines, each line at most 18 characters\"},"
                 + "\"b\":{\"type\":\"STRING\",\"description\":\"column B: code lines joined by newlines, each line at most 18 characters\"},"
-                + "\"cross_word\":{\"type\":\"STRING\",\"description\":\"one word copied from his narration: the first word of the first sentence about B\"}},"
+                + "\"cross_word\":{\"type\":\"STRING\",\"description\":\"one word copied from his narration, from the first sentence about B, not said before it\"}},"
                 + "\"required\":[\"changed\",\"a\",\"b\",\"cross_word\"],\"propertyOrdering\":[\"changed\",\"a\",\"b\",\"cross_word\"]}";
     }
 
@@ -458,28 +458,64 @@ final class Gemini {
         return ask(BASE, key, model, requestJson, agent);
     }
 
-    /** 0.45: the wait before asking again when Gemini is busy (HTTP 503); the PC tests make it short. */
-    static int RETRY_MS = 3000;
-    static final int RETRIES = 2;
-
-    /** As ask, with the address's start given (the PC tests use a local server). A busy Gemini (503) is asked again up to twice. */
+    /** As ask, with the address's start given (the PC tests use a local server). */
     static String ask(String base, String key, String model, String requestJson, String agent) throws IOException, GeminiException {
-        for (int i = 0; ; i++) {
-            try { return askOnce(base, key, model, requestJson, agent); }
-            catch (Busy e) {
-                if (i >= RETRIES) throw e;
-                try { Thread.sleep(RETRY_MS); } catch (InterruptedException x) { Thread.currentThread().interrupt(); throw e; }
-            }
-        }
+        return askOnce(base, key, model, requestJson, agent, new String[1]);
     }
 
-    /** Gemini is busy for now (HTTP 503): worth asking again. */
+    /** Gemini is busy for now (HTTP 503), or gave no answer in time. */
     static class Busy extends GeminiException { Busy(String m) { super(m); } }
 
-    static String askOnce(String base, String key, String model, String requestJson, String agent) throws IOException, GeminiException {
+    // ---- 0.57 (his ask): when the model is busy, silent or at its free limit, gemini-3.5-flash-lite is asked once with the
+    // same request (each model has its own free count), and the answer says which one it was. The two repeats after a 503
+    // (0.47) are gone: 9 of 9 brought nothing on 2026-12-23 and they use up the free 5 requests a minute. ----
+
+    static final String LITE = "gemini-3.5-flash-lite";
+    /** How long a model may take to answer. The one Flash answer timed took 55.5 s (a short Cut, 2026-12-23); two others gave none in 240 s. */
+    static int READ_MS = 120000;
+
+    /** The text, the model that wrote it, and that in a sentence for him. */
+    static final class Reply {
+        final String text, model, by;
+        Reply(String text, String model, String by) { this.text = text; this.model = model; this.by = by; }
+    }
+    /** The model Google says wrote the answer: on 2026-12-23 a request to gemini-3.5-flash was answered by gemini-3.6-flash. */
+    static String wroteIt(String body, String asked) {
+        String v = Json.str(Json.obj(parseOrNull(body == null ? "" : body)), "modelVersion").trim();
+        return v.isEmpty() ? asked : v;
+    }
+    private static Reply reply(String base, String key, String asked, String requestJson, String agent, String why) throws IOException, GeminiException {
+        String[] body = new String[1];
+        String text = askOnce(base, key, asked, requestJson, agent, body), who = wroteIt(body[0], asked);
+        return new Reply(text, who, why + "Answered by " + who + (who.equals(asked) ? "" : " (asked as " + asked + ")") + ".");
+    }
+    /** Told while the second model is asked. */
+    interface Notice { void say(String text); }
+
+    static Reply askEither(String key, String model, String requestJson, String agent, Notice notice) throws IOException, GeminiException {
+        return askEither(BASE, key, model, requestJson, agent, notice);
+    }
+
+    static Reply askEither(String base, String key, String model, String requestJson, String agent, Notice notice) throws IOException, GeminiException {
+        final String first = cleanModel(model), why;
+        boolean limit = false, late = false;
+        try { return reply(base, key, first, requestJson, agent, ""); }
+        catch (Limit e) { if (first.equals(LITE)) throw e; limit = true; why = first + "'s free limit is reached"; }
+        catch (Busy e) { if (first.equals(LITE)) throw e; why = first + " was busy"; }
+        catch (java.net.SocketTimeoutException e) { late = true; why = first + " gave no answer in time"; if (first.equals(LITE)) throw new Busy(why + ". Try again later."); }
+        if (notice != null) notice.say(why + ". Asking " + LITE + "...");
+        try { return reply(base, key, LITE, requestJson, agent, why + ". "); }
+        catch (Limit e) { throw new Limit(limit ? "The free limit is reached for " + first + " and " + LITE + ". Try again later." : why + " and the free limit of " + LITE + " is reached. Try again later."); }
+        catch (Busy e) { throw new Busy(why + " and " + LITE + " is busy" + (limit || late ? "" : " too") + ". Try again later."); }
+        catch (java.net.SocketTimeoutException e) { throw new Busy(why + " and " + LITE + (late ? " gave none either" : " gave no answer in time") + ". Try again later."); }
+        catch (GeminiException e) { throw new GeminiException(why + ". " + LITE + ": " + e.getMessage()); }
+    }
+
+    /** One request; the raw answer is put in body[0]. */
+    static String askOnce(String base, String key, String model, String requestJson, String agent, String[] body) throws IOException, GeminiException {
         HttpURLConnection h = (HttpURLConnection) new URL(endpoint(base, model)).openConnection();
         try {
-            h.setConnectTimeout(15000); h.setReadTimeout(120000);
+            h.setConnectTimeout(15000); h.setReadTimeout(READ_MS);
             h.setRequestMethod("POST"); h.setDoOutput(true);
             h.setRequestProperty("User-Agent", agent);
             h.setRequestProperty("Content-Type", "application/json");
@@ -494,7 +530,8 @@ final class Gemini {
                     for (int n; (n = i.read(b)) > 0; ) { buf.write(b, 0, n); if (buf.size() > 2000000) throw new IOException("Gemini's answer is too large"); }
                 }
             }
-            return replyText(code, new String(buf.toByteArray(), StandardCharsets.UTF_8), model);
+            body[0] = new String(buf.toByteArray(), StandardCharsets.UTF_8);
+            return replyText(code, body[0], model);
         } finally { h.disconnect(); }
     }
 }

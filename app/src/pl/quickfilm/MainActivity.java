@@ -622,14 +622,19 @@ public class MainActivity extends Activity {
                 try {
                     ev.put("task", task);
                     try {
-                        String prompt = Prompts.get(getFilesDir(), name, MainActivity.this::apkPrompt), answer;
-                        // 0.20: "columns" is the Code button (one code slide: A, B, cross word); Write and Cut answer his sections.
-                        if ("columns.md".equals(name)) answer = Gemini.codeAnswer(Gemini.ask(key, model, Gemini.codeRequest(prompt, in), UA));
-                        // 0.40: "scene" is the Slides button (a scene spec for each middle section; the page checks it).
-                        else if ("scene.md".equals(name)) answer = Gemini.sceneAnswer(Gemini.ask(key, model, Gemini.sceneRequest(prompt, in), UA), in);
-                        // 0.45: Write answers a free list of sections (it may split his); Cut keeps his sections.
-                        else if ("write.md".equals(name)) answer = Gemini.writeAnswer(Gemini.ask(key, model, Gemini.writeRequest(prompt, in), UA), in);
-                        else answer = Gemini.appAnswer(Gemini.ask(key, model, Gemini.appRequest(prompt, in), UA), in);
+                        String prompt = Prompts.get(getFilesDir(), name, MainActivity.this::apkPrompt), answer, req;
+                        // 0.20: "columns" is the Code button (one code slide: A, B, cross word); 0.40: "scene" is the Slides button (a
+                        // scene spec for each middle section; the page checks it); 0.45: Write answers a free list of sections (it may
+                        // split his); Cut keeps his sections.
+                        boolean code = "columns.md".equals(name), scene = "scene.md".equals(name), write = "write.md".equals(name);
+                        req = code ? Gemini.codeRequest(prompt, in) : scene ? Gemini.sceneRequest(prompt, in) : write ? Gemini.writeRequest(prompt, in) : Gemini.appRequest(prompt, in);
+                        // 0.57: Flash busy, silent or at its limit -> Lite once; the page is told while it asks, and which one answered.
+                        Gemini.Reply r = Gemini.askEither(key, model, req, UA, text -> {
+                            try { geminiEvent(new JSONObject().put("task", task).put("t", "asking").put("message", text)); } catch (JSONException e) { Log.i(TAG, "QF gemini json " + e.getMessage()); }
+                        });
+                        answer = code ? Gemini.codeAnswer(r.text) : scene ? Gemini.sceneAnswer(r.text, in) : write ? Gemini.writeAnswer(r.text, in) : Gemini.appAnswer(r.text, in);
+                        ev.put("by", r.by);
+                        Log.i(TAG, "QF gemini answered by " + r.model);
                         ev.put("t", "done"); ev.put("answer", answer);
                         Log.i(TAG, "QF gemini done " + task);
                     } catch (Gemini.GeminiException e) { ev.put("t", "error"); ev.put("message", e.getMessage()); Log.i(TAG, "QF gemini error " + task);

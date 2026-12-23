@@ -481,7 +481,7 @@
     return 'FORMAT: json\nLENGTH: ' + (allowed == null ? 'none' : allowed + ' words' + (mine > allowed ? ' (my draft has ' + mine + ': do not shorten it, Cut does that)' : '')) + '\nRATE (words/s, if known): ' + rate
       + '\nPURPOSE AND AUDIENCE: (not given)\nPICTURES (in order, a few words each; or "decide"): one per point of my draft, in my order. My draft has '
       + n + ' sections, [1] to [' + n + ']; a section of mine holding several points is split, one point per section, and two of my points are never merged.'
-      + ' Answer every section with words; never a section with no words or "-".\nNOTES / DRAFT:\n' + scriptText(film);
+      + ' Every middle section has words; an empty [intro] or [outro] stays empty.\nNOTES / DRAFT:\n' + scriptText(film);
   }
 
   // Text -> UTF-8 bytes (for tests and for a browser download). No BOM.
