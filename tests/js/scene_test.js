@@ -190,5 +190,16 @@ check('a scene without cue words is named for the film', has(F.slideProblems({ k
 check('a scene with an unknown recipe is refused by the film', (function () { try { F.setSlide(film, 1, { kind: 'scene', recipe: 'T99', cues: ['a'] }); return false; } catch (e) { return true; } })());
 check('the film checks its picture again before drawing: a frame fault in a kept scene is named', has(Q.check(Object.assign({}, kept, { title: 'Bardzo bardzo długi tytuł który nie mieści się nigdzie' }), measure), /past the side/));
 
+// ---- 0.55: the prompt's own patterns (prompts/scene.md): what Gemini copies must itself pass every rule ----
+const md = require('fs').readFileSync(require('path').join(__dirname, '../../prompts/scene.md'), 'utf8');
+const shown = {}, re = /SCRIPT\n([\s\S]*?)\n\nANSWER\n(\{.*\})/g;
+for (let m; (m = re.exec(md));) {
+  const spec = JSON.parse(m[2]), own = new RegExp('^\\[' + spec.id + '\\] (.*)$', 'm').exec(m[1])[1], pr = Q.proposal(spec, own, measure, m[1].replace(/^\[\d+\] /gm, ''));
+  shown[spec.recipe] = (shown[spec.recipe] || 0) + 1;
+  if (spec.recipe === 'none') check('the prompt\'s "none" pattern says why and has no steps', !!spec.why && spec.steps.length === 0, spec);
+  else check('the prompt\'s pattern ' + spec.recipe + ' "' + spec.idea + '" is accepted by the app\'s own rules', !pr.problems.length, pr.problems);
+}
+check('the prompt shows a pattern of every recipe, and of none', Q.RECIPE_NAMES.concat('none').every(function (r) { return shown[r]; }), shown);
+
 console.log('scene_test: ' + (checks - fails) + ' of ' + checks + ' checks passed');
 if (fails) process.exit(1);
