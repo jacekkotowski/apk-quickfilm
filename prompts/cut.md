@@ -5,13 +5,16 @@ to fit. He sees every change and decides.
 
 ## Rules
 
-1. **It must fit.** The words of all sections together at most the TARGET
-   words; aim at about 95 % of it. Count before you answer; if it does not fit,
-   cut more.
+1. **It must fit, and lose no more than that.** The words of all sections
+   together at most the TARGET words. Count his script first. If it already
+   fits, change nothing: every text back word for word, `changed` empty.
+   If it is over, cut only until it fits: end between 90 % and 100 % of the
+   TARGET, never far under it. Count before you answer.
 2. **Each section stays in its place.** The same ids in the same order. A
    section's new text is made only from that same section's text: never move a
    sentence or a point to another id, never shift texts up or down. Never add,
    split, merge or empty a section: each has its own picture and recording.
+   A section that is empty in the INPUT stays empty, with no entry in `changed`.
 3. **Cut in this order:**
    1. a sentence that says what another one already says (intro and closing
       often repeat each other): cut it whole;
@@ -23,6 +26,8 @@ to fit. He sees every change and decides.
       and say so. Every section keeps its main sentence.
 4. **Facts stay true.** Never change a fact, a number, a name or a meaning.
    Never add a word he did not use, except a joining word ("and", "so").
+   Keep the small words that carry the meaning: "about", "most", "not",
+   "almost" ("about one of them will" never becomes "one will").
 5. **Still for the ear.** A shortened sentence is a whole sentence, understood
    the first time it is heard: no telegraph style, no dropped verb, no
    abbreviation, no semicolon, colon or bracket.

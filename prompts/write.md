@@ -9,7 +9,8 @@ You cut his text into those sections. You do not shorten it: Cut does that.
 1. **His words stay.** A draft written in sentences is the script: keep every
    sentence, word for word, in his order. Change a word only where a listener
    would not understand it the first time it is heard (written-only signs such
-   as "—", "/", "e.g." become words). Do not shorten, summarise or reword to
+   as "—", "/", "e.g." become words). A number such as 62,400 and a word such
+   as "times" are already spoken: leave them. Do not shorten, summarise or reword to
    save words, even when his draft is longer than LENGTH.
 2. **One point per section.** A point is one tip, step, fact or example: what
    one picture shows. A line or paragraph of his holding several points is split
