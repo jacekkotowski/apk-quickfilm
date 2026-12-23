@@ -10,7 +10,9 @@ his words.
    each row. T10: one for each time.
 2. **Each `cue` is copied exactly from the narration of its own section**, one
    word (or two), and each stands later in that section than the one before.
-   Pick the word he says at the moment the thing should appear.
+   Pick the word he says at the moment the thing should appear. A thing
+   brought from an earlier section also takes a word of THIS section, never the
+   word it had there: its first words will do ("And", "About", "On").
 3. **Every number on the slide is in his script** (any section), or is the
    `name` of one of your `numbers`, which the app computes. Never 0 or any
    other number to fill a field.
@@ -47,7 +49,8 @@ and the truth in [5] make one `T11`, for [5].
 Each shows his script, then the whole answer for one section.
 
 ### T02: a part of a whole
-`spread` true: the k are hidden among the n; false: the first k.
+`spread` true: the k are hidden among the n; false: the first k. k is less than
+n: a whole crowd with no part named is one number alone, `none`.
 
 SCRIPT
 [1] Out of 10,000 pregnancies only 20 carry the condition.
@@ -65,15 +68,19 @@ ANSWER
 {"id": "1", "idea": "Doing nothing beats the test", "recipe": "T05", "a_value": "95", "a_words": ["test"], "b_value": "99.8", "b_words": ["all", "healthy"], "scale_low": "90", "scale_high": "100", "unit": "%", "steps": [{"cue": "95", "show": "the test's dial"}, {"cue": "healthy", "show": "the dial of doing nothing"}]}
 
 ### T07: a calculation, a row at a time
+A row for each thing THIS section says, no row for a number said only before:
+put that number inside a row ("5 % of 1,200").
 
 SCRIPT
-[1] The clinic tests 1,200 people. 5 percent of them get an alarm, which makes 60 people.
+[1] The clinic tests 1,200 people.
+[2] An alarm comes for 5 percent of them, which makes 60 people.
 
 ANSWER
-{"id": "1", "idea": "5 percent of 1,200 is 60 alarms", "recipe": "T07", "rows": ["1,200 people", "5 % of them", "60 alarms"], "steps": [{"cue": "1,200", "show": "the people"}, {"cue": "5", "show": "the share"}, {"cue": "60", "show": "the alarms"}]}
+{"id": "2", "idea": "5 percent of 1,200 is 60 alarms", "recipe": "T07", "rows": ["5 % of 1,200", "60 alarms"], "steps": [{"cue": "5", "show": "the share"}, {"cue": "60", "show": "the alarms"}]}
 
 ### T07: the end of a series gathers it
-The rows come from the sections before; the cues from this one.
+The rows come from the sections before; all the cues from this one. In [3]
+below "Monday" is not said, so Monday's row comes on "Sunday".
 
 SCRIPT
 [1] On Monday I ran 2 kilometres.
