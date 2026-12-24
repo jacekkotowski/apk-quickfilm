@@ -125,6 +125,12 @@ async function main() {
   await finger(nth(2) + ' .head', 180, 0);
   check('the last middle section cannot be swiped away (a film keeps one) and says so', (await js('document.querySelectorAll("#sections textarea").length')) === 3 && !/Yes, remove/.test(await txt(nth(2))) && /keeps at least one/.test(await txt('#err')), await txt('#err'));
 
+  // 0.59: its first CI run failed because the Write page's new button had the id of the Record page's "Next ›".
+  const bars = (fs.readFileSync(path.join(__dirname, '..', 'smoke.sh'), 'utf8').match(/resource-id="\([a-z|-]+\)"/g) || []).join('|').match(/[a-z]+(?:-[a-z]+)*(?=[|)])/g);
+  const others = ['films.html', 'record.html', 'settings.html'].map(function (f) { return fs.readFileSync(path.join(__dirname, '..', '..', 'app', 'assets', f), 'utf8'); }).join('\n');
+  check('the ids the emulator test takes for the Write page\'s two bars are on the Write page and on no other', bars.length === 6 && bars.every(function (id) {
+    return new RegExp('id="' + id + '"').test(fs.readFileSync(path.join(__dirname, '..', '..', 'app', 'assets', 'write.html'), 'utf8')) && !new RegExp('id="' + id + '"').test(others); }), bars);
+
   // Declutter (0.22): thin buttons, one row of controls per section, ✕ always asks.
   const tallest = await js('Math.max.apply(null,[].slice.call(document.querySelectorAll("button,a.btn,select")).filter(function(e){return e.offsetParent&&!e.closest("#dock")}).map(function(e){return e.getBoundingClientRect().height}))');
   check('every button on the Write screen but Make film is at most 30 px tall', tallest <= 30, tallest);
@@ -155,7 +161,7 @@ async function main() {
   const dock2 = await js('Math.round(innerHeight-document.getElementById("b-make").getBoundingClientRect().bottom)');
   check('Make film stays at the bottom when the page scrolls', dock2 === dock[1], dock2);
   await js('window.scrollTo(0, 0)');
-  check('on the PC (no phone) nothing is said about recorded sections', (await js('document.getElementById("b-next").hidden && !document.getElementById("b-make").hidden')) && (await txt('#recd')) === '');
+  check('on the PC (no phone) nothing is said about recorded sections', (await js('document.getElementById("b-step").hidden && !document.getElementById("b-make").hidden')) && (await txt('#recd')) === '');
   check('the settings are folded into one line: "1 min · No music · No cover · ☢️ AI ›"', (await txt('#more-sum')) === '1 min · No music · No cover · ☢️ AI ›', await txt('#more-sum'));
   check('"‹ Films" at the top left goes back to the films', (await js('document.getElementById("b-back").textContent')) === '‹ Films' && /films\.html$/.test(await js('document.getElementById("b-back").href')));
   check('the title is edited in the top bar', (await js('!!document.querySelector("#top #title")')) === true);

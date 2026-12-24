@@ -13,9 +13,9 @@ SIZE=$(adb shell wm size | grep -o '[0-9]*x[0-9]*' | tail -1)
 H=${SIZE#*x}; W=${SIZE%x*}
 
 # 0.35: the Write page's Make film bar is fixed at the bottom; a node behind it is not "on screen" (a tap there would
-# hit Make film). LIM = the top of the bar (resource-id b-make, or b-next while a section has no take: 0.59) in the last dump, else the screen.
+# hit Make film). LIM = the top of the bar (resource-id b-make, or b-step while a section has no take: 0.59; ids no other page has) in the last dump, else the screen.
 lim() {
-  local t=$(adb shell cat /sdcard/ui.xml | sed 's/></>\n</g' | grep -E 'resource-id="(b-make|b-next)"' | head -1 \
+  local t=$(adb shell cat /sdcard/ui.xml | sed 's/></>\n</g' | grep -E 'resource-id="(b-make|b-step)"' | head -1 \
     | sed -n 's/.*bounds="\[[0-9]*,\([0-9]*\)\]\[[0-9]*,[0-9]*\]".*/\1/p')
   echo $(( ${t:-$H} - 8 ))
 }
@@ -95,6 +95,20 @@ tap_text() {
   adb shell cat /sdcard/ui.xml | sed 's/></>\n</g' | grep -o 'text="[^"]\+"[^>]*bounds="[^"]*"' | sed 's/ resource-id.*bounds=/ /' | head -40
   return 1
 }
+# Opens a <select> (by its aria-label $1) and taps its option $2. The list is another window: a swipe does not help
+# there, and a tap that came while the page still moved opens nothing, so the select is tapped again (0.59's run 1:
+# "Slide: Points" never came).
+pick_option() {
+  for k in 1 2 3; do
+    tap_text "$1" || return 1
+    for i in 1 2 3 4; do
+      sleep 2; P=$(find_text "$2" | tr -d "\r")
+      if [ -n "$P" ] && [ "$P" != "up" ]; then adb shell input tap $P; return 0; fi
+    done
+    echo "$1: its list did not show $2 (try $k)"
+  done
+  return 1
+}
 # Waits until logcat holds this text (at most $2 seconds).
 wait_log() {
   for i in $(seq 1 $(( $2 / 3 ))); do
@@ -141,7 +155,7 @@ to_top
 # 0.28: the kind and its fields are in a panel that the button "Slide 1" opens.
 # The WebView shows the <select> by its aria-label ("Slide of section 1", 0.14's run: "Slide: None" was never on
 # screen); tapping it opens Android's list of the options, where "Slide: Points" is tapped.
-if tap_text "Slide 1" && sleep 2 && tap_text "Slide of section 1" && sleep 2 && tap_text "Slide: Points"; then
+if tap_text "Slide 1" && sleep 2 && pick_option "Slide of section 1" "Slide: Points"; then
   sleep 2
   # 0.31.2: by the field's own id (the WebView gives a node its HTML id as resource-id), not "the 4th field on screen":
   # 0.31.1's second run had scrolled the title off the top, the 4th field was the outro, and the points went there.
@@ -269,5 +283,9 @@ grep "QF " logcat.txt | head -60
 # crash was uiautomator's own (thread UiAutomation, "Bad file descriptor", another PID) while the app ran on.
 if grep -A1 "FATAL EXCEPTION" logcat.txt | grep -q "Process: pl.quickfilm"; then echo "The app crashed (FATAL EXCEPTION in logcat):"; grep -A12 "FATAL EXCEPTION" logcat.txt | head -30; rc=1
 elif grep -q "FATAL EXCEPTION" logcat.txt; then echo "Another process crashed (not the app; named here, not failed):"; grep -A3 "FATAL EXCEPTION" logcat.txt | head -8; fi
-if [ -z "$(adb shell pidof pl.quickfilm | tr -d '\r')" ]; then echo "The app process is gone"; rc=1; fi
+if [ -z "$(adb shell pidof pl.quickfilm | tr -d '\r')" ]; then
+  echo "The app process is gone. What Android says about it:"; rc=1
+  # A WebView whose render process dies takes the app with it and leaves no FATAL EXCEPTION: who ended it is in the events.
+  adb logcat -d -b main,system,crash,events | grep -i "am_proc_died\|am_kill\|am_crash\|am_low_memory\|lowmemorykiller\|render process\|renderer\|signal [0-9]* (SIG\|pl.quickfilm.*\(died\|kill\|crash\)" | tail -25
+fi
 exit $rc

@@ -187,11 +187,11 @@
   var next = -1;
   function nextStep() {
     next = took ? took.indexOf(false) : -1;
-    var b = $('b-next'); b.hidden = next < 0; $('b-make').hidden = next >= 0;
+    var b = $('b-step'); b.hidden = next < 0; $('b-make').hidden = next >= 0;
     cards.forEach(function (c, i) { c.classList.toggle('next', i === next); });
     if (next >= 0) b.textContent = (F.countWords(F.spoken(film.sections[next])) ? '● Record ' : 'Write ') + F.label(film, next);
   }
-  $('b-next').addEventListener('click', function () {
+  $('b-step').addEventListener('click', function () {
     if (next < 0) return;
     if (F.countWords(F.spoken(film.sections[next]))) { openRecord(next); return; }
     areas[next].focus({ preventScroll: true }); under(cards[next]);

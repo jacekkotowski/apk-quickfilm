@@ -71,7 +71,7 @@ input.titlein:focus { background: #0d1621; }
 .card.film { cursor: pointer; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
 /* 0.59: one next step (the dock's button), Cut only when the film is too long, split and join under the section being written. */
 [hidden] { display: none !important; }
-.dock #b-next { min-height: 44px; padding: 0 22px; font-size: 18px; border-radius: 12px; }
+.dock #b-step { min-height: 44px; padding: 0 22px; font-size: 18px; border-radius: 12px; }
 .card.next { border-color: #f5c26b; }
 button.cutchip { background: #4a3a1f; color: #f5c26b; border-radius: 14px; }
 .card .editrow { display: none; }
