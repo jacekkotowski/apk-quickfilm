@@ -319,7 +319,7 @@
     }
     bar.appendChild(btn('Gallery cover', 'alt', function () { ask('photoPick'); }));
     bar.appendChild(btn('Take photo cover', 'alt', function () { ask('photoTake'); }));
-    if (film.cover) bar.appendChild(btn('No cover', 'alt', function () { F.setCover(film, false); touchDirty(); renderCover(); }));
+    if (film.cover) bar.appendChild(btn('No cover', 'alt', function () { F.setCover(film, false); if (window.Android && window.Android.coverOff) window.Android.coverOff(); touchDirty(); renderCover(); }));
     showCover(); summary();
   }
   function showCover(note) {

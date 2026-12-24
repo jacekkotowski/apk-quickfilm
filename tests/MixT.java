@@ -275,6 +275,28 @@ public class MixT {
         mf.getParentFile().mkdirs(); Files.write(mf.toPath(), new byte[] { 1, 2, 3 });
         Films.musicSetName(root, "abc", "Lato – Vivaldi.mp3");
         ok("the music's name is kept as he picked it", Films.musicName(root, "abc").equals("Lato – Vivaldi.mp3"), Films.musicName(root, "abc"));
+        // 0.58 (his ask): a new film starts with the last music and cover he chose
+        File r8 = Files.createTempDirectory("qf-last").toFile();
+        ok("with no film before it a new film starts with nothing", Films.inherit(r8, "n0").equals(""), Films.inherit(r8, "n0"));
+        String[] ids8 = { "old", "newer", "off" };
+        for (int i = 0; i < 3; i++) {
+            Films.save(r8, ids8[i], "{\"cover\":" + (i < 2) + "}");
+            File m8 = Films.musicFile(r8, ids8[i]), c8 = Cover.file(r8, ids8[i]);
+            m8.getParentFile().mkdirs(); c8.getParentFile().mkdirs();
+            if (i < 2) { Files.write(m8.toPath(), new byte[] { (byte) i }); Films.musicSetName(r8, ids8[i], ids8[i] + ".mp3"); m8.setLastModified(1000000L * (i + 1)); }
+            Files.write(c8.toPath(), new byte[] { (byte) (10 + i) }); c8.setLastModified(1000000L * (i + 1));
+        }
+        ok("after the update the newest music and the newest cover in use come along (a cover switched off does not)", Films.inherit(r8, "n1").equals("music cover")
+            && Films.musicName(r8, "n1").equals("newer.mp3") && Files.readAllBytes(Films.musicFile(r8, "n1").toPath())[0] == 1 && Files.readAllBytes(Cover.file(r8, "n1").toPath())[0] == 11, Films.musicName(r8, "n1"));
+        Films.setLast(r8, Films.MUSIC, "old");
+        ok("the music he chose last wins, in whichever film he chose it", Films.inherit(r8, "n2").equals("music cover") && Films.musicName(r8, "n2").equals("old.mp3"), Films.musicName(r8, "n2"));
+        Films.musicRemove(r8, "n2");
+        ok("the new film has its own copy: taking it out leaves the other film's music", Films.musicName(r8, "old").equals("old.mp3"), Films.musicName(r8, "old"));
+        Films.setLast(r8, Films.MUSIC, null); Films.setLast(r8, Films.COVER, null);
+        ok("No music and No cover are choices too: the next film starts with neither", Films.inherit(r8, "n3").equals("") && Films.musicName(r8, "n3").isEmpty() && !Cover.file(r8, "n3").exists(), Films.inherit(r8, "n3"));
+        ok("a bad id inherits nothing", Films.inherit(r8, "../x").startsWith("error:"), Films.inherit(r8, "../x"));
+        ok("a film he has not named shows the cover picture alone, a named one its title", Cover.part(r8, "old", "Untitled film").title.isEmpty() && Cover.part(r8, "old", "Bread").title.equals("Bread"), Cover.part(r8, "old", "Untitled film").title);
+
         ok("removing the music deletes the track and its name", Films.musicRemove(root, "abc").equals("ok") && !mf.exists() && Films.musicName(root, "abc").isEmpty(), mf.exists());
 
         // ---------------------------------------------------------------- 0.27: his takes 1.25 times as fast (Speed)

@@ -128,6 +128,7 @@ public class MainActivity extends Activity {
                     if (c != null && c.moveToFirst() && c.getString(0) != null) name = c.getString(0);
                 } catch (Exception ignored) {}
                 Films.musicSetName(getFilesDir(), id, name);
+                Films.setLast(getFilesDir(), Films.MUSIC, id);
                 Log.i("QuickFilm", "QF music set " + name + " " + f.length() + " B");
                 js("window.onMusic&&window.onMusic({t:'set',name:" + JSONObject.quote(name) + "})");
             } catch (Exception e) {
@@ -180,6 +181,7 @@ public class MainActivity extends Activity {
             try {
                 int[] wh = keepPhoto(u, Photos.file(getFilesDir(), film, key));
                 Log.i(TAG, "QF photo kept " + key + " " + wh[0] + "x" + wh[1] + (code == TAKE_PHOTO ? " from the camera" : " from the gallery"));
+                if (Cover.KEY.equals(key)) Films.setLast(getFilesDir(), Films.COVER, film);
                 photoEvent("set", key, null, wh[0], wh[1]);
             } catch (Exception | OutOfMemoryError e) {
                 Log.w(TAG, "QF photo failed", e);
@@ -493,7 +495,17 @@ public class MainActivity extends Activity {
         }
         // 0.16: the film's music. The phone's file picker; the track is copied to films/<id>/music/track.
         @JavascriptInterface public String musicName(String filmId) { return Films.musicName(getFilesDir(), filmId); }
-        @JavascriptInterface public String musicRemove(String filmId) { return Films.musicRemove(getFilesDir(), filmId); }
+        @JavascriptInterface public String musicRemove(String filmId) { String r = Films.musicRemove(getFilesDir(), filmId); forget(Films.MUSIC); return r; }
+        // 0.58: a new film starts with the last music and cover he chose; No music / No cover is a choice too.
+        @JavascriptInterface public String filmInherit(String filmId) {
+            String r = Films.inherit(getFilesDir(), filmId);
+            Log.i(TAG, "QF new film starts with: " + (r.isEmpty() ? "nothing" : r));
+            return r;
+        }
+        @JavascriptInterface public String coverOff() { return forget(Films.COVER); }
+        private String forget(String what) {
+            try { Films.setLast(getFilesDir(), what, null); return "ok"; } catch (IOException e) { return "error:" + e.getMessage(); }
+        }
         @JavascriptInterface public String musicPick(String filmId) {
             if (Films.musicFile(getFilesDir(), filmId) == null) return "error:bad film";
             musicFor = filmId;

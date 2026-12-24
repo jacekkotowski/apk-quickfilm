@@ -128,7 +128,7 @@ final class Cover {
         p.kind = KEY; p.key = KEY; p.label = "Cover"; p.text = ""; p.take = "";
         p.wav = wav; p.samples = SAMPLES; p.frames = Cut.frames(SAMPLES);
         p.photo = f; p.move = "static";
-        p.title = title == null ? "" : title.trim();
+        p.title = title == null || title.trim().equals("Untitled film") ? "" : title.trim();   // 0.58: a film he has not named shows the picture alone
         return p;
     }
 }

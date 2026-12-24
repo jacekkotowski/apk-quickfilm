@@ -81,6 +81,11 @@
     try {
       var f = F.newFilm('Untitled film', 180);
       store.save(f);
+      // 0.58: the last music and cover he chose come along (Films.java inherit); a failed copy never stops the new film.
+      if (window.Android && window.Android.filmInherit) {
+        var got = String(window.Android.filmInherit(f.id));
+        if (/\bcover\b/.test(got) && got.indexOf('error:') !== 0) { F.setCover(f, true); store.save(f); }
+      }
       log('QF film created');
       location.href = 'write.html?id=' + encodeURIComponent(f.id);
     } catch (e) { $('err').textContent = 'Cannot make a film: ' + e.message; }

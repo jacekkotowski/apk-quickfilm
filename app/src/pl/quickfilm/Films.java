@@ -135,6 +135,63 @@ public final class Films {
         return "ok";
     }
 
+    // ---- 0.58 (his ask): a new film starts with the last music and the last cover picture he chose, in whichever film.
+    // last-music.txt / last-cover.txt hold that film's id; "-" when his last word was No music / No cover. ----
+
+    static final String MUSIC = "music", COVER = "cover";
+
+    /** Remembers his choice: this film's music or cover (id), or none (id null). */
+    public static void setLast(File root, String what, String id) throws IOException {
+        write(new File(root, "last-" + what + ".txt"), safeId(id) == null ? "-" : id);
+    }
+
+    private static File kept(File root, String what, String id) {
+        return MUSIC.equals(what) ? musicFile(root, id) : Photos.file(root, id, Cover.KEY);
+    }
+
+    /** The film whose music or cover he chose last, or null. Nothing remembered yet (films made before 0.58): the newest file. */
+    static String last(File root, String what) {
+        File t = new File(root, "last-" + what + ".txt");
+        if (t.isFile()) {
+            try { String id = safeId(read(t).trim()); File f = id == null || id.equals("-") ? null : kept(root, what, id); return f != null && f.length() > 0 ? id : null; }
+            catch (IOException e) { return null; }
+        }
+        String best = null; long when = -1;
+        for (Object o : Json.list(Json.parse(list(root)))) {
+            String id = Json.str(o); File f = kept(root, what, id);
+            if (f == null || f.length() == 0 || f.lastModified() <= when) continue;
+            if (COVER.equals(what)) {   // a cover switched off leaves its picture behind: only a film that shows it counts
+                try { if (!Boolean.TRUE.equals(Json.obj(Json.parse(load(root, id))).get("cover"))) continue; } catch (RuntimeException e) { continue; }
+            }
+            best = id; when = f.lastModified();
+        }
+        return best;
+    }
+
+    private static void copy(File from, File to) throws IOException {
+        File dir = to.getParentFile(), part = new File(to.getPath() + ".part");
+        if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("cannot make " + dir);
+        java.nio.file.Files.copy(from.toPath(), part.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        if (to.exists() && !to.delete()) throw new IOException("cannot replace " + to);
+        if (!part.renameTo(to)) throw new IOException("cannot rename " + part);
+    }
+
+    /** Gives a new film its own copy of the last music and cover. Returns what it got: "music", "cover", "music cover" or "". */
+    public static String inherit(File root, String id) {
+        if (safeId(id) == null) return "error:bad id";
+        StringBuilder got = new StringBuilder();
+        for (String what : new String[] { MUSIC, COVER }) {
+            String from = last(root, what);
+            if (from == null || from.equals(id)) continue;
+            try {
+                copy(kept(root, what, from), kept(root, what, id));
+                if (MUSIC.equals(what)) musicSetName(root, id, musicName(root, from));
+                got.append(got.length() > 0 ? " " : "").append(what);
+            } catch (IOException e) { return "error:" + e.getMessage(); }
+        }
+        return got.toString();
+    }
+
     /** Deletes films/<id>.json. "ok" also when it was not there. */
     public static String remove(File root, String id) {
         String n = safeId(id);

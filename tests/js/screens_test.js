@@ -464,8 +464,18 @@ async function main() {
   check('Make film puts the cover first, before the intro', (await js('window.__st.made && window.__st.made[0].kind')) === 'cover' && (await js('window.__st.made && window.__st.made[0].key')) === 'cover'
     && (await js('window.__st.made && window.__st.made[1].kind')) === 'intro', await js('window.__st.made'));
   await js('window.onMake({t:"done",file:"made/x.mp4",where:"Movies",bytes:1,seconds:1,ms:1})');
+  await js('window.Android.coverOff=function(){window.__st.coverOff=true;return "ok";}');
   await tap('No cover'); await saved();
+  check('No cover is remembered for the next film (0.58)', (await js('window.__st.coverOff')) === true);
   check('No cover takes the cover out of the film', JSON.parse(await js('localStorage.getItem("qf.film.' + id2 + '")')).cover === undefined && (await texts()).indexOf('No cover') < 0, await texts());
+  // 0.58: a new film starts with the last music and cover.
+  await go('films.html');
+  await js('window.Android=window.Android||{}; window.Android.filmInherit=function(id){sessionStorage.inherit=id;return "music cover";}');
+  const made58 = await js('(function(){document.getElementById("b-new").click(); return sessionStorage.inherit;})()'); await sleep(500);
+  check('New film asks the phone for the last music and cover, and the film is saved with its cover on', !!made58 && JSON.parse(await js('localStorage.getItem("qf.film.' + made58 + '")')).cover === true, made58);
+  await js('localStorage.removeItem("qf.film.' + made58 + '")');
+  await go('write.html?id=' + id2);
+  await js('(function(){var st=window.__st||{}; window.__st=st; st.made=null; window.Android=window.Android||{}; window.Android.filmMake=function(id,title,secs){st.made=JSON.parse(secs);return "started";};})()');
   await tap('Make film'); await sleep(300);
   check('and the film starts with the intro again', (await js('window.__st.made && window.__st.made[0].kind')) === 'intro', await js('window.__st.made'));
   await js('window.onMake({t:"done",file:"made/x.mp4",where:"Movies",bytes:1,seconds:1,ms:1})');
