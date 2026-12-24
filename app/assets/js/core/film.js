@@ -169,6 +169,47 @@
     return touch(film);
   }
 
+  // ---- 0.59: split one section into two at a place in its text, join two neighbours. His words are kept exactly, in his
+  // order. A take holds the words as they were: section.redo = the number of the newest take made before the change, so
+  // that take no longer counts as recorded (nothing is deleted; a newer take, or his own "Use take", counts again).
+  function needsRedo(s, takeNo) { return !!(s.redo && takeNo > 0 && takeNo <= s.redo); }
+  function redo(s, taken) { var n = taken ? taken(s.key) : 0; if (n > 0) s.redo = n; else delete s.redo; }
+  // The two texts when `text` is split at the character `at` (inside a word: before that word), or null when one side has no words.
+  function splitText(text, at) {
+    var t = clean(text); at = Math.max(0, Math.min(t.length, at | 0));
+    if (at < t.length && /\S/.test(t[at])) while (at > 0 && /\S/.test(t[at - 1])) at--;
+    var a = t.slice(0, at).trim(), b = t.slice(at).trim();
+    return countWords(a) && countWords(b) ? [a, b] : null;
+  }
+  // Splits section i at `at`. The first half keeps the section (its slide or photo), the outro stays last. taken(key) = the
+  // number of its newest take, 0 for none. Returns the new section's index, or -1 when there is nothing to split there.
+  function splitSection(film, i, at, taken) {
+    var s = film.sections[i]; if (!s) throw new Error('no section ' + i);
+    var two = splitText(s.text, at); if (!two) return -1;
+    var last = s.kind === 'outro', fresh = section('middle', last ? two[0] : two[1]);
+    s.text = last ? two[1] : two[0];
+    if (s.noSlide) fresh.noSlide = true;
+    redo(s, taken);
+    film.sections.splice(last ? i : i + 1, 0, fresh);
+    touch(film);
+    return last ? i : i + 1;
+  }
+  // May section i be joined with the next one? A film keeps one middle section.
+  function canJoin(film, i) { return i >= 0 && i < film.sections.length - 1 && film.sections.length > 3; }
+  // Joins section i with the next. The intro and the outro stay what they are; of two middle sections the one with the picture
+  // stays (the first, when both have one), else the one with words. Returns {lost: true} when a slide or photo is left out.
+  function joinSections(film, i, taken) {
+    if (!canJoin(film, i)) throw new Error('these sections cannot be joined');
+    var a = film.sections[i], b = film.sections[i + 1], pic = function (s) { return !!(s.slide || s.photo); };
+    var keep = a.kind === 'intro' ? a : b.kind === 'outro' ? b : pic(a) ? a : pic(b) ? b : countWords(a.text) ? a : b, gone = keep === a ? b : a;
+    var ta = a.text.trim(), tb = b.text.trim(), text = !ta ? tb : !tb ? ta : ta + (/\n/.test(ta + tb) ? '\n' : ' ') + tb;
+    if (text !== keep.text.trim()) redo(keep, taken);
+    keep.text = text;
+    film.sections.splice(i, 2, keep);
+    touch(film);
+    return { lost: pic(gone) };
+  }
+
   // A short name for a section: "Intro", "1", "2", ..., "Outro".
   function label(film, i) {
     var k = film.sections[i].kind;
@@ -220,6 +261,7 @@
     for (var k = 1; k < s.length - 1; k++) if (s[k].slide != null) s[k].slide = checkSlide(s[k].slide, 'section ' + k);
     for (var q = 1; q < s.length - 1; q++) if (s[q].photo != null) s[q].photo = checkPhoto(s[q].photo, 'section ' + q);
     for (var z = 0; z < s.length; z++) if (s[z].noSlide !== true || z === 0 || z === s.length - 1) delete s[z].noSlide;   // 0.28: only true means "no slide"
+    for (var y = 0; y < s.length; y++) if (!(s[y].redo > 0 && s[y].redo === Math.floor(s[y].redo))) delete s[y].redo;   // 0.59
     if (o.cover !== true) delete o.cover;   // 0.25: only true means a cover
     o.length = checkLength(o.length);
     if (!(o.rate > 0)) o.rate = RATE;
@@ -496,6 +538,7 @@
     answerPlan: answerPlan, applyAnswer: applyAnswer, addSection: addSection, removeSection: removeSection, moveSection: moveSection, label: label, ensureKeys: ensureKeys,
     SLIDE_KINDS: SLIDE_KINDS, CODE_MAX: CODE_MAX, parseChart: parseChart, parseDiagram: parseDiagram, setSlide: setSlide, autoSlide: autoSlide, slideOf: slideOf, numbersIn: numbersIn,
     PHOTO_MOVES: PHOTO_MOVES, setPhoto: setPhoto, COVER_KEY: COVER_KEY, setCover: setCover,
+    splitText: splitText, splitSection: splitSection, canJoin: canJoin, joinSections: joinSections, needsRedo: needsRedo,
     longCodeLines: longCodeLines, slideProblems: slideProblems, codeProposal: codeProposal, allowance: allowance, budget: budget, toJSON: toJSON, fromJSON: fromJSON,
     folderName: folderName, slug: slug, exportFiles: exportFiles, utf8: utf8, scriptText: scriptText, aiInput: aiInput };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.QFFilm = api;

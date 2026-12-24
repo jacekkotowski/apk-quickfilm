@@ -13,9 +13,9 @@ SIZE=$(adb shell wm size | grep -o '[0-9]*x[0-9]*' | tail -1)
 H=${SIZE#*x}; W=${SIZE%x*}
 
 # 0.35: the Write page's Make film bar is fixed at the bottom; a node behind it is not "on screen" (a tap there would
-# hit Make film). LIM = the top of the bar (resource-id b-make, the page's HTML id) in the last dump, else the screen.
+# hit Make film). LIM = the top of the bar (resource-id b-make, or b-next while a section has no take: 0.59) in the last dump, else the screen.
 lim() {
-  local t=$(adb shell cat /sdcard/ui.xml | sed 's/></>\n</g' | grep 'resource-id="b-make"' | head -1 \
+  local t=$(adb shell cat /sdcard/ui.xml | sed 's/></>\n</g' | grep -E 'resource-id="(b-make|b-next)"' | head -1 \
     | sed -n 's/.*bounds="\[[0-9]*,\([0-9]*\)\]\[[0-9]*,[0-9]*\]".*/\1/p')
   echo $(( ${t:-$H} - 8 ))
 }

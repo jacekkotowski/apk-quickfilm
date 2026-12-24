@@ -16,6 +16,7 @@
       <span id="status" class="count ok">Saved ✓</span>
     </div>
     <div class="topline">
+      <button type="button" id="b-cut" class="cutchip" hidden></button>
       <span id="allow" class="count"></span>
       <div class="progress" id="progress"><div id="fill"></div></div>
       <span id="recd" class="count"></span>
@@ -34,7 +35,6 @@
   </div>
   <div class="bar">
     <button type="button" id="b-ai-write" class="alt">☢️ Write</button>
-    <button type="button" id="b-ai-cut" class="alt">☢️ Cut</button>
     <button type="button" id="b-ai-slides" class="alt">☢️ Slides</button>
     <a class="btn alt" id="b-prompts" href="settings.html#prompts">Edit prompts</a>
   </div>
@@ -73,9 +73,12 @@
 </div>
 <!-- 0.35: the one main button, always at the bottom. -->
 <div class="dock" id="dock">
+  <button type="button" id="b-next" hidden></button>
   <button type="button" id="b-make">Make film</button>
-  <span id="unrec" class="count"></span>
 </div>
+<!-- 0.59: Undo after a split or a join; and the sheet with the two ways to cut. -->
+<div class="toast" id="toast" hidden></div>
+<div class="shade" id="shade" hidden><div class="sheet" id="sheet" role="dialog"></div></div>
 <script src="js/core/film.js"></script>
 <script src="js/core/store.js"></script>
 <script src="js/core/prompter.js"></script>

@@ -128,7 +128,7 @@ async function main() {
   // Declutter (0.22): thin buttons, one row of controls per section, ✕ always asks.
   const tallest = await js('Math.max.apply(null,[].slice.call(document.querySelectorAll("button,a.btn,select")).filter(function(e){return e.offsetParent&&!e.closest("#dock")}).map(function(e){return e.getBoundingClientRect().height}))');
   check('every button on the Write screen but Make film is at most 30 px tall', tallest <= 30, tallest);
-  const rows = await js('document.querySelectorAll("#sections .card:nth-child(2) > .bar").length');
+  const rows = await js('document.querySelectorAll("#sections .card:nth-child(2) > .bar:not(.editrow)").length');
   check('a middle section has its Record and Slide in one row, and no ↑ ↓ ✕ buttons (0.32: fingers)', rows === 1 && (await js('[].slice.call(document.querySelectorAll("#sections .card:nth-child(2) .ctl button")).some(function(b){return b.textContent==="Slide 1"})'))
     && (await js('[].slice.call(document.querySelectorAll("#sections button")).filter(function(b){return /^[↑↓✕] /.test(b.textContent)}).length')) === 0, rows);
   check('a middle section shows no slide fields until its Slide button is tapped (0.28)', (await js('[].slice.call(document.querySelectorAll("#sections .card:nth-child(2) select, #sections .card:nth-child(2) .slidepanel textarea")).filter(function(e){return e.offsetParent}).length')) === 0);
@@ -155,11 +155,11 @@ async function main() {
   const dock2 = await js('Math.round(innerHeight-document.getElementById("b-make").getBoundingClientRect().bottom)');
   check('Make film stays at the bottom when the page scrolls', dock2 === dock[1], dock2);
   await js('window.scrollTo(0, 0)');
-  check('on the PC (no phone) nothing is said about recorded sections', (await txt('#unrec')) === '' && (await txt('#recd')) === '');
+  check('on the PC (no phone) nothing is said about recorded sections', (await js('document.getElementById("b-next").hidden && !document.getElementById("b-make").hidden')) && (await txt('#recd')) === '');
   check('the settings are folded into one line: "1 min · No music · No cover · ☢️ AI ›"', (await txt('#more-sum')) === '1 min · No music · No cover · ☢️ AI ›', await txt('#more-sum'));
   check('"‹ Films" at the top left goes back to the films', (await js('document.getElementById("b-back").textContent')) === '‹ Films' && /films\.html$/.test(await js('document.getElementById("b-back").href')));
   check('the title is edited in the top bar', (await js('!!document.querySelector("#top #title")')) === true);
-  check('a section\'s Record button is red until it has a take', /recnew/.test(await js('document.querySelector("' + nth(2) + ' .ctl button").className')));
+  check('no section shouts in red: its Record button is a quiet one (0.59)', /^alt$/.test(await js('document.querySelector("' + nth(2) + ' .ctl button").className')));
   check('a middle section shows its slide\'s kind small next to "Slide 1"', (await js('document.getElementById("slidestat-1").textContent')).length > 0 && (await js('document.getElementById("slidestat-1").className')) === 'slidekind', await js('document.getElementById("slidestat-1").textContent'));
   // The keyboard (MainActivity pads the WebView by its height): measured 0.34 pulled the page 178 px when it closed on the outro.
   await send('Emulation.setDeviceMetricsOverride', { width: 393, height: 800, deviceScaleFactor: 1, mobile: true }); await sleep(200);
@@ -184,6 +184,30 @@ async function main() {
   check('"Done 1" closes the panel and the section\'s header is back where it was on the screen', (await js('document.getElementById("slidepanel-1").style.display')) === 'none' && Math.abs(h1 - h0) <= 1, [h0, h1]);
   await send('Emulation.clearDeviceMetricsOverride'); await sleep(200);
   await js('window.scrollTo(0, 0)');
+
+  // ---- 0.59: split at the cursor, join with the next, Undo ----
+  const vals4 = function () { return js('[].map.call(document.querySelectorAll("#sections textarea[id^=sec-]"),function(t){return t.value})'); };
+  const inCard = function (k, re) { return js('(function(){var b=[].filter.call(document.querySelectorAll("' + nth(k) + ' .editrow button"),function(b){return ' + re + '.test(b.textContent)&&b.offsetParent})[0];if(!b)return "none";b.click();return b.textContent})()'); };
+  await go('write.html?id=' + id);
+  check('split and join are not on the page until a section is being written', (await js('[].some.call(document.querySelectorAll(".editrow"),function(r){return r.offsetParent})')) === false);
+  await js('document.getElementById("sec-1").focus()');
+  check('they stand under the section being written, and only there', (await js('[].filter.call(document.querySelectorAll(".editrow"),function(r){return r.offsetParent}).length')) === 1);
+  await js('document.getElementById("sec-1").setSelectionRange(15,15)'); await inCard(2, '/^Split here$/');
+  check('Split here with the cursor at the end changes nothing and says what to do', (await vals4()).length === 4 && /tap in the text/.test(await txt(nth(2) + ' .editrow')), await txt(nth(2) + ' .editrow'));
+  await js('document.getElementById("sec-1").setSelectionRange(11,11)'); await inCard(2, '/^Split here$/');
+  check('Split here in the middle of a word splits before that word; no word is lost', JSON.stringify(await vals4()) === JSON.stringify(['Wstęp.', 'Pierwsza', 'część.', 'Druga część.', 'Koniec.']), await vals4());
+  check('the split can be undone', /Section 1 split in two\./.test(await txt('#toast')), await txt('#toast'));
+  await tap('Undo');
+  check('Undo brings the section back whole', JSON.stringify(await vals4()) === JSON.stringify(['Wstęp.', 'Pierwsza część.', 'Druga część.', 'Koniec.']) && (await js('document.getElementById("toast").hidden')) === true, await vals4());
+  await js('document.getElementById("sec-1").focus()');
+  check('Join names the two sections it joins', (await inCard(2, '/^Join/')) === 'Join 1 + 2');
+  check('Join puts the next section\'s words after this one\'s', JSON.stringify(await vals4()) === JSON.stringify(['Wstęp.', 'Pierwsza część. Druga część.', 'Koniec.']), await vals4());
+  await js('document.getElementById("sec-1").focus()');
+  check('a film with one middle section has no Join (a film keeps one)', (await inCard(2, '/^Join/')) === 'none');
+  await type('#title', 'Zażółć film');
+  check('the next change closes Undo, so it can never throw that change away', (await js('document.getElementById("toast").hidden')) === true);
+  await saved();
+  check('the joined film is saved', (await stored(id)).sections.length === 3);
 
   // Make film: on a desktop there is no phone to make it.
   await tap('Make film');
@@ -286,16 +310,29 @@ async function main() {
   await type('#sec-0', 'Wstęp stary.'); await type('#sec-1', 'Zdanie jeden. Zdanie jeden jeszcze raz. Zdanie trzy.'); await type('#sec-2', 'Koniec stary.');
   await saved();
   await js('window.__st.key = ""');
-  await tap('No limit');
-  await tap('\u2622\ufe0f Cut');
-  check('\u2622\ufe0f Cut with no target length says so in one line', /target length/.test(await txt('#ai-msg')), await txt('#ai-msg'));
+  // 0.59: Cut is one button, there only when the film is too long, with two ways.
+  const long2 = 'Koniec stary. ' + Array(100).fill('bla').join(' ') + '.';
+  const cutAi = async function () { await js('document.getElementById("b-cut").click()'); await tap('\u2622\ufe0f Cut it for me'); };
   await tap('1 min');
-  await tap('\u2622\ufe0f Cut');
+  check('a film that fits shows no Cut button, only its seconds', (await js('document.getElementById("b-cut").hidden && !document.getElementById("allow").hidden')) === true);
+  await type('#sec-2', long2);
+  check('a film that is too long says by how much, on the Cut button, in place of the seconds', (await txt('#b-cut')) === '17 s too long · Cut' && (await js('!document.getElementById("b-cut").hidden && document.getElementById("allow").hidden && document.getElementById("progress").hidden')) === true, await txt('#b-cut'));
+  await tap('No limit');
+  check('with no limit nothing is too long', (await js('document.getElementById("b-cut").hidden')) === true);
+  await tap('1 min');
+  await js('document.getElementById("b-cut").click()');
+  check('Cut offers two ways: AI, or by hand', (await js('[].map.call(document.querySelectorAll("#sheet button"),function(b){return b.textContent}).join("|")')) === '\u2622\ufe0f Cut it for me|I\'ll cut it myself', await txt('#sheet'));
+  await js('document.getElementById("shade").click()');
+  check('a tap beside the sheet closes it and nothing is asked', (await js('document.getElementById("shade").hidden')) === true && (await js('window.__st.calls.length')) === 0);
+  await js('document.getElementById("b-cut").click()'); await tap('I\'ll cut it myself');
+  const byHand = await js('[document.activeElement.id, document.activeElement.value.slice(document.activeElement.selectionStart), document.getElementById("shade").hidden]');
+  check('by hand: the longest section opens with the cursor where the extra words begin', byHand[0] === 'sec-2' && byHand[1].split(' ').length === 102 - 26 && byHand[2] === true, byHand);
+  await cutAi();
   check('no key: a clear one-line message and nothing changes', /No Gemini key/.test(await txt('#ai-msg')) && (await val('#sec-1')) === 'Zdanie jeden. Zdanie jeden jeszcze raz. Zdanie trzy.', await txt('#ai-msg'));
   await js('window.__st.key = "K"');
   await js('window.__st.next = { t: "done", task: "cut", answer: JSON.stringify({ task: "cut", changed: [{ where: "1", what: "cut", was: "Zdanie jeden jeszcze raz.", why: "says it twice", seconds_saved: 2 }],'
     + ' sections: [{ id: "intro", text: "Wstęp stary.", words: 2 }, { id: "1", text: "Zdanie jeden. Zdanie trzy.", words: 4 }, { id: "outro", text: "Koniec stary.", words: 2 }] }) }');
-  await tap('\u2622\ufe0f Cut');
+  await cutAi();
   await sleep(400);
   const call = await js('window.__st.calls[window.__st.calls.length-1]');
   check('the cut request is task cut with the word budget and his text', call[0] === 'cut' && /TARGET: 60 seconds = 88 words/.test(call[1]) && /\[1\]\nZdanie jeden\. Zdanie jeden jeszcze raz\. Zdanie trzy\./.test(call[1]) && /\[outro\]\nKoniec stary\./.test(call[1]), call);
@@ -304,7 +341,7 @@ async function main() {
   check('his text is untouched before Accept', (await val('#sec-1')) === 'Zdanie jeden. Zdanie jeden jeszcze raz. Zdanie trzy.', await val('#sec-1'));
   await tap('Reject');
   check('Reject leaves his text and clears the answer', (await val('#sec-1')) === 'Zdanie jeden. Zdanie jeden jeszcze raz. Zdanie trzy.' && (await txt('#ai-out')) === '', await txt('#ai-out'));
-  await tap('\u2622\ufe0f Cut'); await sleep(400);
+  await cutAi(); await sleep(400);
   await tap('Accept');
   check('Accept puts the new text in', (await val('#sec-1')) === 'Zdanie jeden. Zdanie trzy.' && (await val('#sec-0')) === 'Wstęp stary.', await val('#sec-1'));
   check('Accept is saved by itself: "Saving…" at once', (await txt('#status')) === 'Saving…', await txt('#status'));
@@ -314,8 +351,9 @@ async function main() {
     + ' sections: [{ id: "intro", text: "Wstęp stary." }, { id: "1", text: "' + W(100, 'raz') + '" }, { id: "outro", text: "Koniec stary." }] }) },'
     + ' { t: "done", task: "cut", answer: JSON.stringify({ changed: [{ where: "1", what: "changed", was: "raz raz", why: "second round" }],'
     + ' sections: [{ id: "intro", text: "Wstęp stary." }, { id: "1", text: "' + W(70, 'dwa') + '" }, { id: "outro", text: "Koniec stary." }] }) }]');
+  await type('#sec-2', long2);
   var ncalls = await js('window.__st.calls.length');
-  await tap('\u2622\ufe0f Cut'); await sleep(700);
+  await cutAi(); await sleep(700);
   const again = await js('window.__st.calls.slice(' + ncalls + ')');
   check('Cut over the target is asked once more: two requests, the second with the cut text and how far over it was',
     again.length === 2 && again[1][0] === 'cut' && /raz raz raz/.test(again[1][1]) && /104 words, 16 over/.test(again[1][1]) && !/Zdanie jeden jeszcze raz/.test(again[1][1]), again);
@@ -326,7 +364,7 @@ async function main() {
   await js('window.__st.queue = [{ t: "done", task: "cut", answer: JSON.stringify({ changed: [], sections: [{ id: "intro", text: "Wstęp stary." }, { id: "1", text: "' + W(100, 'raz') + '" }, { id: "outro", text: "Koniec stary." }] }) },'
     + ' { t: "done", task: "cut", answer: JSON.stringify({ changed: [], sections: [{ id: "intro", text: "Wstęp stary." }, { id: "1", text: "' + W(95, 'dwa') + '" }, { id: "outro", text: "Koniec stary." }] }) }]');
   ncalls = await js('window.__st.calls.length');
-  await tap('\u2622\ufe0f Cut'); await sleep(700);
+  await cutAi(); await sleep(700);
   check('asked twice and still over: not a third time, and the message names it', (await js('window.__st.calls.length')) === ncalls + 2
     && /asked twice/i.test(await txt('#ai-msg')) && /still over the target by 11 words/i.test(await txt('#ai-msg')), await txt('#ai-msg'));
   await tap('Reject');

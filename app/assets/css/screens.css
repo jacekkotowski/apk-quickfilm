@@ -59,11 +59,9 @@ input.titlein:focus { background: #0d1621; }
 .dock { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; display: flex; align-items: center; justify-content: center; gap: 10px;
   padding: 8px 14px 10px; background: rgba(20, 32, 46, 0.96); border-top: 1px solid #2a3a4e; }
 .dock #b-make { min-height: 44px; padding: 0 22px; font-size: 18px; border-radius: 12px; }
-.dock #unrec { font-size: 14px; color: #e8edf3; }
 #more > summary { font-weight: normal; font-size: 15px; color: #e8edf3; }
 .card .ctl { justify-content: flex-start; }
 .card .ctl .grow { flex: 1 1 auto; }
-button.recnew { background: #e5534b; color: #fff; }
 .takestat { font-size: 14px; color: #9fb0c3; white-space: nowrap; }
 .takestat.done { color: #7fb8a4; }
 .slidekind { font-size: 14px; color: #9fb0c3; white-space: nowrap; cursor: pointer; }
@@ -71,3 +69,18 @@ button.recnew { background: #e5534b; color: #fff; }
 .slidethumb .none { display: block; width: 27px; height: 48px; border: 1px dashed #4a5868; }
 /* Films: tap a card to open it, swipe it right to delete. */
 .card.film { cursor: pointer; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+/* 0.59: one next step (the dock's button), Cut only when the film is too long, split and join under the section being written. */
+[hidden] { display: none !important; }
+.dock #b-next { min-height: 44px; padding: 0 22px; font-size: 18px; border-radius: 12px; }
+.card.next { border-color: #f5c26b; }
+button.cutchip { background: #4a3a1f; color: #f5c26b; border-radius: 14px; }
+.card .editrow { display: none; }
+.card.editing .editrow { display: flex; }
+.toast { position: fixed; left: 14px; right: 14px; bottom: 76px; z-index: 7; display: flex; align-items: center; gap: 10px; padding: 8px 12px;
+  background: #22344a; border-radius: 12px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5); font-size: 15px; }
+.toast span { flex: 1 1 auto; }
+.shade { position: fixed; left: 0; right: 0; top: 0; bottom: 0; z-index: 8; background: rgba(0, 0, 0, 0.6); }
+.sheet { position: absolute; left: 0; right: 0; bottom: 0; background: #22344a; border-radius: 20px 20px 0 0; padding: 16px 14px 22px; }
+.sheet b.t { font-size: 19px; }
+.sheet button { display: block; width: 100%; min-height: 56px; margin-top: 10px; padding: 8px 14px; text-align: left; font-size: 17px; border-radius: 12px; background: #14202e; color: #e8edf3; }
+.sheet .small { margin: 2px 14px 0; }

@@ -106,8 +106,8 @@ async function main() {
   const t1 = await texts();
   check('the write screen has one Record button per section', ['Record Intro', 'Record 1', 'Record Outro'].every(function (b) { return t1.indexOf(b) >= 0; }), t1);
   check('the write screen says "not recorded" on a section without a take', (await txt('#takestat-1')) === 'not recorded', await txt('#takestat-1'));
-  check('Make film says how many sections are not recorded, the top how many are', (await txt('#unrec')) === '3 sections not recorded' && (await txt('#recd')) === '0 of 3 recorded', [await txt('#unrec'), await txt('#recd')]);
-  check('Record is red on a section without a take', /recnew/.test(await js('document.querySelectorAll("#sections .ctl button")[1].className')));
+  check('the main button is the next step, Make film waits for the last take, the top says how many are recorded (0.59)', (await txt('#b-next')) === '● Record Intro' && (await js('document.getElementById("b-make").hidden')) === true && (await txt('#recd')) === '0 of 3 recorded', [await txt('#b-next'), await txt('#recd')]);
+  check('the section of the next step is marked, the others are not', (await js('[].map.call(document.querySelectorAll("#sections .card"),function(c){return c.classList.contains("next")}).join()')) === 'true,false,false');
   await tap('Record 1');
   await sleep(300);
   check('Record 1 opens the record page for that section by its key', /record\.html\?id=frec1&key=sabc/.test(await js('location.href')));
@@ -171,8 +171,37 @@ async function main() {
 
   // Next ›: the next section in place of this one; after the outro, back to Write. ‹ Write goes back.
   await go('write.html?id=frec1');
-  check('after a take the write screen says "✓ take 1" and Record is no longer red', (await txt('#takestat-1')) === '✓ take 1' && !/recnew/.test(await js('document.querySelectorAll("#sections .ctl button")[1].className'))
-    && (await txt('#unrec')) === '2 sections not recorded' && (await txt('#recd')) === '1 of 3 recorded', [await txt('#takestat-1'), await txt('#unrec')]);
+  check('after a take the write screen says "✓ take 1"', (await txt('#takestat-1')) === '✓ take 1'
+    && (await txt('#b-next')) === '● Record Intro' && (await txt('#recd')) === '1 of 3 recorded', [await txt('#takestat-1'), await txt('#b-next')]);
+  // 0.59: the main button walks through the film; a split or a join asks for the take again, without deleting it.
+  const setTakes = function (keys) { return js('(function(){var a={},p={};' + JSON.stringify(keys) + '.forEach(function(k){a[k]=[{name:"take1",files:["take1.json","take1.wav"],info:{}}];p[k]="take1"});sessionStorage.setItem("takes",JSON.stringify(a));sessionStorage.setItem("picks",JSON.stringify(p))})()'); };
+  const keepT = await js('[sessionStorage.getItem("takes"),sessionStorage.getItem("picks"),sessionStorage.getItem("film.frec1")]');
+  await setTakes(['intro', 'sabc']); await go('write.html?id=frec1');
+  check('with the intro and 1 recorded the main button says Record Outro', (await txt('#b-next')) === '● Record Outro', await txt('#b-next'));
+  await setTakes(['intro', 'sabc', 'outro']); await go('write.html?id=frec1');
+  check('with every section recorded it is Make film', (await js('document.getElementById("b-next").hidden && !document.getElementById("b-make").hidden')) === true);
+  await js('(function(){var t=document.getElementById("sec-1");t.focus();t.setSelectionRange(60,60);[].filter.call(document.querySelectorAll("#sections .card:nth-child(2) .editrow button"),function(b){return b.textContent==="Split here"})[0].click()})()');
+  check('after a split the old take no longer counts: the first half asks to be recorded again, the new half too', (await txt('#takestat-1')) === 'record again' && (await txt('#takestat-2')) === 'not recorded' && (await txt('#b-next')) === '● Record 1' && /Record 1 again/.test(await txt('#toast')), [await txt('#takestat-1'), await txt('#takestat-2'), await txt('#b-next'), await txt('#toast')]);
+  await tap('Undo');
+  check('Undo makes the take count again', (await txt('#takestat-1')) === '✓ take 1' && (await js('document.getElementById("b-next").hidden')) === true, await txt('#takestat-1'));
+  await js('document.getElementById("sec-1").value="";document.getElementById("sec-1").dispatchEvent(new Event("input"))');
+  await js('(function(){var a=JSON.parse(sessionStorage.getItem("takes"));delete a.sabc;sessionStorage.setItem("takes",JSON.stringify(a))})()');
+  await sleep(1100); await js('sessionStorage.setItem("film.frec1", window.Android.filmLoad("frec1"))'); await go('write.html?id=frec1');
+  check('a section with nothing to read: the main button says Write 1', (await txt('#b-next')) === 'Write 1', await txt('#b-next'));
+  await js('document.getElementById("b-next").click()');
+  check('and opens its text', (await js('document.activeElement.id')) === 'sec-1');
+  await js('(function(k){sessionStorage.setItem("takes",k[0]);sessionStorage.setItem("picks",k[1]);sessionStorage.setItem("film.frec1",k[2])})(' + JSON.stringify(keepT) + ')');
+  // A take from before a split, on the record page: said there, and "Use take1" makes it count again.
+  const old = JSON.parse(keepT[2]); old.id = 'frec3'; old.sections[1].redo = 1;
+  await js('sessionStorage.setItem("film.frec3", ' + JSON.stringify(JSON.stringify(old)) + ')');
+  await go('record.html?id=frec3&key=sabc');
+  check('the record page says the take is from before the split', /split or joined after this take/.test(await txt('#takes')), await txt('#takes'));
+  await js('window.onRec({t:"saved",take:"take2",seconds:3,frames:0,note:""})');
+  check('a take recorded after the split is the one in use, even when he had chosen an old one', (await js('__calls[__calls.length-1]')) === 'pick take2', await js('__calls'));
+  await js('window.Android.takePick("frec3","sabc","take1");window.onRec({t:"level"})');
+  await tap('Use take1');
+  check('Use take1 keeps it: it counts again', !/split or joined/.test(await txt('#takes')) && JSON.parse(await js('window.Android.filmLoad("frec3")')).sections[1].redo === undefined, await txt('#takes'));
+  await go('write.html?id=frec1');
   const h0 = await js('history.length');
   await tap('Record 1'); await sleep(300);
   await tap('Next ›'); await sleep(500);

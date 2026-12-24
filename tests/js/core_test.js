@@ -113,6 +113,44 @@ test('sections are added, moved and removed only between the intro and the outro
   F.removeSection(f, 1);
   assert.throws(function () { F.removeSection(f, 1); }, /at least one/);
 });
+const said = function (f) { return f.sections.map(function (s) { return s.text; }); };
+test('a section is split at a place in its text, before the word the cursor is in, and no word is lost', function () {
+  assert.deepStrictEqual(F.splitText('Ala ma kota. Kot ma Alę.', 15), ['Ala ma kota.', 'Kot ma Alę.']);
+  assert.deepStrictEqual(F.splitText('Ala ma kota. Kot ma Alę.', 13), ['Ala ma kota.', 'Kot ma Alę.']);
+  assert.strictEqual(F.splitText('Ala ma kota.', 0), null);
+  assert.strictEqual(F.splitText('Ala ma kota.', 12), null);
+  assert.strictEqual(F.splitText('', 0), null);
+});
+test('splitting the intro keeps the intro first, splitting the outro keeps the outro last', function () {
+  var f = F.fromText('t', 60, 'Raz. Dwa.\n\nA. B.\n\nTrzy. Cztery.', { intro: true, outro: true });
+  assert.strictEqual(F.splitSection(f, 2, 6), 2); assert.strictEqual(F.splitSection(f, 0, 5), 1);
+  assert.deepStrictEqual(said(f), ['Raz.', 'Dwa.', 'A. B.', 'Trzy.', 'Cztery.']);
+  assert.deepStrictEqual(F.fromJSON(F.toJSON(f)).sections.map(function (s) { return s.kind; }), ['intro', 'middle', 'middle', 'middle', 'outro']);
+  assert.strictEqual(F.splitSection(f, 2, 0), -1);
+});
+test('the first half of a split keeps the slide and its key; its old take no longer counts, a newer one does', function () {
+  var f = F.fromText('t', 60, 'A. B.'), k = f.sections[1].key; F.setSlide(f, 1, { kind: 'title', title: 'X' });
+  F.splitSection(f, 1, 3, function (key) { return key === k ? 2 : 0; });
+  assert.strictEqual(f.sections[1].key, k); assert.strictEqual(f.sections[1].slide.title, 'X'); assert.ok(!f.sections[2].slide && f.sections[2].key !== k);
+  var s = F.fromJSON(F.toJSON(f)).sections[1];
+  assert.deepStrictEqual([1, 2, 3].map(function (n) { return F.needsRedo(s, n); }), [true, true, false]);
+  assert.strictEqual(F.needsRedo(f.sections[2], 1), false);
+});
+test('two sections are joined in his order; the one with the picture stays, and a second picture is named as lost', function () {
+  var f = F.fromText('t', 60, 'A.\n\nB.\n\nC.'), kb = f.sections[2].key; F.setPhoto(f, 2, { move: 'rise' });
+  assert.deepStrictEqual(F.joinSections(f, 1, function () { return 1; }), { lost: false });
+  assert.deepStrictEqual(said(f), ['', 'A. B.', 'C.', '']); assert.strictEqual(f.sections[1].key, kb); assert.strictEqual(f.sections[1].photo.move, 'rise'); assert.strictEqual(f.sections[1].redo, 1);
+  F.setSlide(f, 2, { kind: 'title', title: 'Y' });
+  assert.deepStrictEqual(F.joinSections(f, 1), { lost: true });
+  assert.strictEqual(F.canJoin(f, 1), false); assert.throws(function () { F.joinSections(f, 0); });
+});
+test('a join with the intro or the outro keeps them; joining an empty section keeps the take', function () {
+  var f = F.fromText('t', 60, 'I.\n\nA.\n\nB.\n\nO.', { intro: true, outro: true });
+  F.joinSections(f, 2); assert.deepStrictEqual(said(f), ['I.', 'A.', 'B. O.']); assert.strictEqual(f.sections[2].key, 'outro');
+  F.addSection(f, 2, ''); var k = f.sections[1].key;
+  F.joinSections(f, 1, function () { return 4; });
+  assert.strictEqual(f.sections[1].key, k); assert.strictEqual(f.sections[1].redo, undefined);
+});
 test('sections are labelled Intro, numbers and Outro', function () {
   var f = F.fromText('t', null, 'A\n\nB');
   assert.deepStrictEqual(f.sections.map(function (s, i) { return F.label(f, i); }), ['Intro', '1', '2', 'Outro']);

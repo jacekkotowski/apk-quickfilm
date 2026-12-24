@@ -124,6 +124,8 @@
       setState(A ? 'ready' : 'closed');
       $('hear').textContent = e.take + ' saved: ' + e.seconds + ' s' + (e.frames ? ', ' + e.frames + ' frames' : '');
       if (e.note) fail(e.take + ': ' + e.note);
+      // 0.59: after a split or join the new take replaces one he had chosen before it (else that old choice would stay in use).
+      if (sec.redo && A && A.takePick) A.takePick(film.id, sec.key, e.take);
       showTakes();
     } else if (e.t === 'error') {
       fail(e.message);
@@ -171,6 +173,7 @@
     try { t = JSON.parse(A.takeList(film.id, sec.key)); } catch (e) { fail(e); return; }
     if (!t.takes.length) { box.appendChild(el('div', 'small', 'No takes yet.')); return; }
     box.appendChild(el('div', 'small', t.takes.length + (t.takes.length === 1 ? ' take' : ' takes') + ', using ' + t.pick));
+    if (F.needsRedo(sec, Number(String(t.pick).slice(4)))) box.appendChild(el('div', 'small bad', 'The text was split or joined after this take. Record it again, or tap Use to keep it.'));
     haveTake = true; if (state === 'ready') $('b-again').style.visibility = '';
     t.takes.forEach(function (k) {
       var row = el('div', 'take'), info = k.info || {};
@@ -179,7 +182,9 @@
         ', ' + (video ? (info.camera || '') + ' camera' : 'voice only') + (info.note ? ', ' + info.note : '')));
       var use = btn('Use ' + k.name, k.name === t.pick ? 'on' : 'alt', function () {
         var r = A.takePick(film.id, sec.key, k.name);
-        if (String(r).indexOf('error:') === 0) fail(String(r).slice(6)); else showTakes();
+        if (String(r).indexOf('error:') === 0) { fail(String(r).slice(6)); return; }
+        if (sec.redo) { delete sec.redo; try { store.save(film); } catch (e) { fail(e); } }   // 0.59: his word: this take is good after all
+        showTakes();
       });
       row.appendChild(use);
       row.appendChild(btn('Play ' + k.name, 'alt', function () { play(k.name + (video ? '.mp4' : '.wav'), video); }));

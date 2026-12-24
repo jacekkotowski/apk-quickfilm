@@ -22,7 +22,7 @@
   // Export and leaving the page); the slides are drawn then, as Save drew them before.
   var AUTOSAVE_MS = 800, saveTimer = null;
   function touchDirty() {
-    dirty = true; status('Saving…', '');
+    dirty = true; status('Saving…', ''); if (!undoing) toast(); if (took) nextStep();
     clearTimeout(saveTimer);
     saveTimer = setTimeout(function () { saveTimer = null; if (!dirty) return; try { save(); drawSlides().catch(fail); } catch (e) { fail(e); } }, AUTOSAVE_MS);
   }
@@ -42,6 +42,9 @@
     $('fill').style.width = (b.limitSeconds ? Math.min(100, t.seconds / b.limitSeconds * 100) : 0) + '%';
     $('progress').className = 'progress' + (t.over ? ' over' : '');
     $('progress').style.visibility = b.limitSeconds ? '' : 'hidden';
+    // 0.59: too long: "12 s too long · Cut" stands in place of the seconds and the bar, and only then.
+    var cut = $('b-cut'); cut.hidden = !t.over; al.hidden = !!t.over; $('progress').hidden = !!t.over;
+    if (t.over) cut.textContent = overBy() + ' s too long · Cut';
     b.sections.forEach(function (s, i) {
       if (!counts[i]) return;
       counts[i].textContent = s.words + (s.allowed != null ? ' / ' + s.allowed : '') + ' words';
@@ -50,6 +53,71 @@
       var text = film.sections[i].text;
       overs[i].textContent = s.over && s.overStart >= 0 ? 'Over the budget from here: ' + text.slice(s.overStart) : '';
     });
+  }
+
+  function overBy() { var b = F.budget(film); return b.limitSeconds ? Math.max(1, Math.ceil(b.total.seconds - b.limitSeconds)) : 0; }
+  // ---- 0.59: a sheet of big choices from the bottom; a tap outside closes it ----
+  function closeSheet() { $('shade').hidden = true; $('sheet').textContent = ''; }
+  function sheet(title, options) {
+    var box = $('sheet'); box.textContent = ''; box.setAttribute('aria-label', title);
+    box.appendChild(el('b', 't', title));
+    options.forEach(function (o) { box.appendChild(btn(o.text, '', function () { closeSheet(); o.fn(); })); box.appendChild(el('div', 'small', o.sub)); });
+    $('shade').hidden = false;
+  }
+  $('shade').addEventListener('click', function (e) { if (e.target === $('shade')) closeSheet(); });
+  function under(e) { window.scrollBy(0, e.getBoundingClientRect().top - topBar() - 8); }
+  // Too long: one button, two ways. By hand: the section furthest over its share opens with the cursor where the extra words begin.
+  $('b-cut').addEventListener('click', function () {
+    sheet('Cut ' + overBy() + ' seconds', [
+      { text: '☢️ Cut it for me', sub: 'You see every change before you accept it.', fn: function () { askAi('cut'); under($('ai-msg')); } },
+      { text: 'I\'ll cut it myself', sub: 'Opens the longest section where the extra words begin.', fn: function () {
+        var best = 0, secs = F.budget(film).sections, by = function (s) { return s.words - s.allowed; };
+        secs.forEach(function (s, i) { if (by(s) > by(secs[best])) best = i; });
+        var ta = areas[best], at = secs[best].overStart >= 0 ? secs[best].overStart : ta.value.length;
+        ta.focus({ preventScroll: true }); ta.setSelectionRange(at, at); under(cards[best]);
+      } }]);
+  });
+  // ---- 0.59: "Section 1 split. Undo" for UNDO_MS, gone with the next change ----
+  var UNDO_MS = 10000, undoing = false, toastTimer = null;
+  function toast(text, before) {
+    var box = $('toast'); clearTimeout(toastTimer); box.textContent = ''; box.hidden = !text;
+    if (!text) return;
+    box.appendChild(el('span', '', text));
+    box.appendChild(btn('Undo', '', function () { try { film = F.fromJSON(before); toast(); touchDirty(); renderSections(); ok(); log('QF undo'); } catch (e) { fail(e); } }));
+    toastTimer = setTimeout(function () { toast(); }, UNDO_MS);
+  }
+  function changed(text, before) {
+    undoing = true; try { touchDirty(); } finally { undoing = false; }
+    renderSections(); toast(text, before); ok();
+  }
+  // The number of a section's newest take, 0 for none (film.js split and join mark the takes made before the change).
+  function newestTake(key) {
+    if (!window.Android || !window.Android.takeList) return 0;
+    try { return JSON.parse(window.Android.takeList(film.id, key)).takes.reduce(function (n, t) { return Math.max(n, Number(String(t.name).slice(4)) || 0); }, 0); } catch (e) { return 0; }
+  }
+  function redoNote(s) { return s.redo ? ' Record ' + F.label(film, film.sections.indexOf(s)) + ' again.' : ''; }
+  // Under the section being written: split it at the cursor, or join it with its neighbour.
+  function editRow(i, card, ta) {
+    var row = el('div', 'bar editrow'), n = film.sections.length, j = i === n - 1 ? i - 1 : i;
+    var hint = el('span', 'small');
+    function add(text, fn) { var b = btn(text, 'alt', fn); b.addEventListener('pointerdown', function (e) { e.preventDefault(); }); row.appendChild(b); }   // the text keeps its cursor
+    add('Split here', function () {
+      try {
+        var before = F.toJSON(film), name = F.label(film, i), s = film.sections[i], at = F.splitSection(film, i, ta.selectionStart, newestTake);
+        if (at < 0) { hint.textContent = 'First tap in the text where the new section should begin.'; return; }
+        try { if (s.kind === 'middle') localStorage.setItem(P.cameraKey(film.id, film.sections[at].key), cameraOf(s)); } catch (x) {}
+        log('QF split ' + i); changed((s.kind === 'middle' ? 'Section ' : '') + name + ' split in two.' + redoNote(s), before);
+      } catch (e) { fail(e); }
+    });
+    if (F.canJoin(film, j)) add('Join ' + F.label(film, j) + ' + ' + F.label(film, j + 1), function () {
+      try {
+        var before = F.toJSON(film), names = F.label(film, j) + ' and ' + F.label(film, j + 1), r = F.joinSections(film, j, newestTake);
+        log('QF join ' + j); changed(names + ' joined.' + (r.lost ? ' One slide or photo was left out.' : '') + redoNote(film.sections[j]), before);
+      } catch (e) { fail(e); }
+    });
+    row.appendChild(hint);
+    ta.addEventListener('focus', function () { cards.forEach(function (c) { c.classList.toggle('editing', c === card); }); hint.textContent = ''; });
+    return row;
   }
 
   // ---- title and length ----
@@ -86,7 +154,8 @@
       ta.addEventListener('input', function () { F.setText(film, i, ta.value); touchDirty(); refreshNumbers(); grow(ta); slideStat(i); placeholderOf(ta, i); });
       card.appendChild(ta);
       var ov = el('div', 'overtext'); card.appendChild(ov);
-      // One row: Record (red until a take exists), "✓ take 2" / "not recorded", and on the right the slide: "Slide N",
+      card.appendChild(editRow(i, card, ta));
+      // One row: Record, "✓ take 2" / "not recorded", and on the right the slide: "Slide N",
       // its kind and its last step small (0.35; the camera is chosen on the Record screen). 0.32: fingers on the header.
       var bar = recordRow(i);
       bar.className = 'bar ctl';
@@ -104,15 +173,29 @@
     });
     refreshNumbers(); recorded();
   }
-  // 0.35: how many sections have a take (the phone's takeList): "2 of 5 recorded" at the top, "3 sections not recorded"
-  // beside Make film. On the PC (no phone) nothing is said.
+  // 0.35: how many sections have a take (the phone's takeList): "2 of 5 recorded" at the top. On the PC (no phone) nothing is said.
+  var took = null;   // which sections have a take that still fits their text; null without the phone
   function recorded() {
     var n = film.sections.length, have = 0, known = !!(window.Android && window.Android.takeList);
-    film.sections.forEach(function (s) { if (takesOf(s.key)) have++; });
+    took = known ? film.sections.map(function (s) { return !!takesOf(s); }) : null;
+    if (took) took.forEach(function (t) { if (t) have++; });
     $('recd').textContent = known ? have + ' of ' + n + ' recorded' : '';
-    var left = n - have;
-    $('unrec').textContent = !known ? '' : left ? left + (left === 1 ? ' section' : ' sections') + ' not recorded' : 'all recorded';
+    nextStep();
   }
+  // 0.59: one main button that knows the next step. The film cannot be made while a section has no take (Cut.plan), so until
+  // then it is "● Record 2" (or "Write 2" while there is nothing to read), and "Make film" after the last one.
+  var next = -1;
+  function nextStep() {
+    next = took ? took.indexOf(false) : -1;
+    var b = $('b-next'); b.hidden = next < 0; $('b-make').hidden = next >= 0;
+    cards.forEach(function (c, i) { c.classList.toggle('next', i === next); });
+    if (next >= 0) b.textContent = (F.countWords(F.spoken(film.sections[next])) ? '● Record ' : 'Write ') + F.label(film, next);
+  }
+  $('b-next').addEventListener('click', function () {
+    if (next < 0) return;
+    if (F.countWords(F.spoken(film.sections[next]))) { openRecord(next); return; }
+    areas[next].focus({ preventScroll: true }); under(cards[next]);
+  });
   // 0.31.1: an empty middle section with words on its own slide reads them (film.js spoken); its text box says so.
   function placeholderOf(ta, i) {
     var s = film.sections[i];
@@ -121,28 +204,33 @@
   // A section's text box is as tall as its text (at least the stylesheet's 64 px), so short sections take little room.
   function grow(ta) { ta.style.height = 'auto'; if (ta.scrollHeight) ta.style.height = (ta.scrollHeight + 2) + 'px'; }
   // ---- record (step 2): one Record button per section, and its takes as the phone has them ----
-  // The take in use ("take2"), '' when the section has none or there is no phone.
-  function takesOf(key) {
+  // The take in use ("take2"), '' when the section has none, when it was made before a split or join (0.59), or without the phone.
+  function takesOf(s) {
+    var t = pickOf(s.key);
+    return t && F.needsRedo(s, Number(t.slice(4))) ? '' : t;
+  }
+  function pickOf(key) {
     if (!window.Android || !window.Android.takeList) return '';
     try { var t = JSON.parse(window.Android.takeList(film.id, key)); return t.takes.length ? String(t.pick || t.takes[0].name) : ''; } catch (e) { return ''; }
   }
-  function takesText(key) {
+  function takesText(s) {
     if (!window.Android || !window.Android.takeList) return '';
-    var t = takesOf(key);
-    return t ? '✓ ' + t.replace(/^take(\d+)$/, 'take $1') : 'not recorded';
+    var t = takesOf(s);
+    return t ? '✓ ' + t.replace(/^take(\d+)$/, 'take $1') : pickOf(s.key) ? 'record again' : 'not recorded';
   }
   // The camera of a middle section (the same stored choice as on the record page): None is voice only.
   function cameraOf(s) { var c = 'none'; try { c = localStorage.getItem(P.cameraKey(film.id, s.key)) || 'none'; } catch (e) {} return P.cameraFor(s.kind, c); }
+  function openRecord(i) {
+    try {
+      clearTimeout(saveTimer); save();
+      try { sessionStorage.setItem('qf.fromWrite', film.id); } catch (x) {}   // the record page's "‹ Write" goes back here
+      location.href = 'record.html?id=' + encodeURIComponent(film.id) + '&key=' + encodeURIComponent(film.sections[i].key);
+    } catch (e) { fail(e); }
+  }
   function recordRow(i) {
-    var s = film.sections[i], bar = el('div', 'bar'), took = takesOf(s.key);
-    bar.appendChild(btn('Record ' + F.label(film, i), took ? 'alt' : 'recnew', function () {
-      try {
-        clearTimeout(saveTimer); save();
-        try { sessionStorage.setItem('qf.fromWrite', film.id); } catch (x) {}   // the record page's "‹ Write" goes back here
-        location.href = 'record.html?id=' + encodeURIComponent(film.id) + '&key=' + encodeURIComponent(s.key);
-      } catch (e) { fail(e); }
-    }));
-    var st = el('span', 'takestat' + (took ? ' done' : ''), takesText(s.key)); st.id = 'takestat-' + i;
+    var s = film.sections[i], bar = el('div', 'bar'), have = takesOf(s);
+    bar.appendChild(btn('Record ' + F.label(film, i), 'alt', function () { openRecord(i); }));
+    var st = el('span', 'takestat' + (have ? ' done' : ''), takesText(s)); st.id = 'takestat-' + i;
     bar.appendChild(st);
     bar.appendChild(el('span', 'grow'));
     return bar;
@@ -670,7 +758,7 @@
   var asking = null;   // the task in flight
   var cutFirst = null; // 0.45: Cut's first answer ({changed, words}) while it is asked once more
   var TASKS = { write: 'Write', cut: 'Cut', scene: 'Slides' };
-  function aiBusy(on) { ['b-ai-write', 'b-ai-cut', 'b-ai-slides'].forEach(function (id) { var b = $(id); if (b) b.disabled = on; }); }
+  function aiBusy(on) { ['b-ai-write', 'b-cut', 'b-ai-slides'].forEach(function (id) { var b = $(id); if (b) b.disabled = on; }); }
   function aiMsg(text, cls) { var m = $('ai-msg'); m.textContent = text; m.className = 'small ' + (cls || ''); }
   function aiInput(task) { return F.aiInput(film, task); }   // 0.45: in film.js, so the live Gemini test sends the same
   function askAi(task) {
@@ -684,7 +772,6 @@
     aiBusy(true); log('QF gemini ask ' + task);
   }
   $('b-ai-write').addEventListener('click', function () { askAi('write'); });
-  $('b-ai-cut').addEventListener('click', function () { askAi('cut'); });
 
   function oneLine(t) { t = String(t == null ? '' : t); return t.length > 400 ? t.slice(0, 400) + '...' : t; }
   function showAnswer(task, a) {
