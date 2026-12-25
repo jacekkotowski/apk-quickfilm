@@ -19,6 +19,10 @@ adb install -r QuickFilm.apk || exit 1
 # com.google.android.gms/.fonts.provider.FontsProvider in dying proc"). WebView 158, his phone's, closes the file
 # (ai-film-lab-v2 docs/tech/android-webview.md). 0.59 told the WebView not to (--disable-features=GMSCoreEmoji), but both
 # tries of its run still held the file (held, below). QuickFilm uses nothing of Play Services, so 0.60 turns it off here.
+# Turning it off makes a notification pop up over the top of the screen, and it takes the taps there: "New film" opened
+# nothing in both tries of 0.60's first run (51735026842). Measured in run 51739906898: the window NotificationShade over
+# the app at [16,0][304,169], no touch in the page, with 0.59's app too. So nothing pops up over the app any more.
+adb shell settings put global heads_up_notifications_enabled 0
 adb shell pm disable-user --user 0 com.google.android.gms
 adb shell dumpsys webviewupdate | grep -i "current webview package"
 adb logcat -c
@@ -125,6 +129,12 @@ page() {
   adb forward tcp:9333 localabstract:webview_devtools_remote_$w > /dev/null && timeout 60 python3 tests/page.py 9333 "$@"
   local r=$?; adb forward --remove tcp:9333 > /dev/null 2>&1; return $r
 }
+# The windows that lie over the app and take taps (a notification, a system dialog), from Android's own list, the top one first.
+over() {
+  adb shell dumpsys input | tr -d '\r' | sed -n '/Input Dispatcher State/,$p' | grep -E "^ *[0-9]+: name='.*touchableRegion=" | sed '/pl\.quickfilm/,$d' \
+    | grep -v "Gesture Monitor\|StatusBar'\|NOT_VISIBLE\|touchableRegion=<empty>" \
+    | sed "s/.*name='\([^']*\)'.*touchableRegion=\(.*\), ownerPid.*/Over the app lies \1; it takes the taps at \2./"
+}
 # What the app holds from other apps (it ends when they end); after the pages with an emoji have been drawn.
 held() {
   adb shell dumpsys activity providers | tr -d '\r' | awk '
@@ -145,7 +155,7 @@ tap_text() {
     if [ "$i" -gt 2 ]; then adb shell input swipe $(( W / 2 )) $(( H * 7 / 10 )) $(( W / 2 )) $(( H * 3 / 10 )) 300; fi # below the screen: scroll
     sleep 3
   done
-  echo "Could not find the button: $1. On screen (text, bounds):"
+  echo "Could not find the button: $1. $(over) On screen (text, bounds):"
   adb shell cat /sdcard/ui.xml | sed 's/></>\n</g' | grep -o 'text="[^"]\+"[^>]*bounds="[^"]*"' | sed 's/ resource-id.*bounds=/ /' | head -40
   return 1
 }
@@ -175,14 +185,23 @@ wait_log() {
 rc=0
 # The app opens on the Films page. Typing, counting and saving are tested in tests/js/screens_test.js
 # (headless Chrome); the emulator only checks that Films opens and New film opens Write.
-if find_text "New film" > /dev/null || tap_text "New film" > /dev/null; then
-  adb exec-out screencap -p > smoke_films.png
-  if tap_text "New film"; then
-    sleep 3
-    adb exec-out screencap -p > smoke_write.png
-    held
-  else rc=1; fi
-else rc=1; fi
+# Every later step needs the film: without it the run ends here (0.60's first run looked for the Write page's buttons on
+# Films to its very end).
+new_film() {
+  for k in 1 2 3; do
+    tap_text "New film" || return 1
+    wait_log "QF film created" 9 && return 0
+    echo "New film was tapped and no film was made (try $k). $(over)"
+  done
+  return 1
+}
+find_text "New film" > /dev/null; adb exec-out screencap -p > smoke_films.png
+if ! new_film; then
+  echo "The run ends here: New film opens nothing. The page: $(page js "location.href + ' ' + (document.getElementById('err') || {}).textContent")"
+  adb logcat -d > logcat.txt; grep "QF " logcat.txt | tail -15; exit 1
+fi
+sleep 3; adb exec-out screencap -p > smoke_write.png
+held
 # BACK closes the keyboard, but with no keyboard up it is the WebView's back: the page goes to Films (2f77876's run:
 # after the slide's points the Write page was gone and every later button "was not found"). So BACK only while the
 # keyboard is shown, and the log says when it was not.
