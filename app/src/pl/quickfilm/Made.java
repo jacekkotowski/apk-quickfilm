@@ -8,7 +8,8 @@ import java.util.Map;
 /**
  * 0.60: the finished film stays with its film. The app's own copy is made/<film id>.mp4 (by the id, so that two films with
  * the same title never show each other's), and films/<film id>/made.json says what is known about it: {"file", "name" (its
- * name in the gallery), "where", "uri" (the gallery's address of it), "seconds", "bytes", "at" (ms since 1970), "notes"}.
+ * name in the gallery), "where", "uri" (the gallery's address of it), "refused" (0.62: why the gallery has it not, then
+ * "where" and "uri" are ""), "seconds", "bytes", "at" (ms since 1970), "notes"}.
  * The Write page reads it, so the film can be watched and shared after its page was left. No Android imports.
  */
 final class Made {
@@ -27,6 +28,47 @@ final class Made {
         File f = info(root, id);
         if (f == null) throw new IOException("bad film");
         Films.write(f, json);
+    }
+
+    /** The phone's gallery (MainActivity.toMovies). */
+    interface Gallery {
+        /** Copies the film there under this name; returns {its address there, what it is called there}. When it fails nothing of it stays there. */
+        String[] put(File film, String name) throws IOException;
+    }
+
+    /**
+     * 0.62: puts a finished film into the gallery under `name`, and when the gallery refuses it, under that name with the day
+     * and time. Android gives up after 32 films of one name (every film without a title is "Untitled film"), and it does not
+     * overwrite one it still lists though its file is gone. A copy that fails (IOException) is not tried again: another name
+     * makes no room.
+     */
+    static String[] toGallery(File film, String name, String stamp, Gallery g) throws IOException {
+        try { return g.put(film, name); }
+        catch (RuntimeException e) { return g.put(film, name.substring(0, name.length() - ".mp4".length()) + " " + stamp + ".mp4"); }
+    }
+
+    /**
+     * 0.62: a finished film is finished, whatever the gallery says: it is remembered first, then put there. Until 0.61 a film
+     * the gallery refused was "not made", though it was. Returns its name in the gallery, or "" and made.json says why.
+     */
+    static String publish(File root, String id, String name, String stamp, double seconds, long at, List<String> notes, Gallery g) throws IOException {
+        File f = file(root, id);
+        if (f == null) throw new IOException("bad film");
+        keep(root, id, json(id, name, "", "", "the app was closed meanwhile", seconds, f.length(), at, notes));
+        try {
+            String[] got = toGallery(f, name, stamp, g);
+            keep(root, id, json(id, got[1], "Movies/QuickFilm/" + got[1], got[0], "", seconds, f.length(), at, notes));
+            return got[1];
+        } catch (IOException | RuntimeException e) {
+            keep(root, id, json(id, name, "", "", why(e), seconds, f.length(), at, notes));
+            return "";
+        }
+    }
+
+    /** What went wrong, in words. */
+    static String why(Exception e) {
+        String m = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+        return m.contains("ENOSPC") || m.contains("disk is full") ? "the phone is full" : m;
     }
 
     /** made.json of a film whose file is still there, else "". A film made before 0.60 is taken over first (adopt). */
@@ -64,8 +106,10 @@ final class Made {
     }
 
     /** made.json's text. notes: what was said about the film (sentences). */
-    static String json(String id, String name, String where, String uri, double seconds, long bytes, long at, List<String> notes) {
-        StringBuilder b = new StringBuilder("{\"file\":\"made/").append(id).append(".mp4\",\"name\":").append(quote(name)).append(",\"where\":").append(quote(where)).append(",\"uri\":").append(quote(uri))
+    static String json(String id, String name, String where, String uri, double seconds, long bytes, long at, List<String> notes) { return json(id, name, where, uri, "", seconds, bytes, at, notes); }
+
+    static String json(String id, String name, String where, String uri, String refused, double seconds, long bytes, long at, List<String> notes) {
+        StringBuilder b = new StringBuilder("{\"file\":\"made/").append(id).append(".mp4\",\"name\":").append(quote(name)).append(",\"where\":").append(quote(where)).append(",\"uri\":").append(quote(uri)).append(",\"refused\":").append(quote(refused))
             .append(",\"seconds\":").append(String.format(java.util.Locale.ROOT, "%.1f", seconds)).append(",\"bytes\":").append(bytes).append(",\"at\":").append(at).append(",\"notes\":[");
         for (int i = 0; i < notes.size(); i++) b.append(i == 0 ? "" : ",").append(quote(notes.get(i)));
         return b.append("]}").toString();

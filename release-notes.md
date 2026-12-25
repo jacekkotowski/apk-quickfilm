@@ -1,18 +1,8 @@
-## QuickFilm 0.61: read the whole film in one go
+## QuickFilm 0.62: a finished film is never lost
 
-- **One button: "Read it out loud".** 3, 2, 1, and you read. **"Next part"** goes on with the next section at once. The microphone does not stop in between, so no word is lost. After the last part you are back on the film's page and Make film is ready.
-- **"Again" when you stumble.** It counts again and you read this part once more. The other parts stay as they are.
-- **Your camera is only for the intro and the outro**, as before. Before a part with a camera it counts again.
-- **A calm screen**: your words, one large button always in the same place, "Again" beside it. The sound is said in words: "Good sound", "No voice yet. Come closer."
-- **You can stop at any time.** What you ended with "Next part" or "Done" counts as recorded. The part you were in does not, and the button then says "Record the other 3".
-
-Good to know:
-
-- Words that fit the screen stand still. Longer ones move while you speak, and a finger moves them.
-- Your takes, the camera and the speed of the words are behind the three dots. A tap on "✓ take 1" opens the takes of that section too.
-- A section without words is asked for first: the button says "Write 2".
-- A take starts clean: the app lets the microphone settle before it learns the sound of your room.
-- When you read a section again and end it, the new take is used, even if you had chosen an older one.
-- The clock, the sound meter in dB and "Words to the start" are gone.
+- **A finished film stays finished.** The app could say "The film was not made" although the film was ready and only your gallery had refused it. Now you can always watch it in the app, and the app says why it is not in the gallery.
+- **The same title many times.** Android takes at most 32 films of one name, and every film without a title is called "Untitled film". The next one now gets the day and time in its name: "Untitled film 2026-12-25 13.05".
+- **The phone is full.** The app says so and keeps the film. Make some room, then tap "Share film": that puts it into the gallery.
+- **A copy that failed is removed at once.** Until now it could lie in the gallery's folder for a week, unseen, and take up room.
 
 Not tested on a phone.

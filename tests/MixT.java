@@ -319,6 +319,34 @@ public class MixT {
         Films.remove(r60, "f4");
         ok("the only film with that title gets it, and it is not kept twice", Json.str(Json.obj(Json.parse(Made.get(r60, "f3"))), "where").equals("Movies/QuickFilm/Chleb.mp4") && Made.file(r60, "f3").length() == 2
             && !new File(r60, "made/Chleb.mp4").exists(), Made.get(r60, "f3"));
+        // ---------------------------------------------------------------- 0.62: a finished film is finished, whatever the gallery says
+        class Shelf implements Made.Gallery {
+            final java.util.List<String> asked = new java.util.ArrayList<>(); int refuse; String full;
+            public String[] put(File f, String n) throws java.io.IOException {
+                asked.add(n);
+                if (full != null) throw new java.io.IOException(full);
+                if (asked.size() <= refuse) throw new IllegalStateException("Failed to build unique file");
+                return new String[] { "content://media/" + asked.size(), n.equals("Rosół.mp4") ? "Rosół (1).mp4" : n };
+            }
+        }
+        java.util.List<String> told62 = java.util.Arrays.asList("2: the photo is flat.");
+        Files.write(Made.file(r60, "g1").toPath(), new byte[] { 1, 2, 3 });
+        Shelf shelf1 = new Shelf();
+        String name1 = Made.publish(r60, "g1", "Rosół.mp4", "2026-12-25 13.05", 40.12, 7L, told62, shelf1);
+        java.util.Map<String, Object> made1 = Json.obj(Json.parse(Made.get(r60, "g1")));
+        ok("a finished film goes to the gallery under its title, and is remembered as the gallery calls it", name1.equals("Rosół (1).mp4") && shelf1.asked.toString().equals("[Rosół.mp4]") && Json.str(made1, "where").equals("Movies/QuickFilm/Rosół (1).mp4")
+            && Json.str(made1, "uri").equals("content://media/1") && Json.str(made1, "refused").isEmpty() && Json.str(made1, "bytes").equals("3") && Json.str(Json.list(made1.get("notes")).get(0)).equals("2: the photo is flat."), Made.get(r60, "g1"));
+        Shelf shelf2 = new Shelf(); shelf2.refuse = 1;
+        String name2 = Made.publish(r60, "g1", "Rosół.mp4", "2026-12-25 13.05", 40.12, 8L, told62, shelf2);
+        ok("a title the gallery takes no more films of gets the day and time, so the film is in the gallery all the same", name2.equals("Rosół 2026-12-25 13.05.mp4") && Json.str(Json.obj(Json.parse(Made.get(r60, "g1"))), "where").equals("Movies/QuickFilm/Rosół 2026-12-25 13.05.mp4"), name2 + " " + Made.get(r60, "g1"));
+        Shelf shelf3 = new Shelf(); shelf3.refuse = 2;
+        String name3 = Made.publish(r60, "g1", "Rosół.mp4", "2026-12-25 13.06", 41.5, 9L, told62, shelf3);
+        java.util.Map<String, Object> made3 = Json.obj(Json.parse(Made.get(r60, "g1")));
+        ok("a film the gallery does not take is finished all the same: it can be watched, and it says why, not where the film before it is", name3.isEmpty() && made3 != null && Json.str(made3, "where").isEmpty() && Json.str(made3, "uri").isEmpty()
+            && Json.str(made3, "refused").equals("Failed to build unique file") && Json.str(made3, "seconds").equals("41.5") && Json.str(made3, "at").equals("9"), Made.get(r60, "g1"));
+        Shelf shelf4 = new Shelf(); shelf4.full = "write failed: ENOSPC (No space left on device)";
+        String name4 = Made.publish(r60, "g1", "Rosół.mp4", "2026-12-25 13.07", 41.5, 10L, told62, shelf4);
+        ok("a full phone is said in words, and asked once: another name makes no room", name4.isEmpty() && shelf4.asked.size() == 1 && Json.str(Json.obj(Json.parse(Made.get(r60, "g1"))), "refused").equals("the phone is full"), shelf4.asked + " " + Made.get(r60, "g1"));
 
         ok("removing the music deletes the track and its name", Films.musicRemove(root, "abc").equals("ok") && !mf.exists() && Films.musicName(root, "abc").isEmpty(), mf.exists());
 

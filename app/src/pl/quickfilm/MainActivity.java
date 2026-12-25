@@ -268,23 +268,34 @@ public class MainActivity extends Activity {
         return wh;
     }
 
-    /** Copies a made film into Movies/QuickFilm (the gallery; YouTube finds it there) under this name. Returns its address there. */
-    private Uri toMovies(File f, String name) throws IOException {
+    /** Made.Gallery: copies a made film into Movies/QuickFilm (the gallery; YouTube finds it there) under this name. Returns its address and its name there. */
+    private String[] toMovies(File f, String name) throws IOException {
         ContentValues v = new ContentValues();
         v.put(MediaStore.Video.Media.DISPLAY_NAME, name);
         v.put(MediaStore.Video.Media.MIME_TYPE, "video/mp4");
         v.put(MediaStore.Video.Media.RELATIVE_PATH, "Movies/QuickFilm");
         v.put(MediaStore.Video.Media.IS_PENDING, 1);
         Uri u = getContentResolver().insert(MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), v);
-        if (u == null) throw new IOException("the gallery refused the film");
-        try (InputStream in = new FileInputStream(f); OutputStream o = getContentResolver().openOutputStream(u)) {
-            if (o == null) throw new IOException("the gallery gave no file");
-            byte[] b = new byte[1 << 16]; int n; while ((n = in.read(b)) > 0) o.write(b, 0, n);
+        if (u == null) throw new IllegalStateException("the gallery refused the film");
+        boolean there = false;
+        try {
+            try (InputStream in = new FileInputStream(f); OutputStream o = getContentResolver().openOutputStream(u)) {
+                if (o == null) throw new IOException("the gallery gave no file");
+                byte[] b = new byte[1 << 16]; int n; while ((n = in.read(b)) > 0) o.write(b, 0, n);
+            }
+            v.clear(); v.put(MediaStore.Video.Media.IS_PENDING, 0);
+            getContentResolver().update(u, v, null, null);   // the film gets its name here: a refused name throws here
+            there = true;
+        } finally {
+            // 0.62: a copy that failed is taken away at once; it would lie hidden there for a week, on a phone that may be full.
+            if (!there) try { getContentResolver().delete(u, null, null); } catch (RuntimeException e) { Log.w(TAG, "QF gallery: a failed copy stays", e); }
         }
-        v.clear(); v.put(MediaStore.Video.Media.IS_PENDING, 0);
-        getContentResolver().update(u, v, null, null);
-        return u;
+        String named = gallery(u, MediaStore.Video.Media.DISPLAY_NAME, null);   // the gallery may have called it "Title (1).mp4"
+        return new String[] { u.toString(), named == null ? name : named };
     }
+
+    /** The day and time as they may stand in a file's name. */
+    private static String stamp() { return new java.text.SimpleDateFormat("yyyy-MM-dd HH.mm", java.util.Locale.ROOT).format(new java.util.Date()); }
 
     /** The first row's value of a gallery query, or null (also for a film deleted there or in its bin). */
     private String gallery(Uri u, String column, String where, String... args) {
@@ -302,9 +313,10 @@ public class MainActivity extends Activity {
         if (!was.isEmpty() && gallery(Uri.parse(was), MediaStore.Video.Media._ID, null) != null) return Uri.parse(was);
         Uri all = MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY);
         String n = gallery(all, MediaStore.Video.Media._ID, MediaStore.Video.Media.DISPLAY_NAME + "=? AND " + MediaStore.Video.Media.RELATIVE_PATH + "=?", name, "Movies/QuickFilm/");
-        Uri u = n != null ? Uri.withAppendedPath(all, n) : toMovies(Made.file(getFilesDir(), id), name);
-        Log.i(TAG, "QF film " + (n != null ? "found in" : "copied again to") + " the gallery: " + name);
-        Made.keep(getFilesDir(), id, o.put("uri", u.toString()).toString());
+        String[] got = n != null ? new String[] { Uri.withAppendedPath(all, n).toString(), name } : Made.toGallery(Made.file(getFilesDir(), id), name, stamp(), this::toMovies);
+        Uri u = Uri.parse(got[0]);
+        Log.i(TAG, "QF film " + (n != null ? "found in" : "copied again to") + " the gallery: " + got[1]);
+        Made.keep(getFilesDir(), id, o.put("uri", got[0]).put("name", got[1]).put("where", "Movies/QuickFilm/" + got[1]).put("refused", "").toString());
         return u;
     }
 
@@ -571,11 +583,10 @@ public class MainActivity extends Activity {
                     });
                     mk.make(parts, sound, out);
                     for (String n : mk.notes) { notes.add(n); Log.i("QuickFilm", "QF note " + n); }
-                    Uri u = toMovies(out, name);
-                    String named = gallery(u, MediaStore.Video.Media.DISPLAY_NAME, null);   // the gallery may have called it "Title (1).mp4"
                     double sec = Cut.totalSamples(parts) / (double) Cut.FS;
-                    Made.keep(getFilesDir(), filmId, Made.json(filmId, named == null ? name : named, "Movies/QuickFilm/" + (named == null ? name : named), u.toString(), sec, out.length(), System.currentTimeMillis(), notes));
-                    Log.i("QuickFilm", "QF film made " + (named == null ? name : named) + " " + out.length() + " B " + sec + " s in " + (System.currentTimeMillis() - t0) + " ms");
+                    String named = Made.publish(getFilesDir(), filmId, name, stamp(), sec, System.currentTimeMillis(), notes, MainActivity.this::toMovies);
+                    if (named.isEmpty()) Log.w("QuickFilm", "QF film not in the gallery: " + Made.get(getFilesDir(), filmId));
+                    Log.i("QuickFilm", "QF film made " + (named.isEmpty() ? name : named) + " " + out.length() + " B " + sec + " s in " + (System.currentTimeMillis() - t0) + " ms");
                 } catch (Throwable e) {
                     Log.w("QuickFilm", "QF film make failed", e);
                     failed = String.valueOf(e.getMessage());
@@ -652,7 +663,7 @@ public class MainActivity extends Activity {
         @JavascriptInterface public String wordsSave(String filmId, String key, String json) { return Words.save(getFilesDir(), filmId, key, json == null ? "" : json); }
         @JavascriptInterface public String filmShare(String filmId) {
             Uri u;
-            try { u = galleryCopy(filmId); } catch (IOException | JSONException e) { return "error:" + e.getMessage(); }
+            try { u = galleryCopy(filmId); } catch (IOException | JSONException | RuntimeException e) { return "error:" + Made.why(e); }
             Intent i = new Intent(Intent.ACTION_SEND).setType("video/mp4").putExtra(Intent.EXTRA_STREAM, u).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             runOnUiThread(() -> startActivity(Intent.createChooser(i, "Share the film")));
             return "ok";

@@ -341,7 +341,7 @@ else rc=1; fi
 # Every take as the app stored it, checked outside the app (is the file sound, or is it the app's player?).
 rm -rf takes; adb pull /data/data/pl.quickfilm/files/films takes > /dev/null 2>&1
 for f in $(find takes -name 'take*.mp4' -o -name 'take*.wav' | grep -v raw | sort); do
-  E=$(ffmpeg -v error -i "$f" -f null - 2>&1 | head -3)
+  E=$(ffmpeg -v error -i "$f" -enc_time_base -1 -f null - 2>&1 | head -3)   # -1: the file's own clock; else ffmpeg rounds a camera's uneven times to its frame rate and complains
   echo "$f: $(stat -c %s "$f") B, $(ffprobe -v error -show_entries format=duration:stream=codec_name -of csv=p=0 "$f" | tr '\n' ' ') ${E:+DECODE ERROR: $E}"
   case "$f" in *.mp4) echo "  boxes: $(python3 -c 'import sys,struct
 d=open(sys.argv[1],"rb").read(); i=0; o=[]
@@ -425,6 +425,20 @@ if make_film; then
     else echo "The film has no slide (Maker's log: ${SL:-nothing}; step pictures: ${SD:-none})"; rc=1; fi
   else echo "No film in Movies/QuickFilm"; rc=1; fi
 else echo "Make film was not found"; rc=1; fi
+# 0.62: a film the gallery refuses is a finished film all the same. Android gives up after 32 files of one name, so 31 empty
+# ones are put beside the first film; made again, the film must be in the gallery with the day and time in its name (0.61
+# said "not made", and the film was nowhere).
+made_again() {
+  local n l f b
+  adb shell 'i=1; while [ $i -le 31 ]; do touch "/sdcard/Movies/QuickFilm/Untitled film ($i).mp4"; i=$((i+1)); done; echo "Films of one name in the gallery: $(ls /sdcard/Movies/QuickFilm | wc -l)"'
+  n=$(said "QF film made\|QF film make failed"); back   # BACK closes the film that is shown
+  tap_text "Make film" && wait_said "QF film made\|QF film make failed" $(( n + 1 )) 240 || return 1
+  l=$(adb logcat -d | grep "QF film made\|QF film make failed" | tail -1 | tr -d '\r'); echo "Made again: ${l#*QuickFilm: }"
+  f=$(echo "$l" | sed -n 's/.*QF film made \(Untitled film [0-9-]* [0-9.]*\.mp4\) [0-9]* B .*/\1/p'); b=$(echo "$l" | sed -n 's/.*\.mp4 \([0-9]*\) B .*/\1/p')
+  if [ -n "$f" ] && [ "$(adb shell stat -c %s "'/sdcard/Movies/QuickFilm/$f'" | tr -d '\r')" = "$b" ]; then echo "The gallery took it as \"$f\", $b B"
+  else echo "The film made again is not in the gallery"; adb logcat -d | grep -A4 "QF film make failed\|QF film not in the gallery\|QF gallery" | tail -12; return 1; fi
+}
+made_again || rc=1
 # 0.60: Android may take the page's process for its memory. Here it is ended on purpose: the app must stay, open the page
 # again, say so, and still have the finished film; BACK closes the film first, then goes to Films (there is no history).
 APP=$(adb shell pidof pl.quickfilm | tr -d '\r'); PLAYED=$(adb logcat -d | grep -c "QF play ok film"); BACKS=$(said "QF page back")
