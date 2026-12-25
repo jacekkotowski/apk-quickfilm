@@ -95,6 +95,7 @@ final class VoiceChain {
      * chain learned a room of nothing and for about 2 s made the real one as loud as the voice (tests/RecT.java; the
      * emulator's microphone does it too). Since 0.61 a take begins 2 s after the microphone, so it began with that noise.
      * So the chain passes over everything up to START_S after the first sound: it gives silence there and learns nothing.
+     * Only before a take (begin): a phone that gives zeros in a quiet room gives its first sound with his first word.
      */
     static final double START_S = 0.5;
     private boolean sound; private int start;
@@ -105,9 +106,12 @@ final class VoiceChain {
     /** Digital silence: no sample past 2 of 32768 (-84 dBFS); a quiet room's own noise reaches further in every 20 ms. */
     static boolean silent(short[] pcm) { for (short s : pcm) if (s > 2 || s < -2) return false; return true; }
 
-    /** The chain for this frame: itself, or a new one when the microphone falls silent after a sound (a click as it starts)
-     *  and no take runs. */
-    VoiceChain next(short[] raw, boolean taking) { return sound && !taking && silent(raw) ? forFilm() : this; }
+    /** A take runs: from here on nothing is passed over. */
+    void begin() { sound = true; start = 0; }
+
+    /** Before a take: the chain for this frame, itself or a new one when the microphone falls silent after a sound (a click as
+     *  it starts). */
+    VoiceChain next(short[] raw) { return sound && silent(raw) ? forFilm() : this; }
 
     /** Processes one frame (n samples) in place; automatic level. Returns true while voice is present. */
     boolean process(short[] pcm) { return process(pcm, -100); }

@@ -354,13 +354,37 @@ while i+8<=len(d):
   i+=n
 o.append("end %d"%len(d)); print(" ".join(o))' "$f")";; esac
 done
+# 0.61: how loud the microphone was and the voice made of it, every quarter of a second (dBFS). A report only.
+levels() {
+  python3 -c 'import sys, array, math
+a = array.array("h"); a.frombytes(open(sys.argv[1], "rb").read()[44:]); n = 12000
+print(" ".join("%.0f" % (10 * math.log10(sum(x * x for x in a[i:i + n]) / n / 32768 ** 2 + 1e-12)) for i in range(0, len(a) - n + 1, n)))' "$1"
+}
+for f in $(find takes -name 'take*.raw.wav' | sort); do echo "$f: microphone $(levels "$f")"; echo "   voice $(levels "${f%.raw.wav}.wav")"; done
 grep "QF serve" <(adb logcat -d) | tail -30
 adb logcat -d | grep "QF rec microphone ready" | sed 's/.*QF rec/QF rec/' | tr '\n' ';'; echo   # 0.61: when the voice chain began (VoiceChain.START_S)
 # 0.60: does Android hold the screen on now (FLAG_KEEP_SCREEN_ON, seen as the window manager's wake lock)? A report only.
 screen_held() { adb shell dumpsys power | grep -q "SCREEN_BRIGHT_WAKE_LOCK" && echo yes || echo no; }
-if tap_text "Make film"; then
-  sleep 5; echo "The screen is held on while the page works for the film: $(screen_held)"
-  wait_log "QF film make" 300 && echo "The screen is held on while the phone makes the film: $(screen_held)"
+# Make film as he does it: when Android takes the page while it works for the film, the app opens it again and asks for one
+# more tap (0.60). It happened in 0.61's run 51747764985, and the script waited for a film nobody had asked for again.
+make_film() {
+  local k i n
+  for k in 1 2 3; do
+    n=$(said "QF page lost"); tap_text "Make film" || return 1
+    [ $k = 1 ] && { sleep 5; echo "The screen is held on while the page works for the film: $(screen_held)"; }
+    for i in $(seq 1 100); do
+      [ "$(said "QF film make")" -gt 0 ] && { echo "The screen is held on while the phone makes the film: $(screen_held)"; return 0; }
+      if [ "$(said "QF page lost")" -gt "$n" ]; then
+        echo "The page was lost before the film (Make film tapped $k times): $(adb logcat -d | grep "QF page lost" | tail -1)"; sleep 8; continue 2
+      fi
+      [ $(( i % 5 )) = 0 ] && still_here "waiting for the film to be begun"
+      sleep 3
+    done
+    echo "The film was not begun in 300 s. The page says: $(page js "document.getElementById('dock').innerText")"; return 0
+  done
+  echo "The page was lost three times before the film"
+}
+if make_film; then
   if wait_log "QF film made\|QF film make failed" 300; then
     adb logcat -d | grep "QF film made\|QF film make failed" | tail -1
     adb logcat -d | grep -q "QF film make failed" && { echo "The film was not made"; rc=1; }
@@ -403,10 +427,10 @@ if tap_text "Make film"; then
 else echo "Make film was not found"; rc=1; fi
 # 0.60: Android may take the page's process for its memory. Here it is ended on purpose: the app must stay, open the page
 # again, say so, and still have the finished film; BACK closes the film first, then goes to Films (there is no history).
-APP=$(adb shell pidof pl.quickfilm | tr -d '\r'); PLAYED=$(adb logcat -d | grep -c "QF play ok film")
+APP=$(adb shell pidof pl.quickfilm | tr -d '\r'); PLAYED=$(adb logcat -d | grep -c "QF play ok film"); BACKS=$(said "QF page back")
 echo "The page's process is ended on purpose: $(page crash)"
-if wait_log "QF page back" 60; then
-  adb logcat -d | grep "QF page " | grep -v CONSOLE | sed 's/.*QF page/QF page/' | sort -u
+if wait_said "QF page back" $(( BACKS + 1 )) 60; then
+  adb logcat -d | grep "QF page " | grep -v CONSOLE | cut -c7-14,32-   # with the time: a page can also be lost as the app starts
   [ "$(adb shell pidof pl.quickfilm | tr -d '\r')" = "$APP" ] || { echo "The app itself was started again"; rc=1; }
   sleep 3; adb exec-out screencap -p > smoke_back.png
   if tap_text "Watch film"; then
