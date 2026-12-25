@@ -147,7 +147,7 @@
       if (id === 'photo') { photo(''); return; }
       cur.v = L.tidy(id, v).v;
       if (L.pic(id).idea) cur.v.langs = L.langs(id, cur.v.langs || langs());
-      canvas = el('canvas'); tag = el('span', 'pictag', 'Example'); play = btn('▶ Play', 'alt', steps);
+      canvas = el('canvas'); tag = el('span', 'pictag', 'Example'); play = btn('▶ Play', 'alt', steps); play.hidden = true;
       [canvas, tag, play].forEach(function (e) { show.appendChild(e); });
       var form = el('div', 'picform'), late = el('div', 'picform late');
       late.appendChild(el('div', 'small', 'You may add'));
@@ -208,6 +208,7 @@
       canvas.className = cur.st.slide ? '' : 'pale'; tag.hidden = !!own; play.hidden = a.steps < 2 || !cur.st.slide;
     }
     function steps() {
+      if (!cur.st.slide) return;
       var n = S.about(cur.st.slide, sec().text).steps, k = 0;
       stop(); draw(0); timer = setInterval(function () { k++; if (k >= n) stop(); else draw(k); }, STEP_MS);
     }
