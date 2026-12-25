@@ -31,6 +31,9 @@ A section may have `said: {"2": "the words he read in take 2"}` (0.60). `heard(s
 slide's words when it has none: `spoken`); `needsRedo(section, takeNo)` is true when the section's words are others now
 (case, punctuation and line breaks aside) and the take does not count. A take without `said` (made before 0.60) counts unless
 a split or a join came after it (`redo`, 0.59). Nothing is deleted.
+A section may have `unfinished: [2]` (0.61): takes that began and that he did not end himself. `begins(section, takeNo)` writes
+it when a take begins, `heard` takes it away when he taps Next part or Done (or "Use take2"); `brokenOff(section, takeNo)` says
+whether it is there, and then `needsRedo` is true.
 
 ### Slides (0.14)
 

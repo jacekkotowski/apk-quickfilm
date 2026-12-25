@@ -1,13 +1,14 @@
-# Temporary (0.60): why does the Films page stop in the emulator? Runs only on the work branch; releases nothing.
+# Temporary (0.61): the whole emulator test with the new reading screen, twice at the same time. Runs only on the work branch; releases nothing.
 name: probe
 on:
   push:
     branches: ['claude/sleepy-faraday-kxx3yt']
-    paths: ['tests/probe.sh', '.github/workflows/probe.yml']
+    paths: ['.github/workflows/probe.yml']
 jobs:
   probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 40
+    strategy: { fail-fast: false, matrix: { try: [1, 2] } }
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
@@ -18,9 +19,8 @@ jobs:
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" > /dev/null
           keytool -genkeypair -keystore ci.keystore -storepass throwaway -keypass throwaway -alias ci -keyalg RSA -keysize 2048 -validity 3650 -dname "CN=QuickFilm CI"
           printf 'KS_FILE=ci.keystore\nKS_PASS=throwaway\n' > signing.env
-          git worktree add ../v59 4390cce; cp ci.keystore signing.env ../v59/
-          (cd ../v59 && ANDROID_SDK_ROOT="$ANDROID_HOME" bash build.sh) & ANDROID_SDK_ROOT="$ANDROID_HOME" bash build.sh; wait
-          cp ../v59/QuickFilm.apk QuickFilm59.apk; ls -l *.apk
+          ANDROID_SDK_ROOT="$ANDROID_HOME" bash build.sh; ls -l *.apk
+          command -v ffprobe || (sudo apt-get update -q && sudo apt-get install -y -q ffmpeg)
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -33,4 +33,4 @@ jobs:
           target: google_apis
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -camera-back emulated -camera-front emulated
-          script: bash tests/probe.sh
+          script: bash tests/smoke.sh

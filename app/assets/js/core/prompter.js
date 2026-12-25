@@ -19,13 +19,39 @@
     if (kind === 'intro' || kind === 'outro') return 'front';
     return choice === 'back' || choice === 'front' ? choice : 'none';
   }
-  // The one camera button of a middle section: Front -> Back -> None -> Front. The choice is kept per film and section
-  // (localStorage 'qf.rec.cam.<film>.<key>', 'none' | 'back' as before, 'front' new); a film without a choice is 'none'.
-  var CAMERA_NAME = { front: 'Front', back: 'Back', none: 'None' };
-  function nextCamera(choice) { return choice === 'front' ? 'back' : choice === 'back' ? 'none' : 'front'; }
+  // The choice is kept per film and section (localStorage 'qf.rec.cam.<film>.<key>', 'none' | 'back' | 'front'); a film
+  // without a choice is 'none'.
   function cameraKey(filmId, key) { return 'qf.rec.cam.' + filmId + '.' + key; }
+  var CAMERA_NAME = { none: 'Voice only', front: 'Front camera', back: 'Back camera' };
+
+  // 0.61: the count before he reads, the desktop booth's: 3, 2, 1, a second each (booth.py COUNT_FROM, tick_count).
+  var COUNT = 3, COUNT_MS = 1000;
+  // 0.61: the first words of the next part, so that he knows what comes ("" when it has none).
+  function firstWords(text, n) {
+    var w = String(text || '').split(/\s+/).filter(function (x) { return x.length > 0; });
+    return w.slice(0, n).join(' ') + (w.length > n ? ' …' : '');
+  }
+  // 0.61: what the page says about the sound while he reads, in words, not dB. "Good sound" = a voice at least 12 dB over the
+  // room has been heard (room is known: PromptFollow.java). Nothing over NO_SOUND in the first 2.5 s (the booth's time,
+  // tick_rec: "no sound yet -- is the microphone muted?") is a microphone switched off in Android's settings: it gives zeros,
+  // and no room is that quiet (PromptFollow's NO_READING). NO_VOICE_S and LOUD_MS are reasoned, not measured.
+  // Give it every level event {db, room, clipped, seconds} and the time in ms; one listener for takes that follow each other.
+  // Every text fits one line of a phone 320 px wide (18 px), so the page does not jump.
+  var NO_SOUND = -100, NO_SOUND_S = 2.5, NO_VOICE_S = 5, LOUD_MS = 2000;
+  function listener() {
+    var sound = false, loudAt = -Infinity;
+    return function (e, now) {
+      if (e.db != null && e.db > NO_SOUND) sound = true;
+      if (e.clipped) loudAt = now;
+      if (now - loudAt < LOUD_MS) return { text: 'Too loud. Move back a little.', cls: 'warn' };
+      if (e.room != null) return { text: 'Good sound', cls: 'good' };
+      if (!sound && e.seconds >= NO_SOUND_S) return { text: 'No sound. Microphone off?', cls: 'warn' };
+      if (e.seconds >= NO_VOICE_S) return { text: 'No voice yet. Come closer.', cls: 'warn' };
+      return { text: 'Recording. Stumbled? Tap Again.', cls: '' };
+    };
+  }
 
   var api = { WPM: WPM, WPM_STEP: WPM_STEP, WPM_MIN: WPM_MIN, WPM_MAX: WPM_MAX, scrollSpeed: scrollSpeed, nudge: nudge, cameraFor: cameraFor,
-    CAMERA_NAME: CAMERA_NAME, nextCamera: nextCamera, cameraKey: cameraKey };
+    cameraKey: cameraKey, CAMERA_NAME: CAMERA_NAME, COUNT: COUNT, COUNT_MS: COUNT_MS, firstWords: firstWords, listener: listener };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.QFPrompter = api;
 })(this);

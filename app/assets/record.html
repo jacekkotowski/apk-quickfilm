@@ -3,71 +3,76 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-<title>QuickFilm record</title>
+<title>QuickFilm read</title>
 <link rel="stylesheet" href="css/screens.css">
 <style>
+  /* 0.61, the reading screen: his words large, what comes next small below, where he is as a bar at the top, one line about
+     the sound, one large button. No text under 17 px. Everything else is in the sheet behind the three dots. */
   html, body { height: 100%; }
-  body { padding: 0; overflow: hidden; }
-  /* Camera takes: the camera's picture is behind the page, so the page is see-through. */
-  body.cam, html.cam { background: transparent; }
-  #prompt { position: fixed; left: 0; right: 0; top: 0; overflow: hidden; background: #0b0b0c; touch-action: none; }
-  #prompt.lens { height: 30vh; background: rgba(11, 11, 12, 0.72); }
-  #prompt.full { bottom: 0; }
-  #words { position: absolute; left: 5%; right: 5%; top: 0; color: #f2f2f0; white-space: pre-wrap; word-break: break-word; will-change: transform; }
-  #prompt.lens #words { font: 30px/1.35 Georgia, serif; left: 12%; right: 12%; text-align: center; }
-  #prompt.full #words { font: 34px/1.45 Georgia, serif; }
-  #prompt .fade { position: absolute; left: 0; right: 0; bottom: 0; height: 18%; background: linear-gradient(transparent, rgba(11, 11, 12, 0.9)); pointer-events: none; }
-  #panel { position: fixed; left: 0; right: 0; bottom: 0; max-height: 64vh; overflow-y: auto; background: rgba(20, 32, 46, 0.94); padding: 2px 10px 6px; z-index: 3; }
-  #panel .bar { margin: 4px 0; }
-  #meter { height: 10px; background: #0d1621; border-radius: 5px; overflow: hidden; margin: 6px 0 2px; }
-  #meter div { height: 100%; width: 0; background: #7fb8a4; transition: width 0.1s; }
-  #meter.voice div { background: #f5c26b; }
-  /* 0.35: one big round Start take in the middle of the bottom band, Again and Next beside it; small chips at the edges. */
-  #main { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 6px 0 2px; }
-  #main .side { flex: 1 1 0; display: flex; }
-  #main .side.r { justify-content: flex-end; }
-  #b-rec { flex-direction: column; gap: 4px; min-height: 0; min-width: 96px; padding: 0; background: transparent; color: #e8edf3; font-size: 15px; }
-  #b-rec::before { content: ''; width: 72px; height: 72px; border-radius: 50%; background: #e5534b; box-shadow: 0 0 0 4px #f08a84; }
-  #b-rec.rec::before { border-radius: 14px; width: 56px; height: 56px; margin: 8px; background: #ff4b4b; box-shadow: 0 0 0 4px #ffd0cc; }
-  #b-rec:disabled { background: transparent; color: #8a9bb0; }
-  #b-rec:disabled::before { background: #4a5868; box-shadow: 0 0 0 4px #3a4a5e; }
-  #b-again, #b-next { min-height: 36px; padding: 0 14px; border-radius: 18px; font-size: 15px; }
-  #chips { position: fixed; left: 0; right: 0; top: 0; z-index: 4; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; padding: 6px 8px; pointer-events: none; }
-  #chips > * { pointer-events: auto; }
-  .chip, #chips button, #speed button, #b-top { min-height: 26px; border-radius: 13px; padding: 0 10px; font: bold 13px sans-serif; background: rgba(42, 58, 78, 0.92); color: #e8edf3; border: 0; display: inline-flex; align-items: center; text-decoration: none; }
-  #chips button.on { background: #7fb8a4; color: #10241c; }
-  #speed { display: inline-flex; align-items: center; gap: 2px; }
-  #speed #wpm { font-size: 13px; color: #e8edf3; padding: 0 4px; }
-  #prompt.full #words, #prompt.lens #words { padding-top: 34px; }
-  .take { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid #2a3a4e; }
-  .take .what { flex: 1 1 100%; font-size: 15px; }
+  body { padding: 0; overflow: hidden; background: #0b0f14; color: #f2f2f0; --bar: 56px; --foot: 122px; }
+  /* While a camera is open its picture is behind the page, so the page is see-through. */
+  html.cam, body.cam { background: transparent; }
+  #prompt { position: fixed; left: 0; right: 0; top: var(--bar); bottom: var(--foot); overflow: hidden; touch-action: none; }
+  #roll { position: absolute; left: 20px; right: 20px; top: 0; will-change: transform; }
+  #words { font: 34px/1.4 Georgia, serif; white-space: pre-wrap; word-break: break-word; }
+  #then { margin-top: 34px; font: 22px/1.4 Georgia, serif; color: #93a1b1; word-break: break-word; }
+  /* A part that is filmed: the words in a band at the top, near the lens, between the two corner buttons. */
+  body.lens { --bar: 0px; }
+  body.lens #prompt { bottom: auto; height: 30vh; background: rgba(11, 11, 12, 0.72); }
+  body.lens #roll { left: 54px; right: 54px; }
+  body.lens #words { font-size: 30px; line-height: 1.35; text-align: center; }
+  body.lens #then { display: none; }
+  /* Not yet: the words are dim until the take runs. */
+  body.wait #words { opacity: 0.5; }
+  body.wait #then { visibility: hidden; }
+  #bar { position: fixed; left: 0; right: 0; top: 0; height: 56px; z-index: 4; display: flex; align-items: center; justify-content: space-between; padding: 0 4px; pointer-events: none; }
+  #bar button { width: 48px; height: 48px; padding: 0; background: transparent; color: #f2f2f0; font-size: 24px; pointer-events: auto; }
+  #seg { flex: 1; display: flex; gap: 4px; margin: 0 8px; }
+  #seg i { flex: 1; height: 7px; border-radius: 4px; background: #3a4e66; }
+  #seg i.done { background: #8fd0b8; }
+  #seg i.now { background: #f5c26b; }
+  body.lens #seg { align-self: flex-start; margin-top: 5px; }
+  body.lens #seg i { height: 5px; }
+  #count { position: fixed; left: 50%; top: 58%; width: 190px; height: 190px; margin: -95px 0 0 -95px; z-index: 3; display: flex; align-items: center; justify-content: center;
+    border-radius: 50%; background: rgba(11, 15, 20, 0.88); color: #f5c26b; font: bold 150px/1 sans-serif; pointer-events: none; }
+  #foot { position: fixed; left: 0; right: 0; bottom: 0; z-index: 4; padding: 8px 16px 16px; background: #0b0f14; }
+  body.cam #foot { background: rgba(11, 15, 20, 0.72); }
+  #err { font-size: 18px; line-height: 1.35; max-height: 33vh; overflow-y: auto; word-break: break-word; margin-bottom: 6px; }
+  #err:empty { display: none; }
+  #hear { display: flex; align-items: center; gap: 9px; min-height: 26px; font-size: 18px; line-height: 1.3; color: #aebdce; }
+  #hear.good::before, #hear.warn::before { content: ''; flex: none; width: 14px; height: 14px; border-radius: 50%; background: currentColor; }
+  #hear.good { color: #8fd0b8; }
+  #hear.warn { color: #f5c26b; }
+  #foot .row { display: flex; gap: 10px; margin-top: 10px; }
+  #foot .row button { min-height: 62px; border-radius: 18px; font-size: 18px; padding: 0 16px; }
+  #foot #b-go { flex: 1; font-size: 21px; }
+  #b-again { background: #2a3c52; color: #f2f2f0; }
+  .sheet { color: #e8edf3; }
+  .sheet .trio, .sheet .pair { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+  .sheet .trio button, .sheet .pair button { flex: 1; width: auto; min-height: 52px; margin-top: 0; padding: 0 8px; text-align: center; }
+  .sheet .pair span { flex: 1.4; text-align: center; font-size: 17px; }
+  .sheet button.on { background: #7fb8a4; color: #10241c; }
+  .sheet .small, .sheet .what { font-size: 17px; line-height: 1.35; margin: 14px 2px 0; color: #e8edf3; }
+  .sheet .bad { color: #ff8f8f; }
   #player { position: fixed; inset: 0; background: #000; z-index: 9; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 12px; }
   #player video { max-width: 100%; max-height: 80vh; }
+  #player button { min-height: 56px; padding: 0 22px; border-radius: 14px; font-size: 18px; }
 </style>
 </head>
 <body>
-<div id="prompt" class="full"><div id="words"></div><div class="fade"></div></div>
-<div id="chips">
-  <a class="chip" id="b-back" href="films.html">‹ Write</a>
-  <span class="chip" id="name"></span>
-  <span id="modes"></span>
+<div id="prompt"><div id="roll"><div id="words"></div><div id="then"></div></div></div>
+<div id="bar">
+  <button type="button" id="b-close" aria-label="Close, what is recorded stays">✕</button>
+  <div id="seg" role="img"></div>
+  <button type="button" id="b-dots" aria-label="Takes, camera, speed of the words">⋯</button>
 </div>
-<div id="panel">
-  <div class="bar">
-    <span id="speed"><button type="button" id="b-slower" aria-label="Slower">−</button><span id="wpm" class="count"></span><button type="button" id="b-faster" aria-label="Faster">+</button></span>
-    <button type="button" id="b-top" class="alt">Words to the start</button>
-    <span id="clock" class="count"></span>
-  </div>
-  <div id="main">
-    <div class="side"><button type="button" id="b-again" class="alt" style="visibility:hidden">⟲ Again</button></div>
-    <button id="b-rec" disabled>Start take</button>
-    <div class="side r"><button type="button" id="b-next" class="alt">Next ›</button></div>
-  </div>
-  <div id="meter"><div></div></div>
-  <div class="small" id="hear">Opening the microphone</div>
-  <div class="small bad" id="err"></div>
-  <div id="takes"></div>
+<div id="count" hidden></div>
+<div id="foot" role="region" aria-label="Reading">
+  <div id="err" class="bad" role="alert"></div>
+  <div id="hear"></div>
+  <div class="row"><button type="button" id="b-again" hidden>Again</button><button type="button" id="b-go">● Start</button></div>
 </div>
+<div class="shade" id="shade" hidden><div class="sheet" id="sheet" role="dialog"></div></div>
 <div id="player"><div id="player-box"></div><button type="button" id="b-close-player" class="alt">Close player</button></div>
 <script src="js/core/counted.js"></script>
 <script src="js/core/film.js"></script>

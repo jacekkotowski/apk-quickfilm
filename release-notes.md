@@ -1,11 +1,17 @@
-## QuickFilm 0.60: seven repairs
+## QuickFilm 0.61: read the whole film in one go
 
-- **The length is right now.** The app counted too slowly for you: by your six finished films you say 2.14 words a second, not 1.47. One minute is 128 words now (it was 88), three minutes 385 (it was 265). A section is red only when the whole film is too long.
-- **What the app says stands right above the big button**: how far the film is, errors, Undo. Before, some of it was off the screen.
-- **The finished film opens by itself, with Share film under it.** Later, "Watch film" next to the big button opens it again, also another day.
-- **The app notices when you change the text after recording it.** The section says "The text changed after take 1", and recording it again becomes the next step. "Keep 1 as recorded" keeps the take. A new comma or capital letter does not count as a change.
-- **Number slides say what they count**: "50 percent", "3 metres", "$300,000", "one in 1,024". Before, only the digits were shown.
-- **The screen stays on while the film is being made.** You can put the phone down.
-- **The app no longer closes when the phone runs short of memory.** It opens the page again, says what happened, and your text and takes are still there. If the phone closes the page twice at the same work (depth of the photos, finding your words), that work is left out and the film says so.
+- **One button: "Read it out loud".** 3, 2, 1, and you read. **"Next part"** goes on with the next section at once. The microphone does not stop in between, so no word is lost. After the last part you are back on the film's page and Make film is ready.
+- **"Again" when you stumble.** It counts again and you read this part once more. The other parts stay as they are.
+- **Your camera is only for the intro and the outro**, as before. Before a part with a camera it counts again.
+- **A calm screen**: your words, one large button always in the same place, "Again" beside it. The sound is said in words: "Good sound", "No voice yet. Come closer."
+- **You can stop at any time.** What you ended with "Next part" or "Done" counts as recorded. The part you were in does not, and the button then says "Record the other 3".
+
+Good to know:
+
+- Words that fit the screen stand still. Longer ones move while you speak, and a finger moves them.
+- Your takes, the camera and the speed of the words are behind the three dots. A tap on "✓ take 1" opens the takes of that section too.
+- A section without words is asked for first: the button says "Write 2".
+- When you read a section again and end it, the new take is used, even if you had chosen an older one.
+- The clock, the sound meter in dB and "Words to the start" are gone.
 
 Not tested on a phone.

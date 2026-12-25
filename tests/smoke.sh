@@ -1,6 +1,6 @@
 #!/bin/bash
 # Runs inside the emulator job: installs the APK, opens Films, New film, records every section, plays every take, makes the film.
-# Pictures: smoke.png (start), smoke_films.png, smoke_write.png, smoke_record.png. logcat.txt is the log.
+# Pictures: smoke.png (start), smoke_films.png, smoke_write.png, smoke_count.png, smoke_record.png, smoke_part.png. logcat.txt is the log.
 cd "$(dirname "$0")/.."
 ADB=$(command -v adb); adb() { timeout 90 "$ADB" "$@"; }   # a dead emulator must not hang the job
 adb root > /dev/null 2>&1; sleep 3   # google_apis images allow root: the takes can be pulled
@@ -19,6 +19,10 @@ adb install -r QuickFilm.apk || exit 1
 # com.google.android.gms/.fonts.provider.FontsProvider in dying proc"). WebView 158, his phone's, closes the file
 # (ai-film-lab-v2 docs/tech/android-webview.md). 0.59 told the WebView not to (--disable-features=GMSCoreEmoji), but both
 # tries of its run still held the file (held, below). QuickFilm uses nothing of Play Services, so 0.60 turns it off here.
+# Turning it off makes a notification pop up over the top of the screen, and it takes the taps there: "New film" opened
+# nothing in both tries of 0.60's first run (51735026842). Measured in run 51739906898: the window NotificationShade over
+# the app at [16,0][304,169], no touch in the page, with 0.59's app too. So nothing pops up over the app any more.
+adb shell settings put global heads_up_notifications_enabled 0
 adb shell pm disable-user --user 0 com.google.android.gms
 adb shell dumpsys webviewupdate | grep -i "current webview package"
 adb logcat -c
@@ -49,9 +53,9 @@ top_lim() {
 # visible.
 find_text() {
   adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
-  local h=$H; case "$1" in "Make film"|"Watch film") ;; *) h=$(lim) ;; esac   # these two are in the bar
+  local h=$H; case "$1" in "Make film"|"Watch film"|"● "*) ;; *) h=$(lim) ;; esac   # these are in the bar ("● Read it out loud")
   local top=$(top_lim)
-  adb shell cat /sdcard/ui.xml | sed 's/></>\n</g' | grep "text=\"$1\"" | head -1 \
+  adb shell cat /sdcard/ui.xml | sed 's/></>\n</g' | grep "text=\"$1\"\|content-desc=\"$1\"" | head -1 \
     | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p' \
     | awk -v h="$h" -v top="$top" '{ cy=($2+$4)/2; if (cy>0 && cy<=top) printf "up"; else if (cy>top && cy<h) printf "%d %d", ($1+$3)/2, cy }'
 }
@@ -125,6 +129,12 @@ page() {
   adb forward tcp:9333 localabstract:webview_devtools_remote_$w > /dev/null && timeout 60 python3 tests/page.py 9333 "$@"
   local r=$?; adb forward --remove tcp:9333 > /dev/null 2>&1; return $r
 }
+# The windows that lie over the app and take taps (a notification, a system dialog), from Android's own list, the top one first.
+over() {
+  adb shell dumpsys input | tr -d '\r' | sed -n '/Input Dispatcher State/,$p' | grep -E "^ *[0-9]+: name='.*touchableRegion=" | sed '/pl\.quickfilm/,$d' \
+    | grep -v "Gesture Monitor\|StatusBar'\|NOT_VISIBLE\|touchableRegion=<empty>" \
+    | sed "s/.*name='\([^']*\)'.*touchableRegion=\(.*\), ownerPid.*/Over the app lies \1; it takes the taps at \2./"
+}
 # What the app holds from other apps (it ends when they end); after the pages with an emoji have been drawn.
 held() {
   adb shell dumpsys activity providers | tr -d '\r' | awk '
@@ -145,7 +155,7 @@ tap_text() {
     if [ "$i" -gt 2 ]; then adb shell input swipe $(( W / 2 )) $(( H * 7 / 10 )) $(( W / 2 )) $(( H * 3 / 10 )) 300; fi # below the screen: scroll
     sleep 3
   done
-  echo "Could not find the button: $1. On screen (text, bounds):"
+  echo "Could not find the button: $1. $(over) On screen (text, bounds):"
   adb shell cat /sdcard/ui.xml | sed 's/></>\n</g' | grep -o 'text="[^"]\+"[^>]*bounds="[^"]*"' | sed 's/ resource-id.*bounds=/ /' | head -40
   return 1
 }
@@ -175,14 +185,23 @@ wait_log() {
 rc=0
 # The app opens on the Films page. Typing, counting and saving are tested in tests/js/screens_test.js
 # (headless Chrome); the emulator only checks that Films opens and New film opens Write.
-if find_text "New film" > /dev/null || tap_text "New film" > /dev/null; then
-  adb exec-out screencap -p > smoke_films.png
-  if tap_text "New film"; then
-    sleep 3
-    adb exec-out screencap -p > smoke_write.png
-    held
-  else rc=1; fi
-else rc=1; fi
+# Every later step needs the film: without it the run ends here (0.60's first run looked for the Write page's buttons on
+# Films to its very end).
+new_film() {
+  for k in 1 2 3; do
+    tap_text "New film" || return 1
+    wait_log "QF film created" 9 && return 0
+    echo "New film was tapped and no film was made (try $k). $(over)"
+  done
+  return 1
+}
+find_text "New film" > /dev/null; adb exec-out screencap -p > smoke_films.png
+if ! new_film; then
+  echo "The run ends here: New film opens nothing. The page: $(page js "location.href + ' ' + (document.getElementById('err') || {}).textContent")"
+  adb logcat -d > logcat.txt; grep "QF " logcat.txt | tail -15; exit 1
+fi
+sleep 3; adb exec-out screencap -p > smoke_write.png
+held
 # BACK closes the keyboard, but with no keyboard up it is the WebView's back: the page goes to Films (2f77876's run:
 # after the slide's points the Write page was gone and every later button "was not found"). So BACK only while the
 # keyboard is shown, and the log says when it was not.
@@ -257,37 +276,60 @@ to_top
 # full ffmpeg decode. The emulator's cameras are virtual and its microphone is silent, but files and players are real.
 adb shell pm grant pl.quickfilm android.permission.RECORD_AUDIO
 adb shell pm grant pl.quickfilm android.permission.CAMERA
-# take <name to log> <file the player should get>: start, 4 s, stop, wait for "saved", play it.
-take() {
-  local n=$(adb logcat -d | grep -c "QF rec saved")
-  sleep 3
-  tap_text "Start take" || return 1
-  sleep 4
-  tap_text "Stop take" || return 1
-  for i in $(seq 1 10); do [ "$(adb logcat -d | grep -c "QF rec saved")" -gt "$n" ] && break; sleep 2; done
-  sleep 2
-  local c=$(adb logcat -d | grep -c "QF play [a-z]* $2")
-  tap_text "Play ${2%%.*}" || return 1
-  for i in $(seq 1 15); do [ "$(adb logcat -d | grep -c "QF play [a-z]* $2")" -gt "$c" ] && break; sleep 2; done
-  local said=$(adb logcat -d | grep "QF play [a-z]* $2" | tail -1)
-  echo "$1: ${said:-the player said nothing about $2}"
-  tap_text "Close player"
-  case "$said" in *"QF play ok"*) return 0 ;; *) return 1 ;; esac
+said() { adb logcat -d | grep -c "$1"; }
+# Waits until the log has said $1 at least $2 times (at most $3 seconds).
+wait_said() {
+  for i in $(seq 1 $(( $3 / 2 ))); do
+    [ "$(said "$1")" -ge "$2" ] && return 0
+    [ $(( i % 5 )) = 0 ] && still_here "waiting for $1"
+    sleep 2
+  done
+  echo "The log never said: $1 ($2 times). The last lines:"; adb logcat -d | grep "QF " | tail -8; return 1
 }
 back() { adb shell input keyevent KEYCODE_BACK; sleep 4; }
-if tap_text "Record Intro"; then
-  sleep 6; adb exec-out screencap -p > smoke_record.png
-  take Intro take1.mp4 || rc=1; back
-else echo "Record Intro was not found"; rc=1; fi
-if tap_text "Record 1"; then
-  sleep 6
-  take "Section 1 voice" take1.wav || rc=1
-  # The one camera button cycles None -> Front -> Back (a second tap while the front camera opens is the back camera).
-  if tap_text "Camera: None" && sleep 5 && tap_text "Camera: Front"; then sleep 6; take "Section 1 back camera" take2.mp4 || rc=1; else rc=1; fi
-  tap_text "Use take1" || rc=1   # the film gets the voice card and the camera sections
-  sleep 2; back
-else echo "Record 1 was not found"; rc=1; fi
-if tap_text "Record Outro"; then sleep 6; take Outro take1.mp4 || rc=1; back; else echo "Record Outro was not found"; rc=1; fi
+# 0.61: the film read in one go. The intro is filmed (3-2-1, front camera); "Next part" goes on with section 1 on the same
+# microphone, his voice only; before the outro it counts again for the camera; "Done" goes back to the film's page.
+read_all() {
+  tap_text "● Read it out loud" || return 1
+  sleep 2; adb exec-out screencap -p > smoke_count.png
+  wait_said "QF rec start take1 front" 1 60 || return 1
+  sleep 5; adb exec-out screencap -p > smoke_record.png
+  tap_text "Next part ›" || return 1
+  wait_said "QF rec goes on" 1 30 || return 1
+  adb logcat -d | grep "QF rec goes on" | tail -1 | sed 's/.*QF rec/Next part: QF rec/'
+  sleep 5; adb exec-out screencap -p > smoke_part.png
+  tap_text "Next part ›" || return 1
+  wait_said "QF rec start take1 front" 2 60 || return 1
+  sleep 5
+  tap_text "Done" || return 1
+  wait_said "QF rec saved" 3 30
+}
+read_all || { echo "The film was not read to the end"; rc=1; }
+sleep 4
+# play <the button that opens the takes> <file>...: each one in the app's own player; the takes stay open.
+play() {
+  local r=0 f c line; tap_text "$1" || return 1; echo "$1:"; shift; sleep 3
+  for f in "$@"; do
+    c=$(said "QF play [a-z]* $f")
+    tap_text "Play ${f%%.*}" || { r=1; continue; }
+    for i in $(seq 1 15); do [ "$(said "QF play [a-z]* $f")" -gt "$c" ] && break; sleep 2; done
+    line=$([ "$(said "QF play [a-z]* $f")" -gt "$c" ] && adb logcat -d | grep "QF play [a-z]* $f" | tail -1)
+    echo "  ${line:-the player said nothing about $f}"
+    tap_text "Close player"
+    case "$line" in *"QF play ok"*) ;; *) r=1 ;; esac
+  done
+  return $r
+}
+play "Takes of the intro" take1.mp4 || rc=1
+back; back   # the takes, then the page
+play "Takes of the outro" take1.mp4 || rc=1
+back; back
+# Section 1 once more, with the back camera; then his own choice: the first take (the film gets the voice card).
+if play "Takes of section 1" take1.wav; then
+  tap_text "Back camera" && tap_text "Close" && tap_text "● Start" && wait_said "QF rec start take2 back" 1 60 && sleep 5 && tap_text "Done" \
+    && wait_said "QF rec saved" 4 30 && sleep 4 && play "Takes of section 1" take2.mp4 && tap_text "Use take1" || { echo "Section 1 with the back camera failed"; rc=1; }
+  sleep 2; back; back
+else rc=1; fi
 # Every take as the app stored it, checked outside the app (is the file sound, or is it the app's player?).
 rm -rf takes; adb pull /data/data/pl.quickfilm/files/films takes > /dev/null 2>&1
 for f in $(find takes -name 'take*.mp4' -o -name 'take*.wav' | grep -v raw | sort); do

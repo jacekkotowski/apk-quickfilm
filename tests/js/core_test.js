@@ -633,6 +633,28 @@ test('0.60: after a split or a join the take no longer holds the section\'s word
   F.joinSections(f, 1, function () { return 1; });
   assert.strictEqual(F.needsRedo(f.sections[1], 1), false, 'joined again: the words are those of take 1');
 });
+// ---- 0.61: a take counts when he ends it himself ----
+test('0.61: a take that has begun does not count until he ends it himself (Next part, Done)', function () {
+  var s = { kind: 'middle', key: 'a', text: 'One.' };
+  F.begins(s, 1);
+  assert.deepStrictEqual([F.needsRedo(s, 1), F.brokenOff(s, 1)], [true, true]);
+  F.heard(s, 1);
+  assert.deepStrictEqual([F.needsRedo(s, 1), F.brokenOff(s, 1), s.unfinished], [false, false, undefined]);
+});
+test('0.61: a take he broke off does not count, whatever the text says later, until he taps Use', function () {
+  var s = { kind: 'middle', key: 'a', text: '' };
+  F.begins(s, 1); F.begins(s, 2); F.begins(s, 2);
+  assert.deepStrictEqual(s.unfinished, [1, 2]);
+  assert.deepStrictEqual([F.needsRedo(s, 1), F.needsRedo(s, 2), F.needsRedo(s, 3)], [true, true, false]);
+  F.heard(s, 1);
+  assert.deepStrictEqual([F.needsRedo(s, 1), F.needsRedo(s, 2), s.unfinished], [false, true, [2]]);
+});
+test('0.61: the takes he broke off are kept in the film, anything else under that name is dropped', function () {
+  var o = slideFilm(undefined); o.sections[0].unfinished = 'no'; o.sections[1].unfinished = [2, 'x', 0, 1.5, 3]; o.sections[2].unfinished = [];
+  var f = F.fromJSON(o);
+  assert.deepStrictEqual(f.sections.map(function (s) { return s.unfinished; }).slice(0, 3), [undefined, [2, 3], undefined]);
+  assert.deepStrictEqual(F.fromJSON(F.toJSON(f)).sections[1].unfinished, [2, 3]);
+});
 test('0.34: the first middle section, one short line, gets a title slide', function () {
   var film = { title: 'Screening', cover: false, sections: [{ kind: 'intro', text: 'Hi.' }, { kind: 'middle', text: 'Three reasons to test twice', key: 'a' }, { kind: 'middle', text: 'Only one line', key: 'b' }, { kind: 'outro', text: 'Bye.' }] };
   assert.deepStrictEqual(F.slideOf(film.sections[1], film), { slide: { kind: 'title', title: 'Three reasons to test twice', subtitle: '' }, auto: true });

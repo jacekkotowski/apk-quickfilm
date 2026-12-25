@@ -677,6 +677,8 @@ public class MainActivity extends Activity {
             return out;
         }
         @JavascriptInterface public String recStart(String filmId, String key) { Recorder r = rec; return r == null ? "error:not open" : r.start(getFilesDir(), filmId, key); }
+        /** 0.61: ends the running take and begins the next section's at once, his voice only (Recorder.next). */
+        @JavascriptInterface public String recNext(String filmId, String key) { Recorder r = rec; return r == null ? "error:not open" : r.next(getFilesDir(), filmId, key); }
         @JavascriptInterface public String recStop() { Recorder r = rec; return r == null ? "error:not open" : r.stop(); }
         @JavascriptInterface public String recClose() {
             Recorder r = rec; rec = null;
