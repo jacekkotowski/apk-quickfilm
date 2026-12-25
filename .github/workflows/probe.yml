@@ -1,4 +1,4 @@
-# Temporary (0.61): the whole emulator test with the new reading screen, twice at the same time. Runs only on the work branch; releases nothing.
+# Temporary (0.61): the whole emulator test with the new reading screen, with the emulator's own video decoder switched off. Runs only on the work branch; releases nothing.
 name: probe
 on:
   push:
@@ -7,8 +7,7 @@ on:
 jobs:
   probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
-    strategy: { fail-fast: false, matrix: { try: [1, 2] } }
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
@@ -32,5 +31,5 @@ jobs:
           arch: x86_64
           target: google_apis
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -camera-back emulated -camera-front emulated
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -camera-back emulated -camera-front emulated -feature -HardwareDecoder
           script: bash tests/smoke.sh
