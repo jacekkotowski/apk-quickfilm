@@ -355,6 +355,7 @@ while i+8<=len(d):
 o.append("end %d"%len(d)); print(" ".join(o))' "$f")";; esac
 done
 grep "QF serve" <(adb logcat -d) | tail -30
+adb logcat -d | grep "QF rec microphone ready" | sed 's/.*QF rec/QF rec/' | tr '\n' ';'; echo   # 0.61: when the voice chain began (VoiceChain.START_S)
 # 0.60: does Android hold the screen on now (FLAG_KEEP_SCREEN_ON, seen as the window manager's wake lock)? A report only.
 screen_held() { adb shell dumpsys power | grep -q "SCREEN_BRIGHT_WAKE_LOCK" && echo yes || echo no; }
 if tap_text "Make film"; then
@@ -382,10 +383,11 @@ if tap_text "Make film"; then
     END=$(ffprobe -v error -show_entries format=duration -of csv=p=0 film.mp4 | awk '{printf "%.1f", $1 - 1.5}')
     python3 tests/upright.py "$(find takes -path '*/intro/take1.mp4' | head -1)" film.mp4 1.0 || rc=1
     python3 tests/upright.py "$(find takes -path '*/outro/take1.mp4' | head -1)" film.mp4 "$END" || rc=1
-    # Captions: the app's own log of where it put them, and the film's pixels in the middle of the intro's first one.
+    # Captions: the app's own log of where it put them, and the film's pixels in the middle of the intro's longest one (0.61:
+    # not the first: it can be over in 4 frames, on the camera's first pictures, whose white hid it from the check).
     adb logcat -d | grep "QF captions" | sed 's/.*QF captions/QF captions/'
     adb logcat -d | grep -q "QF captions Intro: [1-9]" || { echo "The intro got no captions"; rc=1; }
-    MID=$(adb logcat -d | grep "QF captions Intro: " | tail -1 | grep -o '\[[0-9]*-[0-9]*' | head -1 | tr -d '[' | awk -F- '{printf "%.2f", ($1 + $2) / 2 / 24}')
+    MID=$(adb logcat -d | grep "QF captions Intro: " | tail -1 | grep -o '[[ ][0-9]*-[0-9]* ' | tr -d '[ ' | awk -F- '$2 - $1 > n { n = $2 - $1; m = ($1 + $2) / 48 } END { if (n) printf "%.2f", m }')
     if [ -n "$MID" ]; then python3 tests/caption_seen.py "$(find takes -path '*/intro/take1.mp4' | head -1)" film.mp4 "$MID" || rc=1; fi
     # The slide: where Maker put its steps (its log), and the film's pixels in the middle of each step against the
     # step pictures the page saved.

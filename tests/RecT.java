@@ -156,6 +156,42 @@ public class RecT {
             double pause = db(rms(out, 11 * FS, 12 * FS) / Math.max(1, rms(out, 8 * FS, 10 * FS)));
             ok("After the chain the room between words is more than 40 dB under the voice", pause < -40, pause);
         }
+        // 0.61: a take begins 2 s after the microphone, the "1" of the count; he speaks from 1.2 s into it.
+        for (int room : new int[] { 18, 58, 184 }) {   // about -65, -55 and -45 dBFS
+            String[] start = { "at once", "after 0.3 s of digital silence", "after a click and digital silence", "after 0.2 s of digital silence and a fade-in of 0.5 s" };
+            double[][] lv = new double[start.length][];
+            for (int how = 0; how < start.length; how++) {
+                Random r = new Random(9); int n = 10 * FS; double[] in = new double[n];
+                for (int i = 0; i < n; i++) {
+                    double t = i / (double) FS, open = how == 0 ? 1 : how == 3 ? Math.max(0, Math.min(1, (t - 0.2) / 0.5)) : t < 0.3 ? 0 : 1;
+                    in[i] = room * open * r.nextGaussian() + (how == 2 && t < 0.02 ? 9000 : 0) + (t >= 3.2 && t < 9 ? speech(i, FS, 3000) : 0);
+                }
+                VoiceChain c = VoiceChain.forFilm(); short[] out = new short[n], f = new short[960];
+                for (int k = 0; k < n / 960; k++) {
+                    for (int i = 0; i < 960; i++) f[i] = (short) Math.max(-32768, Math.min(32767, Math.round(in[k * 960 + i])));
+                    c = c.next(f, k * 960 >= 2 * FS); c.process(f); System.arraycopy(f, 0, out, k * 960, 960);
+                }
+                lv[how] = Tighten.levels(java.util.Arrays.copyOfRange(out, 2 * FS, n), FS);
+            }
+            for (int how = 0; how < start.length; how++) {
+                double loud = -200; for (int w = 0; w < 20; w++) loud = Math.max(loud, lv[how][w]);
+                double voice = Tighten.percentile(lv[how], 90);
+                ok("A microphone that gives sound " + start[how] + ": the take's first second is more than 20 dB under the voice, room " + room, loud < voice - 20, loud + " " + voice);
+                double[] e = Tighten.ends(lv[how], 8);
+                ok("... and the silence before his first word is found and cut to 0.2 s, room " + room, e != null && Math.abs(e[0] - 1.0) < 0.11, e == null ? "nothing cut" : e[0]);
+            }
+        }
+        {
+            VoiceChain c = VoiceChain.forFilm(); short[] f = new short[960]; int k = 0;
+            for (; k < 100; k++) { f[7] = 2; f[8] = -2; c.process(f); }
+            ok("Samples of 2 are still digital silence: the chain waits, and gives none of it on", !c.listening() && f[7] == 0 && f[8] == 0, "");
+            for (k = 0; k < 100 && !c.listening(); k++) { f[7] = 3; c.process(f); }
+            ok("The chain works from 0.5 s after the first sound", k == 25, k);
+            short[] zero = new short[960];
+            ok("Digital silence inside a take does not begin the chain again", c.next(zero, true) == c, "");
+            ok("Digital silence outside a take does", c.next(zero, false) != c && !c.next(zero, false).listening(), "");
+            f[7] = 3; ok("Sound never does", c.next(f, false) == c, "");
+        }
         {
             VoiceChain c = VoiceChain.forFilm(); short[] f = new short[960];
             ok("The prompter's level is no reading until 400 ms have been heard", c.momentaryDb == -120, c.momentaryDb);

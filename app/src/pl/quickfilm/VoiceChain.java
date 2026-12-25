@@ -73,6 +73,7 @@ final class VoiceChain {
         gate2 = new SecondGate(fs);
         int frameMs = frameSamples * 1000 / fs;
         gateFloor = Math.pow(10, -Math.abs(gateDb) / 20); gateFrames = Math.max(1, 300 / frameMs);
+        start = (int) Math.round(START_S * 1000 / frameMs);
         n = frameSamples; x = new double[n];
         den = new Denoiser(fs, n, noiseProfile); den.reduce = denoise; den.floor = floor;
         vad = new Vad(frameMs);
@@ -88,11 +89,37 @@ final class VoiceChain {
         msRing = new double[Math.max(1, 400 / frameMs)];
     }
 
+    /**
+     * 0.61: a microphone's start is not the room. It can give digital silence first and then fade in
+     * (https://stackoverflow.com/questions/54763550: about 10,000 samples of zeros, then growing). From 0.3 s of zeros the
+     * chain learned a room of nothing and for about 2 s made the real one as loud as the voice (tests/RecT.java; the
+     * emulator's microphone does it too). Since 0.61 a take begins 2 s after the microphone, so it began with that noise.
+     * So the chain passes over everything up to START_S after the first sound: it gives silence there and learns nothing.
+     */
+    static final double START_S = 0.5;
+    private boolean sound; private int start;
+
+    /** True once the microphone's start is over and the chain works. */
+    boolean listening() { return sound && start == 0; }
+
+    /** Digital silence: no sample past 2 of 32768 (-84 dBFS); a quiet room's own noise reaches further in every 20 ms. */
+    static boolean silent(short[] pcm) { for (short s : pcm) if (s > 2 || s < -2) return false; return true; }
+
+    /** The chain for this frame: itself, or a new one when the microphone falls silent after a sound (a click as it starts)
+     *  and no take runs. */
+    VoiceChain next(short[] raw, boolean taking) { return sound && !taking && silent(raw) ? forFilm() : this; }
+
     /** Processes one frame (n samples) in place; automatic level. Returns true while voice is present. */
     boolean process(short[] pcm) { return process(pcm, -100); }
 
     /** manualDb of -100 means automatic level. */
     boolean process(short[] pcm, int manualDb) {
+        if (!listening()) {
+            if (!sound) sound = !silent(pcm);
+            if (sound) start--;
+            java.util.Arrays.fill(pcm, (short) 0);
+            return false;
+        }
         double sum = 0, rawPk = 1; for (int i = 0; i < n; i++) rawPk = Math.max(rawPk, Math.abs((int) pcm[i]));
         frameClipped = rawPk >= 32000; rawLevel = Math.max(0, Math.min(1, 1 + 20 * Math.log10(rawPk / 32767) / 40));
         double cutSum = 0;
