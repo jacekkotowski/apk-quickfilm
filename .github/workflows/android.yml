@@ -48,6 +48,8 @@ jobs:
           sudo udevadm trigger --name-match=kvm
       - name: ffmpeg (checks the made film)
         run: command -v ffprobe || (sudo apt-get update -q && sudo apt-get install -y -q ffmpeg)
+      # -feature -HardwareDecoder (0.61): Android decodes the videos itself, not the emulator program on the PC. Three tries
+      # ended with that program gone while or right after a video was played (runs 48188798147, 51656960561, 51740766411).
       - name: Emulator run 1
         id: run1
         continue-on-error: true
@@ -57,7 +59,7 @@ jobs:
           arch: x86_64
           target: google_apis
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -camera-back emulated -camera-front emulated
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -camera-back emulated -camera-front emulated -feature -HardwareDecoder
           script: bash tests/smoke.sh
       - name: Emulator run 2 (retry once)
         if: steps.run1.outcome == 'failure'
@@ -67,7 +69,7 @@ jobs:
           arch: x86_64
           target: google_apis
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -camera-back emulated -camera-front emulated
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -camera-back emulated -camera-front emulated -feature -HardwareDecoder
           script: bash tests/smoke.sh
       - uses: actions/upload-artifact@v4
         if: always()

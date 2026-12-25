@@ -2,7 +2,14 @@
 # Runs inside the emulator job: installs the APK, opens Films, New film, records every section, plays every take, makes the film.
 # Pictures: smoke.png (start), smoke_films.png, smoke_write.png, smoke_count.png, smoke_record.png, smoke_part.png. logcat.txt is the log.
 cd "$(dirname "$0")/.."
-ADB=$(command -v adb); adb() { timeout 90 "$ADB" "$@"; }   # a dead emulator must not hang the job
+# Every call of adb. A dead emulator must not hang the job: when a call has taken all its 90 s and the emulator has gone, the
+# run ends there (0.58's try 1 and a trial of 0.61 waited 24 and 23 minutes in such calls, 90 s each).
+ADB=$(command -v adb); TOP=$$; trap 'exit 1' TERM
+adb() {
+  timeout 90 "$ADB" "$@"; local r=$?
+  if [ $r = 124 ] && [ -z "$ENDING" ] && declare -F still_here > /dev/null; then still_here "adb $1 took 90 s"; fi
+  return $r
+}
 adb root > /dev/null 2>&1; sleep 3   # google_apis images allow root: the takes can be pulled
 # "adb root" starts the emulator's adb again; once (run 51662590321, try 1) it stayed "offline": the wait ran into its
 # limit and the install failed. So the connection is made again until the emulator answers.
@@ -106,7 +113,7 @@ seek_id() {
 # buttons for 29 more minutes). $1 says what the script was doing. A WebView whose render process dies takes the app with it and
 # leaves no FATAL EXCEPTION, and so does another app whose file it holds: who ended it is in Android's events.
 still_here() {
-  local s k
+  local s k ENDING=1
   for k in 1 2 3; do
     s=$(timeout 20 "$ADB" shell 'echo "up $(pidof pl.quickfilm)"' 2> /dev/null | tr -d '\r')
     case "$s" in "up "?*) return 0 ;; "up "*) break ;; esac   # "up " alone: the emulator answers, the app is not there
@@ -121,6 +128,7 @@ still_here() {
       adb logcat -d > logcat.txt; grep "QF " logcat.txt | grep -v CONSOLE | tail -15
     fi
   } >&2
+  kill -s TERM $TOP   # the whole script, also when this was asked inside $( )
   exit 1
 }
 # The app's own page, asked through the WebView's DevTools (tests/page.py): "page js <a line of JavaScript>", "page crash".
