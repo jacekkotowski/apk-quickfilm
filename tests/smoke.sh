@@ -3,8 +3,23 @@
 # Pictures: smoke.png (start), smoke_films.png, smoke_write.png, smoke_record.png. logcat.txt is the log.
 cd "$(dirname "$0")/.."
 ADB=$(command -v adb); adb() { timeout 90 "$ADB" "$@"; }   # a dead emulator must not hang the job
-adb root > /dev/null 2>&1; sleep 3; adb wait-for-device   # google_apis images allow root: the takes can be pulled
+adb root > /dev/null 2>&1; sleep 3   # google_apis images allow root: the takes can be pulled
+# "adb root" starts the emulator's adb again; once (run 51662590321, try 1) it stayed "offline": the wait ran into its
+# limit and the install failed. So the connection is made again until the emulator answers.
+for i in 1 2 3 4 5; do
+  timeout 30 "$ADB" wait-for-device && [ "$(adb shell echo up 2> /dev/null | tr -d '\r')" = up ] && break
+  echo "The emulator does not answer after adb root (try $i): connecting again"
+  if [ "$i" -lt 3 ]; then adb reconnect offline; else adb kill-server; adb start-server; fi > /dev/null 2>&1
+  sleep 5
+done
 adb install -r QuickFilm.apk || exit 1
+# A WebView draws an emoji (the page's ☢️) with the emoji font of Google Play Services when it can. The emulator's old
+# WebView keeps that file open, and Android ends an app together with the process whose file it holds. Play Services
+# starts itself again in a fresh emulator, and the app went with it (run 51662590321, try 2: "depends on provider
+# com.google.android.gms/.fonts.provider.FontsProvider in dying proc"). WebView 158, his phone's, closes the file
+# (ai-film-lab-v2 docs/tech/android-webview.md). So the emulator's WebView is told to use the system's emoji font.
+adb shell "echo '_ --disable-features=GMSCoreEmoji' > /data/local/tmp/webview-command-line"
+adb shell dumpsys webviewupdate | grep -i "current webview package"
 adb logcat -c
 adb shell am start -n pl.quickfilm/.MainActivity
 sleep 20
@@ -80,9 +95,40 @@ seek_id() {
   done
   echo "seek_id $1: not on screen after 12 scrolls (last direction $dir)" >&2
 }
+# Ends the run at once when nothing can go on: the app's process has gone (nothing starts it again), or the emulator
+# itself no longer answers (0.58's try 1, run 51656960561: it stopped after the second take, and the script looked for
+# buttons for 29 more minutes). $1 says what the script was doing. A WebView whose render process dies takes the app with it and
+# leaves no FATAL EXCEPTION, and so does another app whose file it holds: who ended it is in Android's events.
+still_here() {
+  local s k
+  for k in 1 2 3; do
+    s=$(timeout 20 "$ADB" shell 'echo "up $(pidof pl.quickfilm)"' 2> /dev/null | tr -d '\r')
+    case "$s" in "up "?*) return 0 ;; "up "*) break ;; esac   # "up " alone: the emulator answers, the app is not there
+    sleep 5
+  done
+  {
+    echo "The run ends here ($1)."
+    if [ -z "$s" ]; then echo "The emulator does not answer any more"
+    else
+      echo "The app process is gone. What Android says about it:"
+      adb logcat -d -b main,system,crash,events | grep -i "am_proc_died\|am_kill\|am_crash\|am_low_memory\|lowmemorykiller\|render process\|renderer\|signal [0-9]* (SIG\|pl.quickfilm.*\(died\|kill\|crash\)" | tail -25
+      adb logcat -d > logcat.txt; grep "QF " logcat.txt | grep -v CONSOLE | tail -15
+    fi
+  } >&2
+  exit 1
+}
+# What the app holds from other apps (it ends when they end); after the pages with an emoji have been drawn.
+held() {
+  adb shell dumpsys activity providers | tr -d '\r' | awk '
+    /ContentProviderRecord\{/ { p = $0; sub(/.*ContentProviderRecord\{[^ ]* u[0-9]+ /, "", p); sub(/\}.*/, "", p) }
+    /-> [0-9]+:/ { n++ }
+    /-> [0-9]+:pl\.quickfilm/ { sub(/^ *-> /, ""); print "The app holds " p " (" $0 ")"; if (p ~ /com\.google\.android\.gms/) g++ }
+    END { print "Files or data of Google Play Services held by the app: " g + 0 " (of " n + 0 " connections in the emulator)" }'
+}
 # Looks for the button up to 10 times (the page may still be loading), then taps it.
 tap_text() {
   for i in $(seq 1 10); do
+    [ "$i" = 1 ] || still_here "looking for $1"
     P=$(find_text "$1" | tr -d "\r")
     if [ "$P" = "up" ]; then   # under the top bar: scroll the page down a little, not further up
       adb shell input swipe $(( W / 2 )) $(( H * 4 / 10 )) $(( W / 2 )) $(( H * 6 / 10 )) 300; sleep 2; continue
@@ -113,6 +159,7 @@ pick_option() {
 wait_log() {
   for i in $(seq 1 $(( $2 / 3 ))); do
     if adb logcat -d | grep -q "$1"; then return 0; fi
+    still_here "waiting for $1"
     sleep 3
   done
   return 1
@@ -125,6 +172,7 @@ if find_text "New film" > /dev/null || tap_text "New film" > /dev/null; then
   if tap_text "New film"; then
     sleep 3
     adb exec-out screencap -p > smoke_write.png
+    held
   else rc=1; fi
 else rc=1; fi
 # BACK closes the keyboard, but with no keyboard up it is the WebView's back: the page goes to Films (2f77876's run:
@@ -155,12 +203,25 @@ to_top
 # 0.28: the kind and its fields are in a panel that the button "Slide 1" opens.
 # The WebView shows the <select> by its aria-label ("Slide of section 1", 0.14's run: "Slide: None" was never on
 # screen); tapping it opens Android's list of the options, where "Slide: Points" is tapped.
-if tap_text "Slide 1" && sleep 2 && pick_option "Slide of section 1" "Slide: Points"; then
-  sleep 2
-  # 0.31.2: by the field's own id (the WebView gives a node its HTML id as resource-id), not "the 4th field on screen":
-  # 0.31.1's second run had scrolled the title off the top, the 4th field was the outro, and the points went there.
-  # 0.38.1: seek_id scrolls both ways (the outro's field sec-2 comes after it); no fallback to another field.
-  P=$(seek_id sl1-points sec-2 | tr -d "\r")
+# 0.31.2: by the field's own id (the WebView gives a node its HTML id as resource-id), not "the 4th field on screen":
+# 0.31.1's second run had scrolled the title off the top, the 4th field was the outro, and the points went there.
+# 0.38.1: seek_id scrolls both ways (the outro's field sec-2 comes after it); no fallback to another field.
+# 0.59: in 5 of 17 tries (0.47 to 0.58) a choice was saved but the points field never came. So the log says what the
+# page shows after the choice (slide_shown), and the choice is made again.
+slide_shown() {
+  adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+  adb shell cat /sdcard/ui.xml | tr -d '\r' | sed 's/></>\n</g' | grep -E 'resource-id="(slidestat-1|slide-1|sl1-[a-z]*)"' \
+    | sed -n 's/.* text="\([^"]*\)".*resource-id="\([^"]*\)".*bounds="\([^"]*\)".*/\2 "\1" \3;/p' | tr '\n' ' '
+}
+if tap_text "Slide 1" && sleep 2; then
+  P=""
+  for n in 1 2 3; do
+    pick_option "Slide of section 1" "Slide: Points" || break
+    sleep 2
+    echo "Slide: Points picked (try $n). On the page: $(slide_shown)"
+    P=$(seek_id sl1-points sec-2 | tr -d "\r"); [ -n "$P" ] && break
+    to_top
+  done
   if [ -n "$P" ]; then
     adb shell input tap $P; sleep 1
     adb shell input text "First%spoint"; adb shell input keyevent 66
@@ -283,9 +344,5 @@ grep "QF " logcat.txt | head -60
 # crash was uiautomator's own (thread UiAutomation, "Bad file descriptor", another PID) while the app ran on.
 if grep -A1 "FATAL EXCEPTION" logcat.txt | grep -q "Process: pl.quickfilm"; then echo "The app crashed (FATAL EXCEPTION in logcat):"; grep -A12 "FATAL EXCEPTION" logcat.txt | head -30; rc=1
 elif grep -q "FATAL EXCEPTION" logcat.txt; then echo "Another process crashed (not the app; named here, not failed):"; grep -A3 "FATAL EXCEPTION" logcat.txt | head -8; fi
-if [ -z "$(adb shell pidof pl.quickfilm | tr -d '\r')" ]; then
-  echo "The app process is gone. What Android says about it:"; rc=1
-  # A WebView whose render process dies takes the app with it and leaves no FATAL EXCEPTION: who ended it is in the events.
-  adb logcat -d -b main,system,crash,events | grep -i "am_proc_died\|am_kill\|am_crash\|am_low_memory\|lowmemorykiller\|render process\|renderer\|signal [0-9]* (SIG\|pl.quickfilm.*\(died\|kill\|crash\)" | tail -25
-fi
+still_here "the end"
 exit $rc
