@@ -800,14 +800,25 @@
     v.addEventListener('loadedmetadata', function () { log('QF play ok film ' + v.duration + ' s ' + v.videoWidth + 'x' + v.videoHeight); });
     v.addEventListener('error', function () {
       var c = v.error ? v.error.code : 0, why = v.error && v.error.message ? v.error.message : '';
-      log('QF play error film ' + c + ' ' + why); said.textContent = 'The film does not play here (error ' + c + (why ? ': ' + why : '') + '). It is in your gallery.';
+      log('QF play error film ' + c + ' ' + why); said.textContent = 'The film does not play here (error ' + c + (why ? ': ' + why : '') + ').' + (f.where ? ' It is in your gallery.' : '');
     });
     v.src = f.file + '?t=' + f.at;
-    var said = el('div', 'bad');
+    var said = el('div', 'bad'), place = el('div', 'small');
+    // 0.62: a finished film the gallery did not take is a finished film; Share film puts it there when it can.
+    function where() {
+      f = madeFilm() || f;
+      place.className = f.where ? 'small' : 'small bad';
+      place.textContent = f.where ? 'It is in your gallery: ' + f.where : 'It is not in your gallery: ' + f.refused + '. It is kept in the app; Share film puts it there.';
+    }
     box.appendChild(v); box.appendChild(said);
-    box.appendChild(btn('Share film', 'main', function () { var r = String(window.Android.filmShare(film.id)); if (r.indexOf('error:') === 0) said.textContent = 'The film cannot be shared: ' + r.slice(6); }));
+    box.appendChild(btn('Share film', 'main', function () {
+      var r = String(window.Android.filmShare(film.id));
+      if (r.indexOf('error:') === 0) said.textContent = 'The film cannot be shared: ' + r.slice(6);
+      else if (/cannot be shared/.test(said.textContent)) said.textContent = '';   // it can now; what the player said stays
+      where();
+    }));
     box.appendChild(btn('Close film', '', closeSheet));
-    box.appendChild(el('div', 'small', 'It is in your gallery: ' + f.where));
+    box.appendChild(place); where();
     (f.notes || []).forEach(function (n) { box.appendChild(el('div', 'small bad', n)); });
     $('shade').hidden = false;
   }

@@ -81,6 +81,14 @@ B.run('making_test', async function (p) {
   await p.tap('Watch film');
   check('and Share film is there again, with what was said about it', (await p.seen('#sheet button.main')) === 'Share film' && /the photo is flat/.test(await p.txt('#sheet')), await p.txt('#sheet'));
   await p.tap('Close film');
+  // 0.62: finished, but the gallery did not take it
+  await put('made.coin', JSON.stringify(Object.assign(JSON.parse(MADE), { where: '', uri: '', refused: 'the phone is full' })));
+  await p.tap('Watch film');
+  check('a film the gallery did not take can be watched, and says why it is not there and what to do', (await js('document.querySelector("#sheet video").getAttribute("src")')) === 'made/coin.mp4?t=5'
+    && /It is not in your gallery: the phone is full\. It is kept in the app; Share film puts it there\./.test(await p.seen('#sheet')) && !/It is in your gallery/.test(await p.txt('#sheet')), await p.txt('#sheet'));
+  await put('shared', 'ok'); await put('made.coin', MADE); await p.tap('Share film');
+  check('once it was shared it says where in the gallery it is', /It is in your gallery: Movies\/QuickFilm\/Ten heads\.mp4/.test(await p.seen('#sheet')) && !/not in your gallery/.test(await p.txt('#sheet')), await p.txt('#sheet'));
+  await p.tap('Close film');
   await put('made.coin', ''); await p.tap('Watch film');
   check('a film whose file is gone says so and takes the button away', /not on the phone/.test(await p.seen('#err')) && (await js('document.getElementById("b-watch").hidden')) === true, await p.txt('#err'));
 

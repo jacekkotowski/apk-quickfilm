@@ -48,9 +48,10 @@ jobs:
           sudo udevadm trigger --name-match=kvm
       - name: ffmpeg (checks the made film)
         run: command -v ffprobe || (sudo apt-get update -q && sudo apt-get install -y -q ffmpeg)
-      # -feature -HardwareDecoder (0.61): Android decodes the videos itself, not the emulator program on the PC. Three tries
-      # ended with that program gone while or right after a video was played (runs 48188798147, 51656960561, 51740766411).
-      # ram-size (0.61): with the emulator's own 2560 MB Android took the page for its memory once (run 51747764985).
+      # -gpu software, not swiftshader_indirect (used until 0.61, outdated since emulator 36.4.9): with that one the emulator
+      # program itself died, mostly as the second take's video began to play: in 15 of 108 tries until 0.61 and in 7 of 9
+      # emulators of a trial (run 51755239580), where 9 of 9 with the newer settings lived through three rounds each.
+      # ram-size: with the emulator's own 2560 MB Android took the page for its memory (run 51747764985).
       - name: Emulator run 1
         id: run1
         continue-on-error: true
@@ -61,7 +62,7 @@ jobs:
           target: google_apis
           disable-animations: true
           ram-size: 4096M
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -camera-back emulated -camera-front emulated -feature -HardwareDecoder
+          emulator-options: -no-window -gpu software -no-snapshot -no-boot-anim -camera-back emulated -camera-front emulated
           script: bash tests/smoke.sh
       - name: Emulator run 2 (retry once)
         if: steps.run1.outcome == 'failure'
@@ -72,7 +73,7 @@ jobs:
           target: google_apis
           disable-animations: true
           ram-size: 4096M
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -camera-back emulated -camera-front emulated -feature -HardwareDecoder
+          emulator-options: -no-window -gpu software -no-snapshot -no-boot-anim -camera-back emulated -camera-front emulated
           script: bash tests/smoke.sh
       - uses: actions/upload-artifact@v4
         if: always()
