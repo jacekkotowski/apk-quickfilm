@@ -17,9 +17,11 @@ jobs:
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" > /dev/null
           keytool -genkeypair -keystore ci.keystore -storepass throwaway -keypass throwaway -alias ci -keyalg RSA -keysize 2048 -validity 3650 -dname "CN=QuickFilm CI"
           printf 'KS_FILE=ci.keystore\nKS_PASS=throwaway\n' > signing.env
-          ANDROID_SDK_ROOT="$ANDROID_HOME" bash build.sh; ls -l *.apk
+          ANDROID_SDK_ROOT="$ANDROID_HOME" bash build.sh
+          git fetch -q --depth 1 origin be139e506ffa9f43a005a8c6ae7b154411abde7c; git worktree add -q ../old be139e506ffa9f43a005a8c6ae7b154411abde7c
+          cp ci.keystore signing.env ../old/; (cd ../old && ANDROID_SDK_ROOT="$ANDROID_HOME" bash build.sh > /dev/null); cp ../old/QuickFilm.apk QuickFilm-old.apk; ls -l *.apk
       - uses: actions/upload-artifact@v4
-        with: { name: probe-apk, path: QuickFilm.apk }
+        with: { name: probe-apk, path: "QuickFilm*.apk" }
   probe:
     needs: apk
     runs-on: ubuntu-latest
@@ -27,7 +29,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        copy: [1, 2, 3, 4, 5, 6]
+        include:
+          - { app: old, room: 0 }
+          - { app: new, room: 6500 }
+          - { app: new, room: 7500 }
+          - { app: new, room: 8500 }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -48,16 +54,4 @@ jobs:
           disable-animations: true
           ram-size: 4096M
           emulator-options: -no-window -gpu software -no-snapshot -no-boot-anim -camera-back emulated -camera-front emulated
-          script: bash tests/probe.sh ${{ matrix.copy }}
-      - name: What died
-        if: always()
-        run: |
-          sudo dmesg | grep -i "segfault\|qemu\|oom\|out of memory\|trap" | tail -10
-          free -m | head -2
-          ls -R /tmp/android-runner 2> /dev/null | head -40
-          for f in $(find /tmp/android-runner -name '*.dmp' 2> /dev/null | head -4); do
-            echo "DUMP $f"; python3 tests/probe_dump.py "$f" | cut -c1-260
-            L=$(ls /usr/bin/lldb* 2> /dev/null | grep -E 'lldb(-[0-9]+)?$' | head -1); echo "lldb: ${L:-none}"
-            [ -n "$L" ] && timeout 240 "$L" -b -o "target create --core $f" -o "thread backtrace -c 40" 2>&1 | tail -60 | cut -c1-260
-          done
-          true
+          script: bash tests/probe.sh ${{ matrix.app }} ${{ matrix.room }}
