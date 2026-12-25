@@ -153,10 +153,11 @@ final class Recorder {
     /** 0.61: the next part is his voice only: the camera is let go while the microphone goes on (not on the audio thread: it takes a while). */
     private void dropCamera() {
         camera = "none";
+        final HandlerThread was = camThread; final TextureView old = view;
         new Thread(() -> {
-            closeCamera();
+            synchronized (this) { if (camThread == was) closeCamera(); }   // never one that the page has opened since
             Log.i(TAG, "QF rec camera let go");
-            act.runOnUiThread(() -> { if (view != null) { root.removeView(view); view = null; } });
+            act.runOnUiThread(() -> { if (old != null) { root.removeView(old); if (view == old) view = null; } });
         }, "qf-camera-off").start();
     }
 

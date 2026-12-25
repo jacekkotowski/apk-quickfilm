@@ -169,7 +169,7 @@
     if (!e || !e.t) return;
     if (e.t === 'level') {
       moving = !!e.moving;
-      if (e.voice || e.seconds > BEGUN_S) begun = true;
+      if (state === 'rec' && (e.voice || e.seconds > BEGUN_S)) begun = true;   // not by the last sound of the part before (joining)
       if (state === 'rec' && ear) { var h = ear(e, Date.now()); hear(h.text, h.cls); }
     } else if (e.t === 'camera') {
       log('QF record camera ' + e.width + 'x' + e.height + ' ' + e.fps + ' fps rotation ' + e.rotation);

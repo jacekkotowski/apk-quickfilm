@@ -161,6 +161,14 @@ require('./browser.js').run('reading_test', async function (p) {
   check('⋯ stops the reading; the take is kept and does not count', (await calls()) === 'close' && (await js('QFRecordPage.state()')) === 'idle' && JSON.stringify((await saved('f3'))[2].unfinished) === '[1]' && /take1 \(in use\): 3\.2 s, voice only, not finished/.test(await p.txt('#sheet')) === false, await p.txt('#sheet'));
   check('a section with only broken-off takes says that none is in use', /1 take, none in use/.test(await p.txt('#sheet')), await p.txt('#sheet'));
 
+  await p.go('record.html?id=f3&read=1'); await state('rec'); await js('window.__saveMs=400'); await p.sleep(650); await p.tap('Next part ›');
+  await level({ seconds: 12 }); await state('rec');   // the last sound of the part before, while its take is being closed
+  const w3 = await js('QFRecordPage.y()');
+  await level({ voice: false, moving: true, seconds: 0.2 }); await p.sleep(200);
+  check('the last sound of one part does not move the words of the next', (await p.txt('#words')).indexOf('word word') === 0 && (await js('QFRecordPage.y()')) === w3, [w3, await js('QFRecordPage.y()')]);
+  await level({ seconds: 0.4 }); await p.sleep(300);
+  check('they move with his first word of it', (await js('QFRecordPage.y()')) < w3 - 3, [w3, await js('QFRecordPage.y()')]);
+
   // ---- the phone closed the page; small screens ----
   await js('sessionStorage.setItem("lost",JSON.stringify({crash:false,doing:""}))'); await p.go('record.html?id=f3&key=s2'); await p.sleep(100);
   check('opened again after the phone closed it, the page says so and waits for him', /^The phone closed this page and it was opened again\./.test(await p.seen('#err')) && (await js('QFRecordPage.state()')) === 'idle' && (await calls()) === '', await p.seen('#err'));
