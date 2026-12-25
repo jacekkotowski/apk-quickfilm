@@ -169,7 +169,8 @@ public class RecT {
                 VoiceChain c = VoiceChain.forFilm(); short[] out = new short[n], f = new short[960];
                 for (int k = 0; k < n / 960; k++) {
                     for (int i = 0; i < 960; i++) f[i] = (short) Math.max(-32768, Math.min(32767, Math.round(in[k * 960 + i])));
-                    c = c.next(f, k * 960 >= 2 * FS); c.process(f); System.arraycopy(f, 0, out, k * 960, 960);
+                    if (k * 960 >= 2 * FS) c.begin(); else c = c.next(f);
+                    c.process(f); System.arraycopy(f, 0, out, k * 960, 960);
                 }
                 lv[how] = Tighten.levels(java.util.Arrays.copyOfRange(out, 2 * FS, n), FS);
             }
@@ -188,9 +189,19 @@ public class RecT {
             for (k = 0; k < 100 && !c.listening(); k++) { f[7] = 3; c.process(f); }
             ok("The chain works from 0.5 s after the first sound", k == 25, k);
             short[] zero = new short[960];
-            ok("Digital silence inside a take does not begin the chain again", c.next(zero, true) == c, "");
-            ok("Digital silence outside a take does", c.next(zero, false) != c && !c.next(zero, false).listening(), "");
-            f[7] = 3; ok("Sound never does", c.next(f, false) == c, "");
+            ok("Digital silence before a take begins the chain again", c.next(zero) != c && !c.next(zero).listening(), "");
+            f[7] = 3; ok("Sound never does", c.next(f) == c, "");
+            c = VoiceChain.forFilm(); c.begin(); ok("The chain works from a take's first moment, whatever the microphone gave before", c.listening(), "");
+        }
+        {   // a phone that gives zeros in a quiet room: the first sound it gives is his first word, 1.2 s into the take
+            int n = 6 * FS; short[] f = new short[960], out = new short[n]; VoiceChain c = VoiceChain.forFilm();
+            for (int k = 0; k < n / 960; k++) {
+                for (int i = 0; i < 960; i++) f[i] = k * 960 >= 3.2 * FS ? (short) Math.round(speech(k * 960 + i, FS, 3000)) : 0;
+                if (k * 960 >= 2 * FS) c.begin(); else c = c.next(f);
+                c.process(f); System.arraycopy(f, 0, out, k * 960, 960);
+            }
+            double word = db(rms(out, (int) (3.2 * FS), (int) (3.45 * FS)) / FULL), later = db(rms(out, (int) (4.2 * FS), (int) (4.45 * FS)) / FULL);
+            ok("Of a voice after digital silence the first quarter of a second is there, as loud as later", word > later - 6, word + " " + later);
         }
         {
             VoiceChain c = VoiceChain.forFilm(); short[] f = new short[960];

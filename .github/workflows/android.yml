@@ -50,6 +50,7 @@ jobs:
         run: command -v ffprobe || (sudo apt-get update -q && sudo apt-get install -y -q ffmpeg)
       # -feature -HardwareDecoder (0.61): Android decodes the videos itself, not the emulator program on the PC. Three tries
       # ended with that program gone while or right after a video was played (runs 48188798147, 51656960561, 51740766411).
+      # ram-size (0.61): with the emulator's own 2560 MB Android took the page for its memory once (run 51747764985).
       - name: Emulator run 1
         id: run1
         continue-on-error: true
@@ -59,6 +60,7 @@ jobs:
           arch: x86_64
           target: google_apis
           disable-animations: true
+          ram-size: 4096M
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -camera-back emulated -camera-front emulated -feature -HardwareDecoder
           script: bash tests/smoke.sh
       - name: Emulator run 2 (retry once)
@@ -69,6 +71,7 @@ jobs:
           arch: x86_64
           target: google_apis
           disable-animations: true
+          ram-size: 4096M
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -camera-back emulated -camera-front emulated -feature -HardwareDecoder
           script: bash tests/smoke.sh
       - uses: actions/upload-artifact@v4
