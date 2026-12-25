@@ -77,7 +77,7 @@ require('./browser.js').run('reading_test', async function (p) {
   await state('rec');
   check('the outro is filmed again with the front camera', (await calls()) === 'stop,perm 1,open front,start outro front');
   check('the last part ends with "Done"', (await p.seen('#b-go')) === 'Done' && (await segs()) === 'done,done,done,now', await segs());
-  await p.tap('Done'); await until('location.href.indexOf("write.html?id=f1")>0&&document.getElementById("toast")&&!document.getElementById("toast").hidden');
+  await p.tap('Done'); await p.arrived('write.html?id=f1'); await until('!document.getElementById("toast").hidden');
   check('after the last part: back on the film\'s page, all recorded, Make film is next', (await p.seen('#toast')) === 'All 4 parts are recorded.' && (await p.seen('#b-make')) === 'Make film' && (await js('document.getElementById("b-step").hidden')), [await p.seen('#toast'), await p.seen('#b-step')]);
   s = await saved('f1');
   check('every part has its take: the last one he read of each', s.every(function (x) { return x.unfinished === undefined || x.key === 's2'; }) && (await pick()) === '{"intro":"take1","s1":"take1","s2":"take2","outro":"take1"}' && JSON.stringify(s[2].unfinished) === '[1]', await pick());
@@ -89,8 +89,7 @@ require('./browser.js').run('reading_test', async function (p) {
   check('an empty section is asked for before the reading', (await p.seen('#b-step')) === 'Write 2', await p.seen('#b-step'));
   await film('f2', ['One.', 'Two.', 'Three.', 'Four.']); await p.go('write.html?id=f2'); await p.tap('● Read it out loud'); await state('rec');
   await p.tap('Next part ›'); await state('rec'); await p.sleep(650);
-  await js('document.getElementById("b-close").click()'); await until('location.href.indexOf("write.html")>0&&document.getElementById("b-step")');
-  await until('document.getElementById("b-step").textContent');
+  await js('document.getElementById("b-close").click()'); await p.arrived('write.html');
   check('closed in the middle of a part: the parts before it are recorded, this one is not', (await p.seen('#b-step')) === '● Record the other 3' && (await p.txt('#recd')) === '1 of 4 recorded' && (await p.txt('#takestat-1')) === 'not recorded' && (await p.seen('#stale-1')) === '', [await p.seen('#b-step'), await p.txt('#takestat-1')]);
   await p.tap('● Record the other 3'); await state('rec');
   check('the reading goes on with the first part that is missing', (await p.txt('#words')) === 'Two.' && (await segs()) === 'done,now,-,-', [await p.txt('#words'), await segs()]);
@@ -120,9 +119,9 @@ require('./browser.js').run('reading_test', async function (p) {
   await p.go('write.html?id=f3'); await p.tap('Record 1'); await state('rec');
   check('"Record 1" counts and reads that section only', /start s1 none$/.test(await calls()) && (await p.seen('#b-go')) === 'Done' && (await segs()) === '-,now,-,-' && (await js('getComputedStyle(document.getElementById("then")).display')) === 'none' || (await p.txt('#then')) === '', await segs());
   check('while a new take runs, the take he had chosen stays in use', (await pick()) === '{"s1":"take1"}');
-  await js('document.getElementById("b-close").click()'); await until('location.href.indexOf("write.html")>0&&document.getElementById("takestat-1")'); await p.sleep(100);
+  await js('document.getElementById("b-close").click()'); await p.arrived('write.html');
   check('left in the middle, the old take is still the one in use', (await p.txt('#takestat-1')) === '✓ take 1' && (await p.seen('#toast')) === '', await p.txt('#takestat-1'));
-  await p.tap('Record 1'); await state('rec'); await p.tap('Done'); await until('document.getElementById("toast")&&!document.getElementById("toast").hidden');
+  await p.tap('Record 1'); await state('rec'); await p.tap('Done'); await p.arrived('write.html'); await until('!document.getElementById("toast").hidden');
   check('"Done": the new take is used, although he had chosen another before', (await p.seen('#toast')) === 'Section 1: the new take is used.' && (await p.txt('#takestat-1')) === '✓ take 4' && (await pick()) === '{"s1":"take4"}', [await p.seen('#toast'), await p.txt('#takestat-1')]);
 
   // ---- the takes ----

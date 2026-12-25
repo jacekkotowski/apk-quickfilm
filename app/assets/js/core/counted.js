@@ -94,6 +94,6 @@
   }
   function numbersIn(text) { return counted(text).map(function (x) { return x.num; }); }
 
-  var api = { counted: counted, one: one, numbersIn: numbersIn };
+  var api = { counted: counted, one: one, numbersIn: numbersIn, stop: function (w) { return STOP.test(w); } };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.QFCounted = api;
 })(typeof self !== 'undefined' ? self : this);

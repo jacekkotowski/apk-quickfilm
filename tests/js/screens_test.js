@@ -153,7 +153,7 @@ async function main() {
   const rows = await js('document.querySelectorAll("#sections .card:nth-child(2) > .bar:not(.editrow):not(.stale)").length');
   check('a middle section has its Record and Slide in one row, and no ↑ ↓ ✕ buttons (0.32: fingers)', rows === 1 && (await js('[].slice.call(document.querySelectorAll("#sections .card:nth-child(2) .ctl button")).some(function(b){return b.textContent==="Slide 1"})'))
     && (await js('[].slice.call(document.querySelectorAll("#sections button")).filter(function(b){return /^[↑↓✕] /.test(b.textContent)}).length')) === 0, rows);
-  check('a middle section shows no slide fields until its Slide button is tapped (0.28)', (await js('[].slice.call(document.querySelectorAll("#sections .card:nth-child(2) select, #sections .card:nth-child(2) .slidepanel textarea")).filter(function(e){return e.offsetParent}).length')) === 0);
+  check('a section\'s card holds his text and nothing else to fill in (0.63: "Slide 1" opens the pictures over the page)', (await js('document.querySelectorAll("#sections .card:nth-child(2) select, #sections .card:nth-child(2) input, #sections .card:nth-child(2) textarea").length')) === 1 && (await js('document.getElementById("pics").hidden')) === true);
   check('the top bar shows the seconds of speech against the target', /^[\d.]+ \/ 60 s$/.test(await txt('#allow')), await txt('#allow'));
   await tap('Add section');
   await finger(nth(3) + ' .head', 180, 0);
@@ -199,11 +199,11 @@ async function main() {
   await js('(function(){var h=document.querySelector("' + nth(2) + ' .head");window.scrollBy(0,h.getBoundingClientRect().top-300)})()'); await sleep(100);
   const h0 = await js('Math.round(document.querySelector("' + nth(2) + ' .head").getBoundingClientRect().top)');
   await tap('Slide 1');
-  check('"Slide 1" opens the slide panel with "Done 1" at its bottom', (await js('document.getElementById("slidepanel-1").style.display')) === '' && (await texts()).indexOf('Done 1') >= 0);
-  await js('document.querySelector("#slidepanel-1 .bar:last-child button").scrollIntoView({block:"center"})'); await sleep(100);
-  await tap('Done 1');
+  check('"Slide 1" opens the pictures over the whole page', (await js('(function(){var p=document.getElementById("pics"),r=p.getBoundingClientRect();return !p.hidden&&r.top===0&&r.height===innerHeight&&r.width===innerWidth})()')) && (await js('document.querySelector(".picshead b").textContent')) === 'Slide 1');
+  await js('document.querySelector(".picsbody").scrollTop=300'); await sleep(100);
+  await tap('‹ Back');
   const h1 = await js('Math.round(document.querySelector("' + nth(2) + ' .head").getBoundingClientRect().top)');
-  check('"Done 1" closes the panel and the section\'s header is back where it was on the screen', (await js('document.getElementById("slidepanel-1").style.display')) === 'none' && Math.abs(h1 - h0) <= 1, [h0, h1]);
+  check('"‹ Back" closes them and the section\'s header is where it was on the screen', (await js('document.getElementById("pics").hidden')) === true && Math.abs(h1 - h0) <= 1, [h0, h1]);
   await send('Emulation.clearDeviceMetricsOverride'); await sleep(200);
   await js('window.scrollTo(0, 0)');
 
@@ -429,20 +429,29 @@ async function main() {
   check('each step is shown as a still', (await js('document.querySelectorAll("#slideai-1 img").length')) === 1 && (await js('document.querySelectorAll("#slideai-2 img").length')) === 3);
   check('a number that is neither his nor computed is named, and that slide cannot be accepted', /"951" on the slide is not in your text/.test(await txt('#slideai-2')) && (await js('[...document.querySelectorAll("button")].find(function(b){return b.textContent==="Accept slide 2"}).disabled')) === true, await txt('#slideai-2'));
   check('his text and his slides are untouched before Accept', (await val('#sec-1')) === 'Na 10 000 kobiet 20 ma zespół Downa.' && (await txt('#slidestat-1')) !== '\u2622\ufe0f Idea', await txt('#slidestat-1'));
+  const stat2 = await txt('#slidestat-2');
   await tap('Accept slide 1');
-  check('Accept slide 1 makes the picture section 1\'s slide', (await txt('#slidestat-1')) === '\u2622\ufe0f Idea' && /Accepted: slide 1/.test(await txt('#ai-out')), await txt('#slidestat-1'));
+  check('Accept slide 1 makes the picture section 1\'s slide, named by what it is (0.63)', (await txt('#slidestat-1')) === 'People' && /Accepted: slide 1/.test(await txt('#ai-out')), await txt('#slidestat-1'));
   check('his text stays word for word', (await val('#sec-1')) === 'Na 10 000 kobiet 20 ma zespół Downa.');
   await tap('Reject slide 2');
-  check('Reject slide 2 leaves section 2 as it was', /Rejected: slide 2 stays as it was/.test(await txt('#ai-out')) && (await txt('#slidestat-2')) !== '\u2622\ufe0f Idea', await txt('#slidestat-2'));
+  check('Reject slide 2 leaves section 2 as it was', /Rejected: slide 2 stays as it was/.test(await txt('#ai-out')) && (await txt('#slidestat-2')) === stat2 && (await stored(id2)).sections[2].slide === undefined, await txt('#slidestat-2'));
   await saved(); await sleep(600);
   check('the accepted picture is drawn as the section\'s slide (its thumbnail)', (await js('document.querySelectorAll("#slidethumb-1 img").length')) === 1, await js('document.querySelector("#slidethumb-1").innerHTML'));
   await tap('Slide 1');
-  check('its panel names the idea and the cue words, and lists "\u2622\ufe0f Idea" only for it', /Made by \u2622\ufe0f Slides: Only 20 of 10 000\./.test(await txt('#slidepanel-1')) && /Step 1 on "kobiet"/.test(await txt('#slidepanel-1'))
-    && (await js('[...document.querySelectorAll("#slide-2 option")].some(function(o){return o.value==="scene"})')) === false, await txt('#slidepanel-1'));
-  await js('(function(){var s=document.getElementById("slide-1");s.value="auto";s.dispatchEvent(new Event("change"))})()');
-  await js('(function(){var s=document.getElementById("slide-1");s.value="scene";s.dispatchEvent(new Event("change"))})()');
-  check('back on Auto, the picture he left cannot be chosen again by hand (it is gone)', (await val('#slide-1')) === 'auto', await val('#slide-1'));
-  await tap('Done 1');
+  // 0.63: the pictures' own helpers: a shelf, a picture on it, a line at the bottom, a blank
+  const shelf = function (name) { return js('[].filter.call(document.querySelectorAll(".shelves button"),function(b){return b.textContent===' + JSON.stringify(name) + '})[0].click()'); };
+  const card = async function (sh, name) { await shelf(sh); await js('[].filter.call(document.querySelectorAll(".shelves + div button"),function(b){return b.textContent.replace("✓ ","")===' + JSON.stringify(name) + '})[0].click()'); await sleep(60); };
+  const quiet = async function (re) { await js('[].filter.call(document.querySelectorAll(".quiet button"),function(b){return ' + re + '.test(b.textContent)})[0].click()'); await sleep(60); };
+  const picHead = function () { return txt('.picshead b'); };
+  check('it opens as a form with its numbers, and says it is \u2622\ufe0f Slides\' idea', (await picHead()) === 'Slide 1: People' && (await val('#f-k')) === '20' && (await val('#f-n')) === '10,000' && /^\u2622\ufe0f Only 20 of 10 000\./.test(await txt('.picnote')), [await picHead(), await val('#f-k'), await val('#f-n'), await txt('.picnote')]);
+  const idea1 = JSON.stringify((await stored(id2)).sections[1].slide);
+  await tap('Done'); await saved();
+  check('looked at and left, it is as he accepted it', JSON.stringify((await stored(id2)).sections[1].slide) === idea1 && /"cues":\["kobiet"\]/.test(idea1), idea1);
+  await tap('Slide 1'); await tap('‹ All pictures'); await quiet('/Let the app/'); await saved();
+  check('left to the app, the picture is gone from the section', (await stored(id2)).sections[1].slide === undefined && (await picHead()) === 'Slide 1', (await stored(id2)).sections[1]);
+  await tap('Undo'); await saved();
+  check('and Undo brings it back as it was', JSON.stringify((await stored(id2)).sections[1].slide) === idea1 && (await txt('#slidestat-1')) === 'People', await txt('#slidestat-1'));
+  await tap('Slide 1'); await tap('‹ All pictures'); await quiet('/Let the app/');
   // ---- 0.16: music (a stub phone: the file picker and the copy are Java, not tested here) ----
   await js('(function(){var st=window.__st; st.music=""; st.musicCalls=[]; window.Android.musicName=function(id){return st.music;};'
     + ' window.Android.musicPick=function(id){st.musicCalls.push(["pick",id]);return "asking";};'
@@ -459,49 +468,65 @@ async function main() {
   check('a failed copy is one line and Pick music works again', (await txt('#music-name')) === 'The music was not kept: the file cannot be opened' && (await js('document.querySelector("#b-music").disabled')) === false, await txt('#music-name'));
   // ---- 0.14: slide fields on a voice section (camera None) ----
   await saved();
-  const pickKind = function (i, k) { return js('(function(){var s=document.getElementById("slide-' + i + '");s.value=' + JSON.stringify(k) + ';s.dispatchEvent(new Event("change"))})()'); };
-  const savedSlide = async function () { return JSON.parse(await js('localStorage.getItem("qf.film.' + id2 + '")')).sections[1].slide; };
+  const savedSlide = async function () { return (await stored(id2)).sections[1].slide; };
+  const red = function () { return txt('.picsfoot .bad'); };
   await tap('Slide 1');
-  check('a voice section offers the slide picker, starting at Auto', (await val('#slide-1')) === 'auto' && (await savedSlide()) === undefined);
-  await pickKind(1, 'code');
-  await type('#sl1-a', 'x <- 1\nabcdefghijklmnopqrs');
-  await type('#sl1-b', 'x + 1');
-  check('a code line over 18 characters is named on the screen', /A line 2 has 19/.test(await txt('#sections .slideprob')), await txt('#sections .slideprob'));
+  check('a voice section offers the pictures, starting with the app\'s own choice', /^✓ Let the app choose from my text/.test(await txt('.quiet button')) && (await savedSlide()) === undefined, await txt('.quiet button'));
+  await card('Code', 'Your own code');
+  await type('#f-a', 'x <- 1\nabcdefghijklmnopqrs');
+  await type('#f-b', 'x + 1');
+  check('a code line over 18 characters is named on the screen', (await red()) === 'Code A line 2 has 19 characters (most 18).', await red());
   await saved();
-  check('the code slide is saved in the film', JSON.stringify(await savedSlide()) === JSON.stringify({ kind: 'code', a: 'x <- 1\nabcdefghijklmnopqrs', b: 'x + 1', cross: '' }), JSON.stringify(await savedSlide()));
-  await pickKind(1, 'chart');
-  await type('#sl1-rows', 'Ala: 3\nKot dwa\nPies: 2,5');
-  check('a bad chart line is reported and not saved', /Line 2 is not "name: value": Kot dwa/.test(await txt('#sections .slideprob')), await txt('#sections .slideprob'));
+  check('such code is kept, but is no slide yet', (await savedSlide()) === undefined && (await stored(id2)).sections[1].fill.v.a === 'x <- 1\nabcdefghijklmnopqrs', (await stored(id2)).sections[1]);
+  await type('#f-a', 'x <- 1\nabcdefghijklmnopqr'); await saved();
+  check('the code slide is saved in the film', JSON.stringify(await savedSlide()) === JSON.stringify({ kind: 'code', a: 'x <- 1\nabcdefghijklmnopqr', b: 'x + 1', cross: '' }) && (await stored(id2)).sections[1].fill === undefined, JSON.stringify(await savedSlide()));
+  await tap('‹ All pictures'); await card('Plots', 'Bars');
+  const bars = async function (cells) { for (const k of Object.keys(cells)) await type('#f-rows-' + k, cells[k]); };
+  await bars({ '0-0': 'Ala', '0-1': '3', '1-0': 'Kot', '1-1': 'dwa' });
+  check('a word where a number belongs is told at once', (await red()) === '"dwa" is not a number (Kot).' || (await red()) === '"dwa" is not a number.', await red());
   await saved();
-  check('the good chart lines are saved as rows', JSON.stringify((await savedSlide()).rows) === JSON.stringify([{ label: 'Ala', value: 3 }, { label: 'Pies', value: 2.5 }]), JSON.stringify(await savedSlide()));
+  check('and until it is a number the film keeps the slide he had', (await savedSlide()).kind === 'code' && (await stored(id2)).sections[1].fill.pic === 'bars', JSON.stringify((await stored(id2)).sections[1]));
+  await bars({ '1-1': '2', '2-0': 'Pies', '2-1': '2,5' }); await saved();
+  check('the good rows are saved with his numbers as he wrote them', JSON.stringify((await savedSlide()).params.rows) === JSON.stringify([{ label: 'Ala', value: 3, text: '3' }, { label: 'Kot', value: 2, text: '2' }, { label: 'Pies', value: 2.5, text: '2,5' }]), JSON.stringify(await savedSlide()));
   await go('write.html?id=' + id2);
   await tap('Slide 1');
-  check('the slide survives a reload and shows its fields', (await val('#slide-1')) === 'chart' && (await val('#sl1-rows')) === 'Ala: 3\nPies: 2.5', await val('#sl1-rows'));
-  await pickKind(1, 'none'); await saved();
-  check('None removes the slide and keeps "no slide" in the film', (await savedSlide()) === undefined && JSON.parse(await js('localStorage.getItem("qf.film.' + id2 + '")')).sections[1].noSlide === true);
+  check('the slide survives a reload and shows its blanks', (await picHead()) === 'Slide 1: Bars' && (await val('#f-rows-0-0')) === 'Ala' && (await val('#f-rows-2-1')) === '2,5', [await picHead(), await val('#f-rows-2-1')]);
+  await tap('‹ All pictures'); await quiet('/No picture/'); await saved();
+  check('"No picture, only my words" removes the slide and keeps "no slide" in the film', (await savedSlide()) === undefined && (await stored(id2)).sections[1].noSlide === true);
   // ---- 0.21: a photo on a voice section (a stub phone: the gallery, the camera and the copy are Java, not tested here) ----
   await js('(function(){var st=window.__st=window.__st||{}; window.Android=window.Android||{}; st.photoCalls=[]; st.made=null;'
     + ' window.Android.photoPick=function(id,key){st.photoCalls.push(["pick",id,key]);return "asking";};'
     + ' window.Android.photoTake=function(id,key){st.photoCalls.push(["take",id,key]);return "asking";};'
     + '})()'); await js(MAKER);
   const savedPhoto = async function () { return JSON.parse(await js('localStorage.getItem("qf.film.' + id2 + '")')).sections[1].photo; };
-  await pickKind(1, 'photo');
-  check('Slide: Photo offers the gallery, the camera and the move, starting at Auto', (await texts()).indexOf('Gallery 1') >= 0 && (await texts()).indexOf('Take photo 1') >= 0 && (await val('#move-1')) === 'auto', await texts());
-  await tap('Gallery 1');
+  await tap('Slide 1'); await shelf('Photo');
+  check('the shelf Photo offers the gallery, the camera and the move, starting at Auto', (await texts()).indexOf('From the gallery') >= 0 && (await texts()).indexOf('Take a photo') >= 0 && (await val('#f-move')) === 'auto', await texts());
+  await tap('From the gallery');
   const key1 = await js('JSON.parse(localStorage.getItem("qf.film.' + id2 + '")).sections[1].key');
   check('Gallery asks the phone for a photo for this film and section', JSON.stringify(await js('window.__st.photoCalls[0]')) === JSON.stringify(['pick', id2, key1]), await js('window.__st.photoCalls'));
   await js('window.onPhoto({t:"set",key:' + JSON.stringify(key1) + ',w:1350,h:2400})');
-  check('the kept photo is shown small, read from the section\'s folder', /takes\/[^/]+\/[^/]+\/photo\.jpg/.test(await js('(document.querySelector("#photoprev-1 img")||{}).src||""')), await js('document.querySelector("#photoprev-1").innerHTML'));
-  await tap('Take photo 1');
-  check('Take photo asks the phone\'s camera for this section', JSON.stringify(await js('window.__st.photoCalls[1]')) === JSON.stringify(['take', id2, key1]), await js('window.__st.photoCalls'));
+  check('the kept photo is shown, read from the section\'s folder, and is the section\'s picture at once', /takes\/[^/]+\/[^/]+\/photo\.jpg\?v=1/.test(await js('(document.querySelector(".picshow img")||{}).src||""')) && (await txt('#slidestat-1')) === 'Photo' && (await txt('#pics-main')) === 'Done', await js('document.querySelector(".picshow").innerHTML'));
+  await tap('Take a photo');
+  check('Take a photo asks the phone\'s camera for this section', JSON.stringify(await js('window.__st.photoCalls[1]')) === JSON.stringify(['take', id2, key1]), await js('window.__st.photoCalls'));
   await js('window.onPhoto({t:"error",key:' + JSON.stringify(key1) + ',message:"the photo cannot be read"})');
-  check('a photo that was not kept is one line', /The photo was not kept: the photo cannot be read/.test(await txt('#photoprev-1')), await txt('#photoprev-1'));
-  await js('(function(){var s=document.getElementById("move-1");s.value="pan_left";s.dispatchEvent(new Event("change"))})()');
+  check('a photo that was not kept is one line', (await txt('.picform .bad')) === 'The photo was not kept: the photo cannot be read', await txt('.picform .bad'));
+  await js('(function(){var s=document.getElementById("f-move");s.value="pan_left";s.dispatchEvent(new Event("change"))})()');
+  await tap('Done');
+  check('the page says that the slide is his photo now', /^Slide 1 is now your photo\./.test(await txt('#toast')), await txt('#toast'));
   await saved();
   check('the photo and his move are saved in the film, and the section has no slide', JSON.stringify(await savedPhoto()) === JSON.stringify({ move: 'pan_left' }) && (await savedSlide()) === undefined, await savedPhoto());
+  // The camera app can take the page's process: the phone answers when the pictures are closed (another section's then).
+  await js('window.onPhoto({t:"error",key:' + JSON.stringify(key1) + ',message:"the camera was closed"})');
+  check('a photo that fails while he is on the page is told there', /The photo was not kept: the camera was closed/.test(await txt('#err')), await txt('#err'));
+  const key2 = (await stored(id2)).sections[2].key;
+  await js('window.onPhoto({t:"set",key:' + JSON.stringify(key2) + ',w:900,h:1600})'); await saved();
+  check('a photo that comes when the pictures are closed is still his section\'s picture', JSON.stringify((await stored(id2)).sections[2].photo) === '{"move":"auto"}' && (await txt('#slidestat-2')) === 'Photo', (await stored(id2)).sections[2]);
+  await tap('Slide 2'); await tap('‹ All pictures'); await quiet('/Let the app/'); await saved();
   await go('write.html?id=' + id2);
   await js(MAKER);
-  check('the photo survives a reload with its move', (await val('#slide-1')) === 'photo' && (await val('#move-1')) === 'pan_left');
+  await tap('Slide 1');
+  check('the photo survives a reload with its move', (await picHead()) === 'Slide 1: Your photo' && (await val('#f-move')) === 'pan_left', [await picHead(), await val('#f-move')]);
+  await tap('Done');
   await tap('Make film'); await sleep(300);
   check('Make film tells the phone which section shows a photo and with which move', (await js('window.__st.made && window.__st.made[1].photo')) === 'pan_left' && (await js('window.__st.made && window.__st.made[0].photo')) === '', await js('window.__st.made'));
   // ---- 0.25: the cover, his picture for the film's first 2.0 s (gallery or camera, like a photo) ----
@@ -597,13 +622,13 @@ async function main() {
   check('when Whisper fails the film is still made', JSON.stringify(await js('window.__st.order')) === JSON.stringify(['make']), await js('window.__st.order'));
   const letters = await made();
   check('and the made film says which section is timed by letters and why', /Section 1: captions and slide timed by letters, the words were not timed \(the model would not load\)/.test(letters), letters);
-  await pickKind(1, 'none'); await saved();
-  check('None removes the photo', (await savedPhoto()) === undefined);
+  await tap('Slide 1'); await tap('‹ All pictures'); await quiet('/No picture/'); await saved();
+  check('"No picture, only my words" removes the photo', (await savedPhoto()) === undefined);
   check('the Write screen has no camera button: the camera is chosen on the Record screen', !(await texts()).some(function (t) { return /^Camera/.test(t); }), await texts());
   await js('localStorage.setItem("qf.rec.cam.' + id2 + '.' + key1 + '", "back")'); await go('write.html?id=' + id2);
-  check('a section filmed with the back camera has no slide picker and says "Back camera"', (await js('!!document.getElementById("slide-1")')) === false && /Back camera/.test(await txt(nth(2) + ' .ctl')), await txt(nth(2) + ' .ctl'));
+  check('a section filmed with the back camera has no "Slide 1" and says "Back camera"', (await js('!!document.getElementById("slidestat-1")')) === false && (await texts()).indexOf('Slide 1') < 0 && /Back camera/.test(await txt(nth(2) + ' .ctl')), await txt(nth(2) + ' .ctl'));
   await js('localStorage.setItem("qf.rec.cam.' + id2 + '.' + key1 + '", "none")'); await go('write.html?id=' + id2);
-  check('back to voice only, the picker returns', (await js('!!document.getElementById("slide-1")')) === true);
+  check('back to voice only, "Slide 1" returns', (await js('!!document.getElementById("slidestat-1")')) === true && (await texts()).indexOf('Slide 1') >= 0);
   await go('films.html'); await finger('#list .card', 200, 0); await tap('Yes, delete 1');
 
   // ---- 0.56: a false slide he accepted before 0.56 is not drawn; the slides after it are, and the film is still made ----

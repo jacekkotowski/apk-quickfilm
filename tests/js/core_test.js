@@ -527,6 +527,11 @@ test('a section has a photo or a slide, never both', function () {
   F.setSlide(f, 1, { kind: 'title', title: 'y', subtitle: '' });
   assert.strictEqual('photo' in f.sections[1], false);
 });
+test('a photo takes the place of "no picture" and of a picture that waits for its blanks (0.63)', function () {
+  var f = F.fromText('t', 60, 'A.\n\nB.\n\nC.'); F.setSlide(f, 1, { kind: 'none' }); F.setFill(f, 1, { pic: 'bars', v: { rows: [['a', '']] } });
+  F.setPhoto(f, 1, { move: 'auto' });
+  assert.deepStrictEqual([f.sections[1].noSlide, f.sections[1].fill, f.sections[1].photo], [undefined, undefined, { move: 'auto' }]);
+});
 test('setPhoto with null removes the photo, and the intro and outro cannot have one', function () {
   var f = F.fromJSON(slideFilm(undefined));
   F.setPhoto(f, 1, { move: 'auto' });
@@ -726,6 +731,48 @@ test('a diagram, a code slide, a photo or no slide give an empty section no word
 });
 test('the slide\'s words are used only from his own slide, not from one set to None', function () {
   assert.strictEqual(F.spoken({ kind: 'middle', text: '', noSlide: true }), '');
+});
+
+// ---- 0.63: the library of pictures (js/core/library.js) ----
+var barsForm = { pic: 'bars', v: { title: 'Points', rows: [['like', '1'], ['comment', '30']], star: 1 } };
+var barsSlide = { kind: 'scene', idea: '', recipe: 'P01', title: 'Points', params: { rows: [{ label: 'like', value: 1, text: '1' }, { label: 'comment', value: 30, text: '30' }], mark: 1 }, cues: [], shows: [], form: barsForm };
+test('a picture filled by hand survives save and load with its form, so it can be changed again', function () {
+  var g = F.fromJSON(F.toJSON(F.fromJSON(slideFilm(barsSlide))));
+  assert.deepStrictEqual(g.sections[1].slide, barsSlide);
+  assert.deepStrictEqual(F.slideProblems(g.sections[1].slide), []);
+});
+test('a picture that is not filled in yet is kept beside the slide the film shows', function () {
+  var f = F.fromJSON(slideFilm({ kind: 'title', title: 'x', subtitle: '' }));
+  F.setFill(f, 1, barsForm);
+  var g = F.fromJSON(F.toJSON(f));
+  assert.deepStrictEqual(g.sections[1].fill, barsForm);
+  assert.strictEqual(g.sections[1].slide.kind, 'title');
+  assert.strictEqual(F.slideOf(g.sections[1], g).slide.kind, 'title');
+  F.setSlide(g, 1, barsSlide);
+  assert.strictEqual('fill' in g.sections[1], false);
+  F.setFill(g, 1, barsForm); F.setFill(g, 1, null);
+  assert.strictEqual('fill' in g.sections[1], false);
+});
+test('a fill that is no form is dropped on load, the film still opens', function () {
+  var o = JSON.parse(F.toJSON(F.fromJSON(slideFilm(undefined)))); o.sections[1].fill = 'bars'; o.sections[0].fill = barsForm;
+  var g = F.fromJSON(JSON.stringify(o));
+  assert.strictEqual('fill' in g.sections[1], false);
+  assert.strictEqual('fill' in g.sections[0], false);
+});
+test('a code picture of the library may have lines of 26 characters, his own code 18', function () {
+  var line = new Array(27).join('x'), own = { kind: 'code', a: line, b: 'y', cross: '' }, lib = { kind: 'code', a: line, b: 'y', cross: '', langs: ['r', 'sql'], form: { pic: 'total', v: {} } };
+  assert.strictEqual(F.longCodeLines(own).length, 1);
+  assert.strictEqual(F.longCodeLines(lib).length, 0);
+  assert.deepStrictEqual(F.fromJSON(F.toJSON(F.fromJSON(slideFilm(lib)))).sections[1].slide, lib);
+  lib.a = line + 'xxxxx';
+  assert.deepStrictEqual(F.slideProblems(lib), ['A name is too long for the code to be read: 31 characters in one line (most 26).']);
+});
+test('a chart keeps the numbers as he typed them', function () {
+  var sl = { kind: 'chart', rows: [{ label: 'a', value: 30, text: '30%' }, { label: 'b', value: 5 }] };
+  assert.deepStrictEqual(F.fromJSON(F.toJSON(F.fromJSON(slideFilm(sl)))).sections[1].slide, sl);
+});
+test('bars he filled without writing a text are read aloud: the name, then the number', function () {
+  assert.strictEqual(F.spoken({ kind: 'middle', text: '', slide: barsSlide }), 'like 1\ncomment 30');
 });
 
 console.log('js: ' + pass + ' passed, ' + fail + ' failed');

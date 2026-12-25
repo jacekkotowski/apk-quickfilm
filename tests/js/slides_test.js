@@ -67,9 +67,23 @@ check('Excel: function names and TRUE/FALSE are keywords (any case), cell refere
   kinds('=IF(A1>0.5, "yes", sum($B$2:B9))', 'excel'));
 check('names that only contain a keyword or a number stay plain (x1, format, in_x, iffy)', kinds('x1 <- format(in_x, iffy)', 'r') === '', kinds('x1 <- format(in_x, iffy)', 'r'));
 check('a string left open runs to the end of the line', kinds('x <- "open # not a comment', 'r') === 'str:"open # not a comment');
+// 0.63: the library's code shows two languages side by side, each in its own colours under its name
+check('SQL: its words in any case, a function, a string, a comment; a quoted name is no string', kinds("SELECT region, SUM(\"units sold\") -- all", 'sql') === 'kw:SELECT kw:SUM com:-- all' && kinds("where x = 'north' limit 3", 'sql') === "kw:where str:'north' kw:limit num:3", kinds("SELECT region, SUM(\"units sold\") -- all", 'sql'));
+check('DAX: functions, VAR and RETURN; a table name in quotes is no string', kinds("Total := SUM('My Sales'[qty])", 'dax') === 'kw:SUM' && kinds('VAR d = 1 RETURN d // so far', 'dax') === 'kw:VAR num:1 kw:RETURN com:// so far', kinds("Total := SUM('My Sales'[qty])", 'dax'));
+check('JavaScript: const, return, strings of three kinds, a // comment', kinds('const a = "x" + \'y\' + `z` // no', 'js') === 'kw:const str:"x" str:\'y\' str:`z` com:// no', kinds('const a = "x" + \'y\' + `z` // no', 'js'));
+const two = S.layout({ kind: 'code', a: 'sales |>\n  count(region)', b: 'SELECT COUNT(*)', cross: '', langs: ['r', 'sql'] }, measure, 'A.\n\nB.');
+const goes = function (langs, said) { return S.layout({ kind: 'code', a: 'x', b: 'y', cross: '', langs: langs }, measure, said).parts.join(' | '); };
+check('a board of two languages moves to the second one where he says its name', goes(['excel', 'dax'], 'In Excel it is SUMIFS. In DAX, a measure does it.') === 'In Excel it is SUMIFS. In | DAX, a measure does it.' && goes(['sql', 'r'], 'SQL returns rows, R too.') === 'SQL returns rows, | R too.', [goes(['excel', 'dax'], 'In Excel it is SUMIFS. In DAX, a measure does it.'), goes(['sql', 'r'], 'SQL returns rows, R too.')]);
+check('his own empty line comes before the name; without either it moves by the clock', goes(['excel', 'dax'], 'Excel first.\n\nThen this one, DAX.') === 'Excel first. | Then this one, DAX.' && goes(['excel', 'dax'], 'Both do it.') === '');
+check('about a slide: its steps, how low it reaches, and the parts of his text', (function () { const a = S.about({ kind: 'points', points: ['a', 'b', 'c'] }, '', measure), b = S.about({ kind: 'code', a: 'x', b: 'y', cross: '', langs: ['excel', 'dax'] }, 'In Excel. In DAX.', measure); return a.steps === 4 && a.foot > 200 && a.foot < 1720 && b.steps === 1 && b.parts.length === 2 && b.wide === true && !a.wide; })());
+check('two languages: each column has its own, with its name above the code', two.items.map(function (i) { return i.lang; }).filter(function (l) { return l; }).join() === 'r,sql' && two.items.filter(function (i) { return !i.tokens; }).map(function (i) { return i.lines[0]; }).join() === 'R,SQL'
+  && two.items.filter(function (i) { return !i.tokens; }).every(function (i, k) { return i.y + i.h <= two.items.filter(function (q) { return q.tokens; })[k].y + 1; }) && S.insideBoard(two), two.items.map(function (i) { return [i.lines, i.x, i.y]; }));
+check('code of his own has no name above it', S.layout({ kind: 'code', a: 'x', b: 'y', cross: '' }, measure, '').items.length === 2);
+const ct = S.layout({ kind: 'chart', rows: [{ label: 'a', value: 30, text: '30%' }, { label: 'b', value: 5 }] }, measure);
+check('a chart shows a number as he typed it', ct.items.some(function (i) { return i.lines && i.lines[0] === '30%'; }) && ct.texts.join('|') === '|a 30%|b 5', ct.texts);
 const lines5 = ['for (i in x)', '  s <- s + i', '=SUM(A1:A3)', 'let a = 1 in a', '', '"\'#//'];
 check('the tokens of a line put together are the line, letter for letter, in every language',
-  ['r', 'python', 'm', 'excel'].every(function (g) { return lines5.every(function (l) { return S.tokens(l, g).map(function (t) { return t.t; }).join('') === l; }); }));
+  ['r', 'python', 'm', 'excel', 'sql', 'dax', 'js'].every(function (g) { return lines5.every(function (l) { return S.tokens(l, g).map(function (t) { return t.t; }).join('') === l; }); }));
 check('the code board\'s columns carry their tokens and one language for A and B', ca.lang === 'r' && cb.lang === 'r' && ca.tokens.length === 2 && ca.tokens[0][0].t === 'for' && ca.tokens[0][0].c === 'kw', [ca.lang, ca.tokens && ca.tokens[0]]);
 check('every token colour reads on the board (contrast with its background at least 4.5)', Object.keys(S.CODE_COLORS).every(function (k) { return S.contrast(S.CODE_COLORS[k], S.BG) >= 4.5; }),
   Object.keys(S.CODE_COLORS).map(function (k) { return k + ' ' + S.contrast(S.CODE_COLORS[k], S.BG).toFixed(1); }));
@@ -258,6 +272,16 @@ async function main() {
 
   // 0.41: T08 a formula with its numbers: the formula, then the result in ACCENT (#F2B33D) on its own row.
   const s8 = { kind: 'scene', idea: 'x', recipe: 'T08', title: '', params: { formula: 'LR+ = 0.90 / 0.05', result: '18' }, cues: ['ratio', 'makes'], shows: ['', ''] };
+  // 0.63: a picture of the library: no cue words, its steps wait for his own words; and the small picture of the sheet
+  const p01 = { kind: 'scene', recipe: 'P01', title: 'Points for a post', params: { rows: [['like', 1], ['emoji', 5], ['comment', 30]].map(function (r) { return { label: r[0], value: r[1], text: String(r[1]) }; }), mark: 2 }, cues: [], shows: [], form: { pic: 'bars', v: {} } };
+  const pr = await js(`(async function(){ var said = 'A like is 1 point, an emoji 5, and a comment 30 points.', r = await QFSlides.render(${JSON.stringify(p01)}, { said: said });
+    var c = document.createElement('canvas'); c.width = 230; c.height = 306; var n = QFSlides.thumb(c, ${JSON.stringify(p01)}, said), d = c.getContext('2d').getImageData(0, 0, 230, 306).data, gold = 0; for (var i = 0; i < d.length; i += 4) if (d[i] > 220 && d[i + 1] > 150 && d[i + 2] < 90) gold++;
+    var code = document.createElement('canvas'); code.width = 400; code.height = 356; QFSlides.thumb(code, { kind: 'code', a: 'sales |>', b: 'SELECT *', cross: '', langs: ['r', 'sql'] }, ''); var e = code.getContext('2d').getImageData(0, 0, 400, 356).data, left = 0, right = 0;
+    for (var k = 0; k < e.length; k += 4) if (e[k] > 90) { if (k / 4 % 400 < 200) left++; else right++; }
+    return { steps: r.steps, texts: r.texts, engine: r.engine, n: n, gold: gold, left: left, right: right }; })()`);
+  check('a picture of the library is drawn one step a bar, its steps\' texts are his own words', pr.steps === 3 && pr.engine === 'kit' && /^A like/.test(pr.texts[0]) && /^emoji 5/.test(pr.texts[1]) && /^comment 30/.test(pr.texts[2]), pr);
+  check('the small picture of the sheet is the last step, in its colours', pr.n === 3 && pr.gold > 200, pr);
+  check('a small code board shows both columns', pr.left > 20 && pr.right > 20, pr);
   const r8 = await js(`(async function(){ var r = await QFSlides.render(${JSON.stringify(s8)}), out = [];
       for (var k = 0; k < r.pngs.length; k++) {
         var im = new Image(); await new Promise(function (ok) { im.onload = ok; im.src = r.pngs[k]; });
@@ -336,11 +360,16 @@ async function main() {
     sections: [{ kind: 'intro', text: 'Dzień dobry.', key: 'intro' }, { kind: 'middle', text: 'Trzy rzeczy.', key: 'sabc' }, { kind: 'outro', text: 'Do widzenia.', key: 'outro' }] };
   await js('sessionStorage.setItem("film.fsl1", ' + JSON.stringify(JSON.stringify(film)) + ')');
   await go('write.html?id=fsl1');
-  check('the slide panel is closed until "Slide 1" is tapped', (await js('document.getElementById("slidepanel-1").style.display')) === 'none');
+  // 0.63: "Slide 1" opens the pictures over the page (js/screens/pictures.js; pictures_test.js): a shelf, a picture, its blanks.
+  const shelf = function (name) { return js('[].filter.call(document.querySelectorAll(".shelves button"),function(b){return b.textContent===' + JSON.stringify(name) + '})[0].click()'); };
+  const card = function (name) { return js('(function(){var b=[].filter.call(document.querySelectorAll(".shelves + div button"),function(b){return b.textContent.replace("✓ ","")===' + JSON.stringify(name) + '})[0];b.click();return true})()'); };
+  const quiet = function (re) { return js('(function(){var b=[].filter.call(document.querySelectorAll(".quiet button"),function(b){return ' + re + '.test(b.textContent)})[0];return b.textContent})()'); };
+  const quietTap = function (re) { return js('[].filter.call(document.querySelectorAll(".quiet button"),function(b){return ' + re + '.test(b.textContent)})[0].click()'); };
+  check('the pictures are closed until "Slide 1" is tapped', (await js('document.getElementById("pics").hidden')) === true);
   await tap('Slide 1');
-  check('"Slide 1" opens the panel with the kind, starting at Auto', (await js('document.getElementById("slidepanel-1").style.display')) === '' && (await js('document.getElementById("slide-1").value')) === 'auto');
-  await js('(function(){var p=document.getElementById("slide-1");p.value="points";p.dispatchEvent(new Event("change"))})()');
-  await type('#sl1-points', 'Jeden\nDwa\nTrzy ąę');
+  check('"Slide 1" opens the pictures, the app\'s own choice from his text marked (0.34: one short line is a title)', (await js('document.getElementById("pics").hidden')) === false && (await quiet('/Let the app/')) === '✓ Let the app choose from my textTitle', await quiet('/Let the app/'));
+  await shelf('Words'); await card('Points');
+  await type('#f-rows-0-0', 'Jeden'); await type('#f-rows-1-0', 'Dwa'); await type('#f-rows-2-0', 'Trzy ąę');
   await sleep(1100);
   for (let i = 0; i < 40 && (await js('__calls.filter(function(c){return /slide\\.json text/.test(c)}).length')) === 0; i++) await sleep(250);
   const calls = await js('__calls');
@@ -350,29 +379,33 @@ async function main() {
   const sj = JSON.parse(await js('__files["films/fsl1/sabc/slide/slide.json"]'));
   check('slide.json names the kind, the steps and each step\'s text (his words as typed)', sj.kind === 'points' && sj.steps === 4 && JSON.stringify(sj.texts) === JSON.stringify(['', 'Jeden', 'Dwa', 'Trzy ąę']) && sj.engine === 'canvas', sj);
   check('a step is sent as a PNG data URL', /^data:image\/png;base64,/.test(await js('__files["films/fsl1/sabc/slide/step3.png"]')));
-  check('the Write screen shows a small preview of every step', (await js('document.querySelectorAll("#slideprev-1 img").length')) === 4 && /^4 steps$/.test(await js('document.getElementById("slideprev-1").textContent')), await js('document.getElementById("slideprev-1").textContent'));
-  check('next to "Slide 1" the row shows the last step small and the kind', (await js('document.querySelectorAll("#slidethumb-1 img").length')) === 1 && (await js('document.getElementById("slidestat-1").textContent')) === 'Points');
   const before = (await js('__calls')).length;
-  await type('#sl1-points', 'Jeden\nDwa\nTrzy ąę');
+  await type('#f-rows-2-0', 'Trzy ąę');
   await sleep(1100);
   check('an unchanged slide is not drawn again on the next save', (await js('__calls')).length === before, (await js('__calls')).slice(before));
-  await js('(function(){var p=document.getElementById("slide-1");p.value="auto";p.dispatchEvent(new Event("change"))})()');
-  check('0.34: Auto on the first section\'s one short line picks a title, and says so', (await js('document.getElementById("slidestat-1").textContent')) === 'Title' && /Picked from your text: Title/.test(await js('document.getElementById("slideauto-1").textContent')), await js('document.getElementById("slidestat-1").textContent'));
+  await tap('Done');
+  check('next to "Slide 1" the row shows the last step small and the picture\'s name', (await js('document.querySelectorAll("#slidethumb-1 img").length')) === 1 && (await js('document.getElementById("slidestat-1").textContent')) === 'Points');
+  await tap('Slide 1'); await tap('‹ All pictures'); await quietTap('/Let the app/');
+  check('0.34: Auto on the first section\'s one short line picks a title, and says so', (await js('document.getElementById("slidestat-1").textContent')) === 'Title' && /^Slide 1 is left to the app: Title\./.test(await js('document.getElementById("toast").textContent')), [await js('document.getElementById("slidestat-1").textContent'), await js('document.getElementById("toast").textContent')]);
   await type('#sec-1', 'To jest jedno zwykłe zdanie bez żadnej liczby w środku.');
-  check('Auto on one sentence with no number says the film shows the text card', (await js('document.getElementById("slidestat-1").textContent')) === 'No slide' && /text card/.test(await js('document.getElementById("slideauto-1").textContent')));
+  await tap('Slide 1');
+  check('Auto on one sentence with no number says the film shows no picture', (await js('document.getElementById("slidestat-1").textContent')) === 'No slide' && (await quiet('/Let the app/')) === '✓ Let the app choose from my textno picture', await quiet('/Let the app/'));
+  await tap('‹ Back');
   await type('#sec-1', 'Pierwsza rzecz.\nDruga rzecz.');
-  check('Auto on two lines of his text picks points, and says so', (await js('document.getElementById("slidestat-1").textContent')) === 'Points' && /Picked from your text: Points/.test(await js('document.getElementById("slideauto-1").textContent')));
+  await tap('Slide 1');
+  check('Auto on two lines of his text picks points, and says so', (await js('document.getElementById("slidestat-1").textContent')) === 'Points' && (await quiet('/Let the app/')) === '✓ Let the app choose from my textPoints', await quiet('/Let the app/'));
+  await tap('‹ Back');
   await js('__calls.length = 0');
   await sleep(1100);
   for (let i = 0; i < 40 && (await js('__calls.filter(function(c){return /slide\\.json text/.test(c)}).length')) === 0; i++) await sleep(250);
   const sa = JSON.parse(await js('__files["films/fsl1/sabc/slide/slide.json"]'));
   check('Save draws the picked points slide from his two lines, word for word', sa.kind === 'points' && JSON.stringify(sa.texts) === JSON.stringify(['', 'Pierwsza rzecz.', 'Druga rzecz.']), sa);
-  await js('(function(){var p=document.getElementById("slide-1");p.value="none";p.dispatchEvent(new Event("change"))})()');
+  await tap('Slide 1'); await quietTap('/No picture/');
   await sleep(1100);
   await sleep(800);
-  check('a slide set to None is removed on Save (the film shows the text card)', (await js('__calls')).slice(-1)[0] === 'json films/fsl1/sabc/slide/slide.json empty', (await js('__calls')).slice(-2));
-  await js('(function(){var p=document.getElementById("slide-1");p.value="number";p.dispatchEvent(new Event("change"))})()');
-  await type('#sl1-number', '95%');
+  check('"No picture, only my words" removes the slide on Save (the film shows the text card)', (await js('__calls')).slice(-1)[0] === 'json films/fsl1/sabc/slide/slide.json empty', (await js('__calls')).slice(-2));
+  await tap('Slide 1'); await shelf('Numbers'); await card('One number');
+  await type('#f-number', '95%'); await tap('Done');
   await js('__calls.length = 0');
   await tap('Make film');
   for (let i = 0; i < 40 && (await js('__calls.indexOf("make")')) < 0; i++) await sleep(250);
@@ -384,9 +417,8 @@ async function main() {
     sections: [{ kind: 'intro', text: 'Dzień dobry.', key: 'intro' }, { kind: 'middle', text: 'Najpierw pętla. Potem wektor.', key: 'scod' }, { kind: 'outro', text: 'Do widzenia.', key: 'outro' }] };
   await js('sessionStorage.setItem("film.fsl2", ' + JSON.stringify(JSON.stringify(film2)) + ')');
   await go('write.html?id=fsl2');
-  await tap('Slide 1');
-  await js('(function(){var p=document.getElementById("slide-1");p.value="code";p.dispatchEvent(new Event("change"))})()');
-  await type('#sl1-a', 'moja pętla');
+  await tap('Slide 1'); await shelf('Code'); await card('Your own code');
+  await type('#f-a', 'moja pętla');
   await js('window.__next = {changed: [{where: "A", what: "changed", was: "moja pętla", why: "a loop needs its body"}], a: "for (i in x) {\\n  s <- s + i\\n}", b: "sum(x)", cross: "Potem"}');
   await tap('☢️ Code 1');
   await sleep(300);
@@ -394,12 +426,13 @@ async function main() {
   const asked = await js('window.__asked');
   check('the request carries his section text word for word, and the code he already typed', asked.indexOf('Najpierw pętla. Potem wektor.') >= 0 && asked.indexOf('moja pętla') >= 0, asked);
   check('the request asks for lines of at most 18 characters and a cross word from his text', /18 characters/.test(asked) && /cross_word/.test(asked), asked);
-  check('before Accept his Code A is as he typed it', (await js('document.getElementById("sl1-a").value')) === 'moja pętla');
+  check('before Accept his Code A is as he typed it', (await js('document.getElementById("f-a").value')) === 'moja pętla');
   check('the answer shows the new A, B, cross word and what Gemini changed', /for \(i in x\)/.test(await js('document.getElementById("codeai-1").textContent')) && /a loop needs its body/.test(await js('document.getElementById("codeai-1").textContent')), await js('document.getElementById("codeai-1").textContent'));
   await js('__calls.length = 0');
   await tap('Accept code 1');
-  check('Accept puts A, B and the cross word in the slide fields', (await js('[document.getElementById("sl1-a").value, document.getElementById("sl1-b").value, document.getElementById("sl1-cross").value].join("|")')) === 'for (i in x) {\n  s <- s + i\n}|sum(x)|Potem',
-    await js('[document.getElementById("sl1-a").value, document.getElementById("sl1-b").value, document.getElementById("sl1-cross").value]'));
+  const code3 = function () { return js('["a","b","cross"].map(function(k){return document.getElementById("f-"+k).value}).join("|")'); };
+  check('Accept puts A, B and the cross word in their blanks', (await code3()) === 'for (i in x) {\n  s <- s + i\n}|sum(x)|Potem', await code3());
+  check('and says that the view moves on his cross words', /^The view moves to the second code when you say "Potem wektor\."\.$/.test(await js('document.querySelector(".picnote").textContent')), await js('document.querySelector(".picnote").textContent'));
   check('Accept leaves his section text untouched and the film is saved by itself ("Saving…")', (await js('document.getElementById("sec-1").value')) === 'Najpierw pętla. Potem wektor.' && (await js('document.getElementById("status").textContent')) === 'Saving…');
   await js('window.__next = {changed: [], a: "a_very_long_line_of_code(x)", b: "sum(x)", cross: "Then"}');
   await tap('☢️ Code 1');
@@ -408,14 +441,25 @@ async function main() {
   check('a line over 18 characters and a cross word not in his text are named under the answer', /Code A line 1 has 27 characters \(most 18\)/.test(bad) && /The word "Then" is not in your text/.test(bad), bad);
   check('such an answer cannot be accepted', (await js('(function(){var b=[].slice.call(document.querySelectorAll("button")).filter(function(x){return x.textContent==="Accept code 1"})[0];return !!b&&b.disabled})()')) === true);
   await tap('Reject code 1');
-  check('Reject keeps A, B and the cross word as they were and clears the answer', (await js('document.getElementById("sl1-a").value')) === 'for (i in x) {\n  s <- s + i\n}' && (await js('document.getElementById("sl1-cross").value')) === 'Potem' && (await js('document.getElementById("codeai-1").textContent')) === '');
+  check('Reject keeps A, B and the cross word as they were and clears the answer', (await code3()) === 'for (i in x) {\n  s <- s + i\n}|sum(x)|Potem' && (await js('document.getElementById("codeai-1").textContent')) === '');
   await sleep(1100);
   for (let i = 0; i < 40 && (await js('__calls.filter(function(c){return /scod\\/slide\\/slide\\.json text/.test(c)}).length')) === 0; i++) await sleep(250);
   const cj = JSON.parse(await js('__files["films/fsl2/scod/slide/slide.json"] || "{}"'));
   check('Save writes the code slide as one board and slide.json with its columns and his two parts',
     JSON.stringify((await js('__calls')).filter(function (c) { return /^(png|json) /.test(c); })) === JSON.stringify(['png films/fsl2/scod/slide/step0.png', 'json films/fsl2/scod/slide/slide.json text'])
     && cj.kind === 'code' && cj.steps === 1 && cj.columns === true && JSON.stringify(cj.parts) === JSON.stringify(['Najpierw pętla.', 'Potem wektor.']), [await js('__calls'), cj]);
-  check('the preview says the view moves from A to B on his cross words', /moves from A to B when you say "Potem wektor\."/.test(await js('document.getElementById("slideprev-1").textContent')), await js('document.getElementById("slideprev-1").textContent'));
+  // 0.63: he need not wait for Gemini: the answer finds him wherever he is on the page
+  await tap('Done');
+  await tap('Slide 1');
+  await js('window.__late = window.Android.geminiAsk; window.Android.geminiAsk = function(){ return "asking"; }');
+  await tap('☢️ Code 1'); await tap('Done');
+  await js('window.onGemini({t:"done",task:"columns",by:"Answered by gemini-3.5-flash.",answer:JSON.stringify({changed:[],a:"x <- 1",b:"y <- 2",cross:"Potem"})})'); await sleep(60);
+  check('an answer that comes when he has left the code says so on the page', /^☢️ Code for slide 1 is here\./.test(await js('document.getElementById("toast").textContent')), await js('document.getElementById("toast").textContent'));
+  await tap('See it'); await sleep(60);
+  check('and "See it" shows it beside his code, which is as he left it', /x <- 1/.test(await js('document.getElementById("codeai-1").textContent')) && (await code3()) === 'for (i in x) {\n  s <- s + i\n}|sum(x)|Potem', await js('document.getElementById("codeai-1").textContent'));
+  await tap('Reject code 1'); await tap('☢️ Code 1'); await tap('Done');
+  await js('window.onGemini({t:"error",task:"columns",message:"No internet."})'); await sleep(60);
+  check('an error that comes then is told, and nothing waits', (await js('document.getElementById("toast").textContent')) === '☢️ Code for slide 1: No internet.', await js('document.getElementById("toast").textContent'));
 
   ws.close(); proc.kill(); server.close();
   try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) {}

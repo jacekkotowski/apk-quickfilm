@@ -124,6 +124,13 @@ public class T {
         eq("a saved film loads back with its Polish letters", json, Films.load(root, "f1"));
         eq("the film file is UTF-8", pl.getBytes(StandardCharsets.UTF_8).length + 12, new File(root, "films/f1.json").length());
         eq("a film that is not there loads as empty", "", Films.load(root, "f9"));
+        // 0.63: a full phone (/dev/full: every write says "No space left on device")
+        if (new File("/dev/full").exists()) {
+            Files.createSymbolicLink(new File(root, "films/f1.json.part").toPath(), new File("/dev/full").toPath());
+            eq("a phone without room says so in words", "error:the phone is full", Films.save(root, "f1", json + " "));
+            eq("and the film saved before is still whole", json, Films.load(root, "f1"));
+            new File(root, "films/f1.json.part").delete();
+        }
         eq("loading a bad id is an error", "error:bad id", Films.load(root, "../x"));
         Films.save(root, "f0", "{}");
         eq("the list holds every saved film, sorted", "[\"f0\",\"f1\"]", Films.list(root));

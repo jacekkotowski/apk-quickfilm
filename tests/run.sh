@@ -29,6 +29,12 @@ node tests/js/reading_test.js
 # 0.60: making the film: what is said and where, the finished film found again, the phone kept awake, a page taken away.
 node tests/js/making_test.js
 node tests/js/slides_test.js
+# 0.63: the library of pictures: the plots, the code templates (each one run for real by tests/codes/run.py; ran.json), what
+# fits his words and what a filled form draws, and the screen "Slide N" opens.
+node tests/js/plots_test.js
+node tests/js/codes_test.js
+node tests/js/library_test.js
+node tests/js/pictures_test.js
 # 0.39: the slide kit (the desktop's frame rules and names) and recipes T02, T05, T07; stills in tests/out/kit-*.png.
 node tests/js/kit_test.js
 # 0.40: ☢️ Slides, Gemini's scene spec checked by rules (numbers from his text or computed, cue words in order, the frame).

@@ -1,6 +1,7 @@
 #!/bin/bash
 # Runs inside the emulator job: installs the APK, opens Films, New film, records every section, plays every take, makes the film.
-# Pictures: smoke.png (start), smoke_films.png, smoke_write.png, smoke_count.png, smoke_record.png, smoke_part.png. logcat.txt is the log.
+# Pictures: smoke.png (start), smoke_films.png, smoke_write.png, smoke_pictures.png (the pictures "Slide 1" opens), smoke_fill.png
+# (the blanks of one), smoke_count.png, smoke_record.png, smoke_part.png. logcat.txt is the log.
 cd "$(dirname "$0")/.."
 # Every call of adb. A dead emulator must not hang the job: when a call has taken all its 90 s and the emulator has gone, the
 # run ends there (0.58's try 1 and a trial of 0.61 waited 24 and 23 minutes in such calls, 90 s each).
@@ -167,20 +168,6 @@ tap_text() {
   adb shell cat /sdcard/ui.xml | sed 's/></>\n</g' | grep -o 'text="[^"]\+"[^>]*bounds="[^"]*"' | sed 's/ resource-id.*bounds=/ /' | head -40
   return 1
 }
-# Opens a <select> (by its aria-label $1) and taps its option $2. The list is another window: a swipe does not help
-# there, and a tap that came while the page still moved opens nothing, so the select is tapped again (0.59's run 1:
-# "Slide: Points" never came).
-pick_option() {
-  for k in 1 2 3; do
-    tap_text "$1" || return 1
-    for i in 1 2 3 4; do
-      sleep 2; P=$(find_text "$2" | tr -d "\r")
-      if [ -n "$P" ] && [ "$P" != "up" ]; then adb shell input tap $P; return 0; fi
-    done
-    echo "$1: its list did not show $2 (try $k)"
-  done
-  return 1
-}
 # Waits until logcat holds this text (at most $2 seconds).
 wait_log() {
   for i in $(seq 1 $(( $2 / 3 ))); do
@@ -233,51 +220,50 @@ type_into sec-0 "Hello.%sThis%sis%sthe%sintro%sof%sthe%stest%sfilm.%sIt%shas%sth
 to_top
 type_into sec-2 "And%sthis%sis%sthe%soutro.%sThank%syou%sfor%swatching." || rc=1
 to_top
-# 0.14: section 1 (a voice take) gets a Points slide of three points, typed into its field (now the 4th; the outro is
-# the 5th), one line each. Make film draws it (Canvas 2D), Maker shows its steps; tests/slide_seen.py checks the pixels.
-# 0.28: the kind and its fields are in a panel that the button "Slide 1" opens.
-# The WebView shows the <select> by its aria-label ("Slide of section 1", 0.14's run: "Slide: None" was never on
-# screen); tapping it opens Android's list of the options, where "Slide: Points" is tapped.
-# 0.31.2: by the field's own id (the WebView gives a node its HTML id as resource-id), not "the 4th field on screen":
-# 0.31.1's second run had scrolled the title off the top, the 4th field was the outro, and the points went there.
-# 0.38.1: seek_id scrolls both ways (the outro's field sec-2 comes after it); no fallback to another field.
-# 0.59: in 6 of 19 tries (0.47 to 0.59) a choice was saved but the points field never came into uiautomator's list. So the
-# log says what that list has after the choice (slide_shown), and the choice is made again. 0.60: and the page itself is
-# asked; when it has the field, only the list is wrong: the field gets the focus there and the points are typed as before.
+# 0.14: section 1 (a voice take) gets a Points slide of three points. Make film draws it (Canvas 2D), Maker shows its
+# steps; tests/slide_seen.py checks the pixels. 0.63: "Slide 1" opens the pictures over the whole page (the page behind is
+# inert: none of its nodes is in uiautomator's list, so there is no bar to look out for); the shelf "Words", the picture
+# "Points", then its blanks, each a field with its own id (f-rows-0-0, ...). Enter goes to the next blank.
+# Kept from before: a field is found by its id, never "the 4th field" (0.31.1 typed the points into the outro); in 6 of 19
+# tries the list lacked a field that the page had (0.59), so the page itself is asked then; and only the right field
+# counts at the end (0.36 typed the points into the film's title and passed).
 slide_shown() {
   adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
-  adb shell cat /sdcard/ui.xml | tr -d '\r' | sed 's/></>\n</g' | grep -E 'resource-id="(slidestat-1|slide-1|sl1-[a-z]*)"' \
+  adb shell cat /sdcard/ui.xml | tr -d '\r' | sed 's/></>\n</g' | grep -E 'resource-id="(slidestat-1|pics-main|f-[a-z0-9-]*)"' \
     | sed -n 's/.* text="\([^"]*\)".*resource-id="\([^"]*\)".*bounds="\([^"]*\)".*/\2 "\1" \3;/p' | tr '\n' ' '
 }
-if tap_text "Slide 1" && sleep 2; then
+if tap_text "Slide 1" && sleep 2 && tap_text "Words" && sleep 2; then
+  adb exec-out screencap -p > smoke_pictures.png
   P=""
   for n in 1 2 3; do
-    pick_option "Slide of section 1" "Slide: Points" || break
+    tap_text "Points" || break
     sleep 2
-    echo "Slide: Points picked (try $n). On the page: $(slide_shown)"
-    P=$(seek_id sl1-points sec-2 | tr -d "\r"); [ -n "$P" ] && break
-    ASK=$(page js "(function(){var f=document.getElementById('sl1-points'),s=document.getElementById('slide-1');if(!f)return 'no field, the choice is '+(s&&s.value);f.scrollIntoView({block:'center'});f.focus();return 'focused, '+Math.round(f.getBoundingClientRect().height)+' px high'})()")
+    echo "Points tapped (try $n). On the screen: $(slide_shown)"
+    P=$(seek_id f-rows-0-0 pics-main | tr -d "\r"); [ -n "$P" ] && break
+    ASK=$(page js "(function(){var f=document.getElementById('f-rows-0-0');if(!f)return 'no field, '+document.querySelector('.picshead b').textContent;f.scrollIntoView({block:'center'});f.focus();return 'focused, '+Math.round(f.getBoundingClientRect().height)+' px high'})()")
     echo "The page itself says: $ASK"
     case "$ASK" in focused*) P=focused; break ;; esac
-    to_top
   done
   if [ -n "$P" ]; then
     [ "$P" = focused ] || adb shell input tap $P; sleep 1
-    adb shell input text "First%spoint"; adb shell input keyevent 66
-    adb shell input text "Second%spoint"; adb shell input keyevent 66
-    adb shell input text "Third%spoint"; hide_keyboard; sleep 2
+    adb shell input text "First%spoint"; adb shell input keyevent 66; sleep 1
+    adb shell input text "Second%spoint"; adb shell input keyevent 66; sleep 1
+    adb shell input text "Third%spoint"; sleep 1; adb exec-out screencap -p > smoke_fill.png
+    hide_keyboard; sleep 2
     adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
-    # 0.37: only the field with resource-id sl1-points counts. 0.36's run 1 typed the points into the film's title
-    # ("Untitled filFirst point...m") and this check passed it, because it only refused the intro and outro fields.
     PT=$(adb shell cat /sdcard/ui.xml | sed 's/></>\n</g' | grep 'class="android.widget.EditText"' | grep "Third point" | head -1)
-    if [ -z "$PT" ] && [ "$P" = focused ] && page js "document.getElementById('sl1-points').value" | grep -q "Third point"; then PT='resource-id="sl1-points"'; fi
+    if [ -z "$PT" ] && page js "document.getElementById('f-rows-2-0').value" | grep -q "^Third point$"; then PT='resource-id="f-rows-2-0"'; fi
     case "$PT" in
-      "") echo "The points did not reach their field"; rc=1 ;;
-      *'resource-id="sl1-points"'*) echo "The points are in their field" ;;
+      "") echo "The points did not reach their blanks. On the screen: $(slide_shown)"; rc=1 ;;
+      *'resource-id="f-rows-2-0"'*) echo "The points are in their blanks" ;;
       *) echo "The points went into another text field (id $(echo "$PT" | sed -n 's/.*resource-id="\([^"]*\)".*/\1/p')): $(echo "$PT" | sed -n 's/.* text="\([^"]*\)".*/\1/p')"; rc=1 ;;
     esac
-  else echo "The points field was not found"; rc=1; fi
-else echo "The slide picker was not found"; rc=1; fi
+    if tap_text "Done" && sleep 2; then
+      echo "After Done: $(slide_shown)"
+      slide_shown | grep -q 'slidestat-1 "Points"' || page js "document.getElementById('slidestat-1').textContent" | grep -q "^Points$" || { echo "Section 1 does not have the Points slide"; rc=1; }
+    else rc=1; fi
+  else echo "The first blank of Points was not found"; rc=1; fi
+else echo "The pictures of section 1 did not open"; rc=1; fi
 to_top
 # Steps 2 and 3, the whole chain: a take of every kind is recorded, each one is played in the app's own player
 # (the page logs "QF play ok" or "QF play error"), the film is made, played in the app, and checked with ffprobe and a

@@ -20,11 +20,16 @@
   function status(text, cls) { var s = $('status'); s.textContent = text; s.className = 'count ' + (cls || ''); }
   // 0.35: no Save button. Every change is saved by itself AUTOSAVE_MS after the last one (and before Record, Make film,
   // Export and leaving the page); the slides are drawn then, as Save drew them before.
-  var AUTOSAVE_MS = 800, saveTimer = null;
+  // 0.63: when it cannot be saved (a full phone) the app says so and tries again by itself.
+  var AUTOSAVE_MS = 800, AGAIN_MS = 3000, saveTimer = null, unsaved = false;
   function touchDirty() {
     dirty = true; status('Saving…', ''); ok(); if (!undoing) toast(); if (took) tally();
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(function () { saveTimer = null; if (!dirty) return; try { save(); drawSlides().catch(fail); } catch (e) { fail(e); } }, AUTOSAVE_MS);
+    saveTimer = setTimeout(function again() {
+      saveTimer = null; if (!dirty) return;
+      try { save(); if (unsaved) { unsaved = false; ok(); } drawSlides().catch(fail); }
+      catch (e) { unsaved = true; fail(e.message + (/phone is full/.test(e.message) ? '. Make room: the app keeps trying.' : '. The app keeps trying.')); status('Not saved', 'over'); saveTimer = setTimeout(again, AGAIN_MS); }
+    }, AUTOSAVE_MS);
   }
 
   // ---- the numbers: only counts and colours, the text is untouched. 0.60: whole seconds, and a section's share only
@@ -65,7 +70,7 @@
     $('shade').hidden = false;
   }
   $('shade').addEventListener('click', function (e) { if (e.target === $('shade')) closeSheet(); });
-  window.onBack = function () { var open = !$('shade').hidden; if (open) closeSheet(); return open; };   // the phone's BACK (MainActivity)
+  window.onBack = function () { var open = !$('shade').hidden; if (open) closeSheet(); return open || pics.onBack(); };   // the phone's BACK (MainActivity)
   function under(e) { window.scrollBy(0, e.getBoundingClientRect().top - topBar() - 8); }
   // Too long: one button, two ways. By hand: the section furthest over its share opens with the cursor where the extra words begin.
   $('b-cut').addEventListener('click', function () {
@@ -80,11 +85,12 @@
   });
   // ---- 0.59: "Section 1 split. Undo" for UNDO_MS, gone with the next change ----
   var UNDO_MS = 10000, undoing = false, toastTimer = null;
-  function toast(text, before) {
+  function toast(text, before, act) {
     var box = $('toast'); clearTimeout(toastTimer); box.textContent = ''; box.hidden = !text;
     if (!text) return;
     box.appendChild(el('span', '', text));
     if (before) box.appendChild(btn('Undo', '', function () { try { film = F.fromJSON(before); toast(); touchDirty(); renderSections(); ok(); log('QF undo'); } catch (e) { fail(e); } }));
+    if (act) box.appendChild(btn(act.text, '', function () { toast(); act.fn(); }));
     toastTimer = setTimeout(function () { toast(); }, UNDO_MS);
   }
   function changed(text, before) {
@@ -157,22 +163,19 @@
       card.appendChild(ta);
       var ov = el('div', 'overtext'); card.appendChild(ov);
       card.appendChild(editRow(i, card, ta));
-      // One row: Record, "✓ take 2" / "not recorded", and on the right the slide: "Slide N",
-      // its kind and its last step small (0.35; the camera is chosen on the Record screen). 0.32: fingers on the header.
+      // One row: Record, "✓ take 2" / "not recorded", and on the right the slide: "Slide N", the name of its picture and
+      // its last step small (0.35; the camera is chosen on the Record screen). 0.32: fingers on the header.
       var bar = recordRow(i);
       bar.className = 'bar ctl';
       card.appendChild(bar);
       card.appendChild(staleRow(i));
       if (i > 0 && i < n - 1) {
-        var sb = slideBox(i, card), open = sb.querySelector('.slideopen');
-        if (open) bar.appendChild(open);
-        else { var ck = el('span', 'slidekind', P.CAMERA_NAME[cameraOf(s)]); bar.appendChild(ck); }
+        bar.appendChild(cameraOf(s) === 'none' ? slideHead(i) : el('span', 'slidekind', P.CAMERA_NAME[cameraOf(s)]));   // a camera section shows its own picture
         fingers(card, head, i, bar);   // 0.32: move by the header, swipe right to remove
-        card.appendChild(sb);
       }
       box.appendChild(card);
       areas.push(ta); cards.push(card); counts.push(cnt); overs.push(ov);
-      grow(ta); takeStat(i);
+      grow(ta); takeStat(i); slideStat(i);
     });
     refreshNumbers(); tally();
   }
@@ -256,166 +259,52 @@
     bar.appendChild(el('span', 'grow'));
     return bar;
   }
-  // ---- slide (0.14): a voice section (camera None) may have a template instead of the text card. 0.28: Auto (the
-  // default) picks it from his text (film.js autoSlide); the kind and its fields sit in a panel that "Slide N" opens,
-  // so the page shows one row per section. Next to the button: what the film will show, and the last step small. ----
-  var KIND_NAME = { auto: 'Auto', none: 'None', photo: 'Photo', title: 'Title', points: 'Points', number: 'Number', code: 'Code', chart: 'Chart', diagram: 'Diagram', scene: '☢️ Idea' };
-  function field(box, id, labelText, value, multi, onInput) {
-    var lab = el('label', '', labelText); lab.setAttribute('for', id);
-    var f = multi ? el('textarea') : el('input'); f.id = id; if (!multi) f.type = 'text';
-    f.value = value; if (multi) f.style.minHeight = '80px';
-    f.addEventListener('input', function () { onInput(f.value); });
-    box.appendChild(lab); box.appendChild(f); return f;
-  }
-  var openSlide = {};   // section key -> its panel is open
-  // What the section will show, in a few words: "Auto: Points", "Auto: no slide", "Chart", "None", "Photo".
+  // ---- slide (0.14): a voice section (camera None) may show a picture instead of the text card. 0.28: without a word from
+  // him it is picked from his text (film.js autoSlide). 0.63: "Slide N" opens the pictures over the page (pictures.js, below):
+  // he chooses one and fills its blanks. The card's row says what the film will show, or what a picture still needs. ----
+  var L = window.QFLibrary;
   function slideStat(i) {
-    var s = film.sections[i], st = $('slidestat-' + i);
+    var s = film.sections[i], st = $('slidestat-' + i), th = $('slidethumb-' + i);
     if (!st || !s) return;
-    var o = F.slideOf(s, film), auto = !s.photo && !s.slide && !s.noSlide;
-    // 0.35: the kind only, small ("Points", "Title", "No slide"); "Auto:" is said inside the panel.
-    st.textContent = s.photo ? 'Photo' : auto ? (o.slide ? KIND_NAME[o.slide.kind] : 'No slide') : s.noSlide ? 'No slide' : KIND_NAME[s.slide.kind];
-    st.title = auto ? 'Auto: picked from your text' : '';
-    var why = $('slideauto-' + i);
-    if (why) why.textContent = !auto ? '' : o.slide ? 'Picked from your text: ' + KIND_NAME[o.slide.kind] + '. Choose a kind to change it.'
-      : 'Your text has no lines, arrows, "name: number" lines or a single number, so the film shows the text card. Choose a kind to make a slide.';
-    var th = $('slidethumb-' + i), r = previews[s.key];
-    if (th) { th.textContent = ''; if (r && r.pngs.length) { var im = el('img'); im.src = r.pngs[r.pngs.length - 1]; im.alt = ''; im.className = r.columns ? 'thumb board' : 'thumb'; th.appendChild(im); } else th.appendChild(el('span', 'none')); }
+    var o = F.slideOf(s, film), w = s.fill ? L.read({ form: s.fill }) : null, n = w ? L.missing(w.pic, w.v).length : 0, r = previews[s.key];
+    st.textContent = w ? (n ? n + (n === 1 ? ' blank' : ' blanks') : 'not ready') : s.photo ? 'Photo' : o.slide ? L.nameOf(o.slide) : 'No slide';
+    st.className = 'slidekind' + (w ? ' todo' : '');
+    st.title = w ? L.pic(w.pic).name + ' is not filled in yet' : o.auto && o.slide ? 'Picked from your text' : '';
+    th.textContent = '';
+    if (r && r.pngs.length) { var im = el('img', r.columns ? 'thumb board' : 'thumb'); im.src = r.pngs[r.pngs.length - 1]; im.alt = ''; th.appendChild(im); } else th.appendChild(el('span', 'none'));
   }
-  // 0.35: the panel opens under the card and closes with "Slide N" or with "Done N" at its bottom; closing puts the
-  // card's header back where it was on the screen when the panel opened (at least under the top bar), so the page
-  // does not land on later sections.
-  var headAt = {};   // section key -> the header's top on the screen when its panel opened
   function topBar() { var t = $('top'); return t ? Math.ceil(t.getBoundingClientRect().height) : 0; }
-  function slideBox(i, card) {
-    var s = film.sections[i], box = el('div', 'slidebox'), lab = F.label(film, i);
-    if (cameraOf(s) !== 'none') return box;   // a camera section shows its own picture
-    var sl = s.slide, kind = s.photo ? 'photo' : sl ? sl.kind : s.noSlide ? 'none' : 'auto';
-    var panel = el('div', 'slidepanel'); panel.id = 'slidepanel-' + i;
-    var head = el('span', 'slideopen');
-    function toggle(open) {
-      var h = card ? card.querySelector('.head') : null;
-      if (open && h) headAt[s.key] = h.getBoundingClientRect().top;
-      openSlide[s.key] = open; panel.style.display = open ? '' : 'none'; openBtn.className = open ? 'on' : 'alt';
-      openBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
-      if (!open && h) {
-        var want = Math.max(topBar(), headAt[s.key] != null ? headAt[s.key] : topBar());
-        window.scrollBy(0, h.getBoundingClientRect().top - want);
-      }
-    }
-    var openBtn = btn('Slide ' + lab, openSlide[s.key] ? 'on' : 'alt', function () { toggle(!openSlide[s.key]); });
-    openBtn.setAttribute('aria-expanded', openSlide[s.key] ? 'true' : 'false');
-    var stat = el('span', 'slidekind'); stat.id = 'slidestat-' + i;
-    var thumb = el('span', 'slidethumb'); thumb.id = 'slidethumb-' + i;
-    stat.addEventListener('click', function () { toggle(!openSlide[s.key]); });
-    thumb.addEventListener('click', function () { toggle(!openSlide[s.key]); });
-    head.appendChild(openBtn); head.appendChild(stat); head.appendChild(thumb);
-    box.appendChild(head);
-    panel.style.display = openSlide[s.key] ? '' : 'none';
-    box.appendChild(panel);
-    var pick = el('select'); pick.id = 'slide-' + i; pick.setAttribute('aria-label', 'Slide of section ' + lab);
-    // 0.40: "☢️ Idea" (a scene made by ☢️ Slides) is listed only while the section has one: it cannot be made by hand.
-    Object.keys(KIND_NAME).forEach(function (k) { if (k === 'scene' && kind !== 'scene') return; var o = el('option', '', 'Slide: ' + KIND_NAME[k]); o.value = k; if (k === kind) o.selected = true; pick.appendChild(o); });
-    panel.appendChild(pick);
-    var autoWhy = el('div', 'small'); autoWhy.id = 'slideauto-' + i; panel.appendChild(autoWhy);
-    var fields = el('div'), problems = el('div', 'overtext slideprob');
-    // The fields are text boxes; what is parsed from them is saved in the film. A chart or diagram line that does not parse is named, and not saved.
-    function put(next) {
-      try { F.setSlide(film, i, next); touchDirty(); } catch (e) { fail(e); return; }
-      if ($('sec-' + i)) placeholderOf($('sec-' + i), i);
-      var cur = film.sections[i].slide, msg = F.slideProblems(cur);
-      if (cur && cur.kind === 'chart') msg = msg.concat(F.parseChart(chartText).bad.map(function (b) { return 'Line ' + b.line + ' is not "name: value": ' + b.text; }));
-      if (cur && cur.kind === 'diagram') msg = msg.concat(F.parseDiagram(diagramText).bad.map(function (b) { return 'Line ' + b.line + ' is not "A -> B": ' + b.text; }));
-      problems.textContent = msg.join(' ');
-      slideStat(i);
-    }
-    var chartText = sl && sl.kind === 'chart' ? sl.rows.map(function (r) { return r.label + ': ' + r.value; }).join('\n') : '';
-    var diagramText = sl && sl.kind === 'diagram' ? sl.edges.map(function (e) { return e.from + ' -> ' + e.to; }).join('\n') : '';
-    function build() {
-      fields.textContent = ''; var p = 'sl' + i + '-', cur = film.sections[i].slide || {};
-      if (kind === 'photo') { photoFields(i, fields); problems.textContent = ''; return; }
-      if (kind === 'title') {
-        field(fields, p + 'title', 'Title', cur.title || '', false, function (v) { cur.title = v; put({ kind: 'title', title: cur.title || '', subtitle: cur.subtitle || '' }); });
-        field(fields, p + 'subtitle', 'Subtitle', cur.subtitle || '', false, function (v) { cur.subtitle = v; put({ kind: 'title', title: cur.title || '', subtitle: cur.subtitle || '' }); });
-      } else if (kind === 'points') {
-        field(fields, p + 'points', 'Points (one per line, 2 to 5)', (cur.points || []).join('\n'), true, function (v) { put({ kind: 'points', points: v.split('\n').filter(function (x) { return x.trim(); }) }); });
-      } else if (kind === 'number') {
-        field(fields, p + 'number', 'Number', cur.number || '', false, function (v) { cur.number = v; put({ kind: 'number', number: cur.number || '', caption: cur.caption || '' }); });
-        field(fields, p + 'caption', 'Caption', cur.caption || '', false, function (v) { cur.caption = v; put({ kind: 'number', number: cur.number || '', caption: cur.caption || '' }); });
-      } else if (kind === 'code') {
-        var upd = function () { put({ kind: 'code', a: cur.a || '', b: cur.b || '', cross: cur.cross || '' }); };
-        field(fields, p + 'a', 'Code A (lines up to ' + F.CODE_MAX + ' characters)', cur.a || '', true, function (v) { cur.a = v; upd(); });
-        field(fields, p + 'b', 'Code B', cur.b || '', true, function (v) { cur.b = v; upd(); });
-        field(fields, p + 'cross', 'Word where the view moves from A to B', cur.cross || '', false, function (v) { cur.cross = v; upd(); });
-        var bar = el('div', 'bar'); bar.appendChild(btn('☢️ Code ' + F.label(film, i), 'alt', function () { askCode(i); })); fields.appendChild(bar);
-        var cout = el('div'); cout.id = 'codeai-' + i; fields.appendChild(cout);
-      } else if (kind === 'scene') {
-        fields.appendChild(el('div', 'small', 'Made by ☢️ Slides: ' + (cur.idea || '') + ' Choose another kind to replace it.'));
-        (cur.cues || []).forEach(function (c, k) { fields.appendChild(el('div', 'small', 'Step ' + (k + 1) + ' on "' + c + '"' + ((cur.shows || [])[k] ? ': ' + cur.shows[k] : ''))); });
-      } else if (kind === 'chart') {
-        field(fields, p + 'rows', 'Lines "name: value"', chartText, true, function (v) { chartText = v; put({ kind: 'chart', rows: F.parseChart(v).rows }); });
-      } else if (kind === 'diagram') {
-        field(fields, p + 'edges', 'Lines "A -> B"', diagramText, true, function (v) { diagramText = v; put({ kind: 'diagram', edges: F.parseDiagram(v).edges }); });
-      }
-      var cs = film.sections[i].slide;
-      problems.textContent = F.slideProblems(cs).join(' ');
-      slideStat(i);
-    }
-    pick.addEventListener('change', function () {
-      var old = film.sections[i].slide;
-      if (pick.value === 'scene' && !(old && old.kind === 'scene')) { pick.value = kind; return; }   // the scene he left is gone
-      kind = pick.value;
-      if (kind === 'photo') { F.setPhoto(film, i, film.sections[i].photo || { move: 'auto' }); touchDirty(); build(); return; }
-      if (film.sections[i].photo) F.setPhoto(film, i, null);
-      if (kind === 'auto') F.setSlide(film, i, null);
-      else if (kind === 'none') F.setSlide(film, i, { kind: 'none' });
-      else if (!old || old.kind !== kind) F.setSlide(film, i, { kind: kind });
-      touchDirty(); build();
-    });
-    var prev = el('div', 'slideprev'); prev.id = 'slideprev-' + i;
-    panel.appendChild(fields); panel.appendChild(problems); panel.appendChild(prev);
-    var done = el('div', 'bar'); done.appendChild(btn('Done ' + lab, '', function () { toggle(false); })); panel.appendChild(done);
-    showPreview(prev, s.key);
-    // The panel is not in the page yet: slideStat finds its parts by id once renderSections has added the card.
-    build();
-    setTimeout(function () { slideStat(i); }, 0);
-    return box;
+  function slideHead(i) {
+    var head = el('span', 'slideopen'), stat = el('span', 'slidekind'), thumb = el('span', 'slidethumb');
+    stat.id = 'slidestat-' + i; thumb.id = 'slidethumb-' + i;
+    head.appendChild(btn('Slide ' + F.label(film, i), 'alt', function () { pics.open(i); }));
+    [stat, thumb].forEach(function (e) { e.addEventListener('click', function () { pics.open(i); }); head.appendChild(e); });
+    return head;
   }
-
   // ---- photo (0.21): a voice section may show a photo, moved as on the desktop (Moves.java). The phone copies the picked or
-  // taken photo to films/<film>/<key>/photo.jpg (upright, resized) and answers window.onPhoto({t: set|cancel|error, key}). ----
+  // taken photo to films/<film>/<key>/photo.jpg (upright, resized) and answers window.onPhoto({t: set|cancel|error, key}).
+  // 0.63: the section shows it once the phone has it; choosing and the move are in the pictures. ----
   var MOVE_NAME = { auto: 'Auto', push_in: 'Push in', pull_out: 'Pull out', pan_left: 'Pan left', pan_right: 'Pan right', tilt_up: 'Tilt up',
     tilt_down: 'Tilt down', drift_left: 'Drift left', drift_right: 'Drift right', rise: 'Rise (a tall photo)', static: 'Static' };
-  var photoSeen = {};   // key -> a number that changes when the phone kept a new photo (the picture is re-read)
-  function photoFields(i, box) {
-    var s = film.sections[i], lab = F.label(film, i), bar = el('div', 'bar');
-    function ask(how) {
-      var has = !!(window.Android && window.Android[how]), m = $('photoprev-' + i);
-      if (!has) { if (m) m.textContent = 'Photos need the phone.'; return; }
-      var r = String(window.Android[how](film.id, s.key));
-      if (r.indexOf('error:') === 0 && m) { m.textContent = 'The photo was not kept: ' + r.slice(6); }
-    }
-    bar.appendChild(btn('Gallery ' + lab, 'alt', function () { ask('photoPick'); }));
-    bar.appendChild(btn('Take photo ' + lab, 'alt', function () { ask('photoTake'); }));
-    box.appendChild(bar);
-    var mv = el('select'); mv.id = 'move-' + i; mv.setAttribute('aria-label', 'Move of the photo of section ' + lab);
-    F.PHOTO_MOVES.forEach(function (k) { var o = el('option', '', 'Move: ' + MOVE_NAME[k]); o.value = k; if (k === (s.photo && s.photo.move)) o.selected = true; mv.appendChild(o); });
-    mv.addEventListener('change', function () { F.setPhoto(film, i, { move: mv.value }); touchDirty(); });
-    box.appendChild(mv);
-    var prev = el('div', 'slideprev'); prev.id = 'photoprev-' + i; box.appendChild(prev);
-    showPhoto(i);
-  }
-  function showPhoto(i, note) {
-    var box = $('photoprev-' + i), s = film.sections[i];
-    if (!box || !s) return;
-    box.textContent = '';
-    if (!window.Android) { box.appendChild(el('div', 'small', 'Photos need the phone.')); return; }
-    var im = el('img'); im.alt = 'Photo of section ' + F.label(film, i); im.style.width = '64px'; im.style.height = '114px'; im.style.objectFit = 'cover'; im.style.border = '1px solid #4a5868';
-    var msg = el('div', 'small' + (note ? ' bad' : ''), note || '');
-    im.addEventListener('error', function () { im.style.display = 'none'; if (!note) msg.textContent = 'No photo yet: Gallery or Take photo.'; });
-    im.src = 'takes/' + encodeURIComponent(film.id) + '/' + encodeURIComponent(s.key) + '/photo.jpg?v=' + (photoSeen[s.key] || 0);
-    box.appendChild(im); box.appendChild(msg);
-  }
+  var photoSeen = {};   // key -> a number that changes when the phone kept a new photo (the picture is read again)
+  var pics = window.QFPictures.make({
+    box: $('pics'), behind: [document.querySelector('.wrap'), $('dock')], film: function () { return film; }, log: log,
+    changed: function () { touchDirty(); },
+    closed: function (i, text, before) {
+      slideStat(i); placeholderOf(areas[i], i); refreshNumbers(); takeStat(i); tally();
+      if (text) toast(text, before);
+    },
+    photo: {
+      moves: MOVE_NAME,
+      url: function (s) { return 'takes/' + encodeURIComponent(film.id) + '/' + encodeURIComponent(s.key) + '/photo.jpg?v=' + (photoSeen[s.key] || 0); },
+      ask: function (how, s) {
+        if (!(window.Android && window.Android[how])) return 'Photos need the phone.';
+        var r = String(window.Android[how](film.id, s.key));
+        return r.indexOf('error:') === 0 ? 'The photo was not kept: ' + r.slice(6) : '';
+      }
+    },
+    code: codeBox
+  });
   // ---- the cover (0.25): his picture for the film's first 2.0 s, picked or taken like a photo, kept by the phone as
   // films/<film>/cover/photo.jpg (the same window.onPhoto answer, key "cover"). ----
   function renderCover() {
@@ -453,45 +342,34 @@
       return;
     }
     if (i < 0) return;
-    if (ev.t === 'set') { photoSeen[ev.key] = (photoSeen[ev.key] || 0) + 1; showPhoto(i); log('QF photo kept ' + ev.key + ' ' + ev.w + 'x' + ev.h); }
-    else if (ev.t === 'error') { showPhoto(i, 'The photo was not kept: ' + (ev.message || 'unknown error')); log('QF photo error ' + ev.key + ' ' + ev.message); }
+    if (ev.t === 'set') {
+      photoSeen[ev.key] = (photoSeen[ev.key] || 0) + 1; F.setPhoto(film, i, film.sections[i].photo || { move: 'auto' }); touchDirty();
+      slideStat(i); pics.onPhoto(i, ''); log('QF photo kept ' + ev.key + ' ' + ev.w + 'x' + ev.h);
+    } else if (ev.t === 'error') {
+      var why = 'The photo was not kept: ' + (ev.message || 'unknown error');
+      if (pics.at() === i) pics.onPhoto(i, why); else fail(why);
+      log('QF photo error ' + ev.key + ' ' + ev.message);
+    }
   };
 
   // ---- drawing the slides (js/core/slides.js): on Save and before Make film. Each ready slide is drawn once per
   // change, its steps saved to films/<film>/<key>/slide/ on the phone; a section without one gets the text card. ----
   var S = window.QFSlides, drawn = {}, previews = {}, drawQueue = Promise.resolve();
-  function showPreview(box, key) {
-    box = box || null; if (!box) return;
-    box.textContent = '';
-    var r = previews[key];
-    if (!r) return;
-    var row = el('div', 'bar');
-    r.pngs.forEach(function (png, k) {
-      var im = el('img'); im.src = png; im.alt = 'Step ' + k; im.style.width = r.columns ? '128px' : '64px'; im.style.height = '114px'; im.style.border = '1px solid #4a5868';
-      row.appendChild(im);
-    });
-    box.appendChild(row);
-    box.appendChild(el('div', 'small', r.steps + (r.steps === 1 ? ' step' : ' steps') + (r.auto ? ', picked from your text' : '')));
-    // 0.30: the code board: the camera holds on A, pans to B on his words, holds on B.
-    if (r.kind === 'code') box.appendChild(el('div', 'small' + (r.cross ? '' : ' bad'), r.cross
-      ? 'The view moves from A to B when you say "' + r.parts[1].split(/\s+/).slice(0, 3).join(' ') + '".'
-      : 'Your text has neither the cross word nor an empty line, so the view moves from A to B in the middle of the section.'));
-  }
   function drawOne(i) {
     var s = film.sections[i], o = F.slideOf(s, film), sl = o.slide, br = window.Android && window.Android.savePng ? window.Android : null;
     // 0.28: a picked slide (Auto) only for a voice section; a camera section shows his face.
     if (o.auto && cameraOf(s) !== 'none') sl = null;
-    // A code board's pan is timed by his words around the cross word (or his empty line), so his text is part of what was drawn.
-    var ready = !!sl && S.KINDS.indexOf(sl.kind) >= 0 && !F.slideProblems(sl).length, sig = ready ? JSON.stringify(sl) + (sl.kind === 'code' ? '|' + s.text : '') : '';
+    // A code board's pan and the steps of a picture he filled are timed by his own words, so his text is part of what was drawn.
+    var ready = !!sl && S.KINDS.indexOf(sl.kind) >= 0 && !F.slideProblems(sl).length, sig = ready ? JSON.stringify(sl) + (sl.kind === 'code' || sl.form ? '|' + s.text : '') : '';
     if (drawn[s.key] === sig) return Promise.resolve();
     if (!ready) {
       if (br) S.remove(br, film.id, s.key);
-      delete previews[s.key]; drawn[s.key] = ''; showPreview($('slideprev-' + i), s.key); slideStat(i);
+      delete previews[s.key]; drawn[s.key] = ''; slideStat(i);
       return Promise.resolve();
     }
     return S.render(sl, { said: s.text }).then(function (r) {
       if (br) S.save(br, film.id, s.key, r);
-      r.auto = o.auto; previews[s.key] = r; drawn[s.key] = sig; showPreview($('slideprev-' + i), s.key); slideStat(i);
+      previews[s.key] = r; drawn[s.key] = sig; slideStat(i);
       log('QF slide drawn ' + s.key + ' ' + r.kind + ' ' + r.steps + ' steps' + (o.auto ? ' (picked from the text)' : ''));
     }, function (e) {
       if (br) S.remove(br, film.id, s.key);
@@ -765,6 +643,10 @@
     work(true); busy('slides'); makeMsg('Drawing the slides');
     depthNotes = [];
     // 0.56: a slide not drawn (a false one, say) shows the text card, as its message says; the film is made and names it.
+    film.sections.forEach(function (s, i) {   // 0.63
+      var w = s.fill ? L.read({ form: s.fill }) : null, o = F.slideOf(s, film).slide;
+      if (w && cameraOf(s) === 'none') depthNotes.push('Section ' + F.label(film, i) + ': ' + L.pic(w.pic).name + ' is not filled in yet, so the film shows ' + (s.photo ? 'your photo' : o ? L.nameOf(o) : 'only your words') + '.');
+    });
     drawSlides().catch(function (e) { depthNotes.push(String(e && e.message || e)); }).then(depthPhotos).then(timeWords).then(function () {
       var secs = film.sections.map(function (s, i) { return { kind: s.kind, key: s.key, label: F.label(film, i), text: F.spoken(s), photo: s.photo ? s.photo.move : '' }; });
       if (film.cover) secs.unshift({ kind: 'cover', key: F.COVER_KEY, label: 'Cover', text: '', photo: '' });   // 0.25: the opening card
@@ -900,9 +782,30 @@
   // ---- 0.20: ☢️ Code. Gemini writes one code slide's A, B and cross word from the section's text (the columns prompt).
   // His text is sent word for word and never changed; the fields change on Accept only, and Accept is closed while a line
   // is over 18 characters or the cross word is not in his text (film.js codeProposal). ----
-  var codeAt = null;   // the section the Code answer is for
-  function codeInput(i) {
-    var s = film.sections[i], sl = s.slide || {}, mine = (sl.a || '').trim() || (sl.b || '').trim();
+  // 0.63: it stands with "Your own code" among the pictures; an answer that comes after he left waits there (codeCame).
+  var codeKey = '', codeCame = null;   // the section the Code answer is for; its answer, not seen yet
+  function codeAt() { return film.sections.map(function (s) { return s.key; }).indexOf(codeKey); }
+  function codeBox(i, box, mine) {
+    var bar = el('div', 'bar'), out = el('div'); out.id = 'codeai-' + i;
+    bar.appendChild(btn('☢️ Code ' + F.label(film, i), 'alt', function () { askCode(i, mine()); })); box.appendChild(bar); box.appendChild(out);
+    if (asking === 'columns' && codeAt() === i) out.appendChild(el('div', 'small', 'Asking Gemini (Code)... this can take a minute.'));
+    if (codeCame && codeCame.key === film.sections[i].key) setTimeout(function () { codeAnswer(i, codeCame.e); }, 0);
+  }
+  function codeAnswer(i, e) {
+    if (pics.at() !== i || !$('codeai-' + i)) {
+      if (e.t === 'error') { toast('☢️ Code for slide ' + F.label(film, i) + ': ' + e.message); return; }
+      codeCame = { key: film.sections[i].key, e: e };
+      toast('☢️ Code for slide ' + F.label(film, i) + ' is here.', null, { text: 'See it', fn: function () { pics.open(i, 'code'); } }); return;
+    }
+    codeCame = null;
+    if (e.t === 'error') { codeMsg(i, e.message, 'bad'); return; }
+    var c;
+    try { c = JSON.parse(e.answer); } catch (x) { codeMsg(i, 'Gemini\'s answer could not be read.', 'bad'); return; }
+    showCode(i, c); saidBy($('codeai-' + i), e.by);
+  }
+  // sl: A and B as they stand in his form now.
+  function codeInput(i, sl) {
+    var s = film.sections[i], mine = (sl.a || '').trim() || (sl.b || '').trim();
     return 'FORMAT: json\nLENGTH: none (one slide; its narration below is already written)\nSERIES / AUDIENCE: (not given)\n'
       + 'CODE, FORMULAS OR STEPS (in order): ' + (mine ? '\nA:\n' + (sl.a || '') + '\nB:\n' + (sl.b || '') : '(not given: take them from my narration)') + '\n'
       + 'NOTES: One slide only. My narration below is fixed: do not change, cut or add a word of it, and write no narration. '
@@ -912,13 +815,13 @@
       + 'MY NARRATION OF THIS SLIDE (fixed, word for word):\n' + s.text;
   }
   function codeMsg(i, text, cls) { var o = $('codeai-' + i); if (!o) return null; o.textContent = ''; if (text) o.appendChild(el('div', 'small ' + (cls || ''), text)); return o; }
-  function askCode(i) {
+  function askCode(i, mine) {
     if (!window.Android || !window.Android.geminiAsk) { codeMsg(i, 'AI help needs the phone.', 'bad'); return; }
     if (!F.countWords(film.sections[i].text)) { codeMsg(i, 'Write this section first: the code is made from your words.', 'bad'); return; }
     if (asking) { codeMsg(i, 'Gemini is still answering the last request.', 'bad'); return; }
-    var r = String(window.Android.geminiAsk('columns', codeInput(i)));
+    var r = String(window.Android.geminiAsk('columns', codeInput(i, mine)));
     if (r.indexOf('error:') === 0) { codeMsg(i, r.slice(6), 'bad'); return; }
-    asking = 'columns'; codeAt = i; codeMsg(i, 'Asking Gemini (Code)... this can take a minute.');
+    asking = 'columns'; codeKey = film.sections[i].key; codeCame = null; codeMsg(i, 'Asking Gemini (Code)... this can take a minute.');
     aiBusy(true); log('QF gemini ask columns');
   }
   function showCode(i, a) {
@@ -940,7 +843,7 @@
     if (prop.problems.length) out.appendChild(el('div', 'small bad', prop.problems.join(' ') + ' Not accepted as it is: Reject, or ask again.'));
     var bar = el('div', 'bar');
     var acc = btn('Accept code ' + name, '', function () {
-      try { F.setSlide(film, i, prop.slide); touchDirty(); renderSections(); ok(); log('QF gemini accepted columns'); } catch (e) { fail(e); }
+      try { F.setSlide(film, i, prop.slide); touchDirty(); pics.again(); ok(); log('QF gemini accepted columns'); } catch (e) { fail(e); }
     });
     acc.disabled = prop.problems.length > 0;
     bar.appendChild(acc);
@@ -1010,14 +913,10 @@
   // 0.57: which model answered, first line of the answer.
   function saidBy(out, by) { if (out && by) out.insertBefore(el('div', 'small', by), out.firstChild); }
   window.onGemini = function (e) {
-    if (e.t === 'asking') { if (e.task === 'columns') codeMsg(codeAt, e.message); else aiMsg(e.message); return; }   // still waiting: the second model
+    if (e.t === 'asking') { if (e.task === 'columns') codeMsg(codeAt(), e.message); else aiMsg(e.message); return; }   // still waiting: the second model
     asking = null; aiBusy(false);
     if (e.task === 'columns') {
-      var i = codeAt; codeAt = null;
-      if (e.t === 'error') { codeMsg(i, e.message, 'bad'); return; }
-      var c;
-      try { c = JSON.parse(e.answer); } catch (x) { codeMsg(i, 'Gemini\'s answer could not be read.', 'bad'); return; }
-      showCode(i, c); saidBy($('codeai-' + i), e.by); return;
+      var i = codeAt(); codeKey = ''; if (i > 0) codeAnswer(i, e); return;
     }
     if (e.task === 'scene') {
       if (e.t === 'error') { aiMsg(e.message, 'bad'); return; }

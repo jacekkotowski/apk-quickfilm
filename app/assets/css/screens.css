@@ -39,11 +39,11 @@ details { margin: 5px 0 0; background: #1b2a3c; border: 1px solid #2a3a4e; borde
 summary { min-height: 30px; display: flex; align-items: center; font-weight: bold; font-size: 16px; color: #f5c26b; cursor: pointer; }
 .card .ctl button { min-width: 32px; }
 .card .ctl select { max-width: 150px; }
-/* 0.28: the slide row: "Slide N", the last step small, what the film shows; the panel opens under the card. */
-.slideopen { display: inline-flex; align-items: center; gap: 4px; }
+/* 0.28: the slide's part of the row: "Slide N", its picture's name (cut short when there is no room), its last step small. */
+.slideopen { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
+.slidethumb { flex: none; cursor: pointer; }
 .slidethumb img.thumb { width: 27px; height: 48px; border: 1px solid #4a5868; display: block; }
 .slidethumb img.thumb.board { width: 54px; }
-.slidepanel { border-left: 2px solid #4a5868; padding-left: 6px; margin: 4px 0; }
 /* 0.35: declutter. Write: one top bar, the settings folded into one line, Make film fixed at the bottom, room under
    the last card (closing the keyboard never pulls the page), a focused field never under the top bar. */
 html { scroll-padding-top: var(--top, 64px); scroll-padding-bottom: calc(var(--dock, 62px) + 14px); }
@@ -70,15 +70,16 @@ input.titlein:focus { background: #0d1621; }
 .dock .small, .sheet .small { font-size: 15px; line-height: 1.35; }
 .bar.stale { margin: 0 0 2px; font-size: 15px; color: #f5c26b; }
 #more > summary { font-weight: normal; font-size: 15px; color: #e8edf3; }
-.card .ctl { justify-content: flex-start; }
+.card .ctl { justify-content: flex-start; flex-wrap: nowrap; }
+.card .ctl button { flex: none; }
 .card .ctl .grow { flex: 1 1 auto; }
 .takestat { font-size: 14px; color: #9fb0c3; white-space: nowrap; }
 .takestat.done { color: #7fb8a4; }
 button.takestat, button.takestat:disabled { background: transparent; font-weight: normal; padding: 0 4px; color: #9fb0c3; }
 button.takestat.done { color: #7fb8a4; }
 button.takestat.done::after { content: '\00a0›'; }
-.slidekind { font-size: 14px; color: #9fb0c3; white-space: nowrap; cursor: pointer; }
-.slidethumb { cursor: pointer; }
+.slidekind { font-size: 14px; color: #9fb0c3; white-space: nowrap; cursor: pointer; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.slidekind.todo { color: #f5c26b; }
 .slidethumb .none { display: block; width: 27px; height: 48px; border: 1px dashed #4a5868; }
 /* Films: tap a card to open it, swipe it right to delete. */
 .card.film { cursor: pointer; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
@@ -100,3 +101,84 @@ button.cutchip { background: #4a3a1f; color: #f5c26b; border-radius: 14px; }
 .sheet button.main { background: #f5c26b; color: #1b2a41; text-align: center; font-size: 19px; }
 .sheet button.main + button { text-align: center; min-height: 48px; }
 .sheet .bad { margin: 6px 2px 0; }
+/* 0.63: "Slide N" (js/screens/pictures.js), over the whole page: a head, the picture, the form, one button at the bottom. */
+html.picsopen { overflow: hidden; }
+.pics { position: fixed; left: 0; right: 0; top: 0; bottom: 0; z-index: 9; display: flex; flex-direction: column; background: #14202e; }
+.picshead { flex: none; display: flex; align-items: center; gap: 10px; padding: 6px 14px; }
+.picshead button { min-height: 40px; padding: 0 14px; font-size: 16px; border-radius: 10px; flex: none; }
+.picshead b { flex: 1 1 auto; min-width: 0; text-align: right; font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.picshow { flex: 0 0 34%; min-height: 0; position: relative; display: flex; align-items: center; justify-content: center; margin: 0 14px; }
+.picshow canvas { display: block; border-radius: 8px; outline: 1px solid #2a3a4e; }
+.picshow canvas.pale { opacity: 0.4; }
+.picshow img { max-width: 100%; max-height: 100%; border-radius: 8px; }
+.picshow button { position: absolute; right: 0; bottom: 0; min-height: 40px; padding: 0 12px; border-radius: 10px; font-size: 15px; }
+.pictag { position: absolute; left: 0; top: 0; padding: 0 8px 2px 0; background: #14202e; font-size: 15px; color: #9fb0c3; }
+.picsbody { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px 14px 14px; }
+.picsfoot { flex: none; padding: 8px 14px 10px; border-top: 1px solid #2a3a4e; }
+.picsfoot .bad { font-size: 16px; line-height: 1.35; margin-bottom: 8px; }
+.picsfoot .bad:empty { display: none; }
+.picsfoot #pics-main { flex: 1 1 auto; }
+.picsfoot #pics-main.alt { color: #f5c26b; }
+.pickeys { display: flex; gap: 6px; }
+.pickeys:empty { display: none; }
+.pickeys button { font-size: 16px; padding: 0 12px; }
+/* choose */
+.saidline { font-size: 15px; line-height: 1.4; color: #9fb0c3; max-height: 2.8em; overflow: hidden; margin: 2px 0 6px; }
+.pics h2 { margin: 6px 0 6px; }
+.piccards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.piccard, .piccard.on { display: block; padding: 0; background: transparent; color: #e8edf3; font-weight: normal; font-size: 15px; line-height: 1.3; text-align: center; min-width: 0; }
+.piccard canvas { display: block; width: 100%; border-radius: 8px; border: 1px solid #2a3a4e; }
+.piccard.on canvas { border-color: #7fb8a4; }
+.piccard.on span { color: #7fb8a4; }
+.piccard span { display: block; padding: 4px 0 2px; }
+.shelves { display: flex; gap: 6px; margin: 14px 0 10px; }
+.shelves button { flex: 1 1 auto; min-height: 40px; padding: 0 4px; border-radius: 10px; font-size: 15px; }
+.quiet { display: flex; flex-direction: column; gap: 6px; margin-top: 14px; }
+.names { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.names button { min-height: 52px; padding: 4px 10px; border-radius: 10px; font-size: 15px; line-height: 1.25; font-weight: normal; text-align: left; justify-content: flex-start; }
+.names button.on { background: #22344a; color: #7fb8a4; }
+.quiet button { justify-content: space-between; gap: 10px; min-height: 44px; padding: 4px 12px; border-radius: 10px; font-size: 15px; font-weight: normal; text-align: left; }
+.quiet button .small { margin: 0; text-align: right; }
+.quiet button.on, .quiet button.on .small { background: #22344a; color: #7fb8a4; }
+/* fill */
+.picform { margin: 6px 0 4px; }
+.picform.late { margin-top: 12px; }
+.sentence { font-size: 17px; line-height: 2.7; }
+.sentence.one { display: flex; align-items: center; gap: 8px; line-height: 1.3; margin: 6px 0; }
+.sentence.one span { flex: none; }
+.sentence.one .blank { flex: 1 1 auto; min-width: 0; }
+.sentence.area { line-height: 1.3; }
+.pics .blank { width: auto; max-width: 100%; min-height: 40px; font: 17px/1.3 sans-serif; padding: 6px 8px; border: 1px solid #4a5868; border-radius: 8px; background: #0d1621; color: #e8edf3; scroll-margin: 8px; }
+.pics .sentence.area .blank { display: block; width: 100%; }
+.pics .blank.mono { font-family: monospace; font-size: 15px; white-space: pre; overflow-x: auto; }
+.pics textarea.blank { resize: none; }
+.picshow .small, .picform .bad { font-size: 16px; }
+.picform .bad:empty { display: none; }
+.pics .blank::placeholder { color: #6c7d90; font-style: italic; }
+.pics .blank.todo { border-color: #f5c26b; }
+.pics select.blank { color: #f5c26b; }
+.pics .blank.ring, .pics .blank:focus { outline: 2px solid #f5c26b; outline-offset: 0; }
+.picrow { display: grid; gap: 6px; margin: 0 0 6px; }
+.picrow .blank { width: 100%; min-width: 0; }
+.picrow.heads { margin: 0 0 2px; }
+.picrow.heads .small { margin: 0; }
+.picrows.c1 .picrow { grid-template-columns: 1fr; }
+.picrows.c2 .picrow { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.picrows.c2.star .picrow { grid-template-columns: minmax(0, 1fr) 96px 40px; }
+.picrows.c4 .picrow { grid-template-columns: minmax(0, 1fr) 62px 62px 62px 36px; }
+.picrows button.starbtn { background: transparent; color: #43546a; font-size: 24px; padding: 0; min-width: 0; min-height: 40px; }
+.picrows button.starbtn.on { color: #f5c26b; }
+.piclangs { margin: 2px 0 6px; }
+.piclangs .bar { gap: 6px; }
+.piclangs .bar > span { width: 44px; font-size: 15px; color: #9fb0c3; }
+.piclangs button { min-height: 38px; padding: 0 9px; border-radius: 9px; font-size: 15px; }
+.piclangs > button, .picsbody > .bar button { min-height: 40px; padding: 0 12px; border-radius: 10px; font-size: 15px; font-weight: normal; }
+.picnote:empty { display: none; }
+.pics .small { font-size: 15px; line-height: 1.35; }
+.flow { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.flow br { display: none; }
+.word { min-width: 0; min-height: 38px; padding: 0 9px; font-size: 17px; font-weight: normal; background: #22344a; color: #e8edf3; border-radius: 9px; }
+.word.num { color: #f5c26b; }
+.picform button.big { display: flex; width: 100%; min-height: 48px; margin: 8px 0; font-size: 17px; border-radius: 12px; background: #2a3a4e; color: #e8edf3; }
+/* The keyboard is up: the picture small, everything else for the blanks. */
+@media (max-height: 560px) { .picshow { flex-basis: 24%; } .picshead { padding: 3px 14px; } .picsfoot { padding: 5px 14px 6px; } }

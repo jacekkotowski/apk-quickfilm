@@ -33,13 +33,23 @@
   // ---- text: kit.text, title, fits, wrap. measure(text, px) gives a line's width in pixels. ----
   function text(s, x, baseline, o) {
     o = o || {};
-    return { t: 'text', s: String(s), x: x, baseline: baseline, color: o.color || INK, size: o.size || MIN_FONT, align: o.align || 'center' };
+    var t = { t: 'text', s: String(s), x: x, baseline: baseline, color: o.color || INK, size: o.size || MIN_FONT, align: o.align || 'center' };
+    if (o.turn) t.turn = true;   // 0.63: running up the frame beside an axis; x, baseline = the right edge and the middle of it
+    return t;
   }
   function fits(s, size, measure) { return measure(String(s), fontPx(size || MIN_FONT)) / UNIT; }
   function title(s, measure, color) {
     var size = TITLE_FONT;
     while (fits(s, size, measure) > 2 * SIDE && size > MIN_FONT) size -= 4;
     return text(s, 0, TOP - ASCENT * k(size), { color: color, size: size });
+  }
+  // 0.63: his own title on a plot: one line as above, or two at MIN_FONT when it is longer. null: too long for two.
+  function titles(s, measure, color) {
+    var one = title(s, measure, color), b = bounds(one, measure), l;
+    if (b[2] - b[0] <= 2 * SIDE) return [one];
+    l = wrap(s, 2 * SIDE, MIN_FONT, measure);
+    if (l.length > 2 || l.some(function (t) { return fits(t, MIN_FONT, measure) > 2 * SIDE; })) return null;
+    return l.map(function (t, i) { return text(t, 0, TOP - ASCENT - 0.86 * i, { color: color, size: MIN_FONT }); });
   }
   function wrap(s, width, size, measure) {
     var out = [];
@@ -80,9 +90,13 @@
   // ---- shapes: kit.dots, people, chain's parts; a Manim stroke width in `width` ----
   function dots(points, radius, color, opacity) { return { t: 'dots', points: points, r: radius, color: color || HEALTHY, opacity: opacity == null ? 1 : opacity }; }
   function people(points, height, color, opacity) { return { t: 'people', points: points, h: height, color: color || HEALTHY, opacity: opacity == null ? 1 : opacity }; }
-  function line(x0, y0, x1, y1, color, width) { return { t: 'line', x0: x0, y0: y0, x1: x1, y1: y1, color: color || INK, width: width || 4 }; }
+  function line(x0, y0, x1, y1, color, width, dash) { return { t: 'line', x0: x0, y0: y0, x1: x1, y1: y1, color: color || INK, width: width || 4, dash: !!dash }; }
   function arc(cx, cy, r, start, angle, color, width) { return { t: 'arc', cx: cx, cy: cy, r: r, start: start, angle: angle, color: color || DIM, width: width || 4 }; }
   function arrow(x0, y0, x1, y1, color, width, tip) { return { t: 'arrow', x0: x0, y0: y0, x1: x1, y1: y1, color: color || DIM, width: width || 4, tip: tip || 0.15 }; }
+
+  // 0.63, for the library's plots: a rectangle between two corners, and a path through points (a line, or its area filled).
+  function box(x0, y0, x1, y1, color, opacity) { return { t: 'box', x0: x0, y0: y0, x1: x1, y1: y1, color: color || HEALTHY, opacity: opacity == null ? 1 : opacity }; }
+  function pathOf(points, color, width, o) { o = o || {}; return { t: 'path', points: points, color: color || INK, width: width || 5, fill: !!o.fill, opacity: o.opacity == null ? 1 : o.opacity }; }
 
   // kit.strike (0.42): a line through a text, corner to corner of its middle band, 0.1 past each end, rising 0.24:
   // "9 in 10" crossed out. The desktop takes the middle from the ink's box; here the middle of the band from the
@@ -93,11 +107,19 @@
     s.strikes = t; return s;
   }
 
+  // What a text has under its line, in units at MIN_FONT: a number nearly nothing (measured in the app's font, 0.63: 0.017,
+  // with a comma 0.108), words DESCENT.
+  function under(s) { return /^[\d\s.%+\-−×=:€kM]+$/.test(s) ? 0.02 : /^[\d\s.,%+\-−×=:€kM]+$/.test(s) ? 0.12 : DESCENT; }
   // The shape's box in units [left, bottom, right, top].
   function bounds(s, measure) {
+    if (s.t === 'text' && s.turn) { var up = fits(s.s, s.size, measure) / 2; return [s.x - ASCENT * k(s.size), s.baseline - up, s.x + under(s.s) * k(s.size), s.baseline + up]; }
+    if (s.t === 'path') {
+      var xs = s.points.map(function (q) { return q[0]; }), ys = s.points.map(function (q) { return q[1]; });
+      return [Math.min.apply(null, xs), Math.min.apply(null, ys), Math.max.apply(null, xs), Math.max.apply(null, ys)];
+    }
     if (s.t === 'text') {
       var w = fits(s.s, s.size, measure), l = s.align === 'left' ? s.x : s.align === 'right' ? s.x - w : s.x - w / 2;
-      return [l, s.baseline - DESCENT * k(s.size), l + w, s.baseline + ASCENT * k(s.size)];
+      return [l, s.baseline - under(s.s) * k(s.size), l + w, s.baseline + ASCENT * k(s.size)];
     }
     if (s.t === 'dots' || s.t === 'people') {
       var rx = s.t === 'dots' ? s.r : 0.3 * s.h, ry = s.t === 'dots' ? s.r : s.h / 2, b = [Infinity, Infinity, -Infinity, -Infinity];
@@ -132,6 +154,18 @@
   function shape(g, s) {
     var a, b;
     g.fillStyle = s.color; g.strokeStyle = s.color;
+    if (s.t === 'text' && s.turn) {
+      a = px(s.x, s.baseline); g.save(); g.font = fontPx(s.size) + 'px ' + FONT; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+      g.translate(a[0], a[1]); g.rotate(-Math.PI / 2); g.fillText(s.s, 0, 0); g.restore(); return;
+    }
+    if (s.t === 'box' || s.t === 'path') {
+      var whole = g.globalAlpha; g.globalAlpha = whole * s.opacity;
+      if (s.t === 'box') { a = px(s.x0, s.y1); b = px(s.x1, s.y0); g.fillRect(a[0], a[1], b[0] - a[0], b[1] - a[1]); } else {
+        g.beginPath(); s.points.forEach(function (q, i) { a = px(q[0], q[1]); if (i) g.lineTo(a[0], a[1]); else g.moveTo(a[0], a[1]); });
+        if (s.fill) { g.closePath(); g.fill(); } else { g.lineWidth = s.width * STROKE * UNIT; g.lineCap = 'round'; g.lineJoin = 'round'; g.stroke(); }
+      }
+      g.globalAlpha = whole; return;
+    }
     if (s.t === 'text') {
       g.font = fontPx(s.size) + 'px ' + FONT; g.textAlign = s.align; g.textBaseline = 'alphabetic';
       a = px(s.x, s.baseline); g.fillText(s.s, a[0], a[1]); return;
@@ -158,7 +192,8 @@
       g.beginPath(); g.moveTo(b[0], b[1]); g.lineTo(b[0] - ux * tip - uy * tip / 2, b[1] - uy * tip + ux * tip / 2);
       g.lineTo(b[0] - ux * tip + uy * tip / 2, b[1] - uy * tip - ux * tip / 2); g.closePath(); g.fill(); return;
     }
-    g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke();
+    if (s.dash) g.setLineDash([18, 14]);
+    g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke(); g.setLineDash([]);
   }
   // The frame at step `upto` (0-based), that step's shapes faded in to t (0..1; the desktop's FadeIn), the earlier
   // steps whole. 0.43: a shape with `until` = k is not drawn from step k on (T12's dots that become figures; way A's
@@ -189,8 +224,8 @@
     W: W, H: H, FPS: FPS, FRAME_W: FRAME_W, FRAME_H: FRAME_H, UNIT: UNIT, TOP: TOP, BOTTOM: BOTTOM, SIDE: SIDE,
     MIN_FONT: MIN_FONT, TITLE_FONT: TITLE_FONT, BACKGROUND: BACKGROUND, INK: INK, ACCENT: ACCENT, SECOND: SECOND,
     DIM: DIM, SICK: SICK, HEALTHY: HEALTHY, ASCENT: ASCENT, DESCENT: DESCENT, PX_PER_PT: PX_PER_PT, FONT: FONT,
-    fontPx: fontPx, px: px, rowStep: rowStep, text: text, fits: fits, title: title, wrap: wrap, columns: columns,
-    pitchFor: pitchFor, gridPoints: gridPoints, dots: dots, people: people, line: line, arc: arc, arrow: arrow, strike: strike,
+    fontPx: fontPx, px: px, rowStep: rowStep, text: text, fits: fits, title: title, titles: titles, under: under, wrap: wrap, columns: columns,
+    pitchFor: pitchFor, gridPoints: gridPoints, dots: dots, people: people, box: box, path: pathOf, line: line, arc: arc, arrow: arrow, strike: strike,
     bounds: bounds, problems: problems, canvasMeasure: canvasMeasure, draw: draw, measureFrames: measureFrames
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.QFKit = api;

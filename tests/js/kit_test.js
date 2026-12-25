@@ -45,6 +45,19 @@ check('the frame check names text under MIN_FONT, a shape in the bottom quarter 
   bad.length === 3 && /step 1.*under MIN_FONT/.test(bad[0]) && /step 1.*bottom quarter/.test(bad[1]) && /step 1.*side/.test(bad[2]), bad);
 check('the frame check passes a slide inside the rules', K.problems({ background: [K.title('Hi', measure)], steps: [[K.text('fine', 0, 0)]] }, measure).length === 0);
 
+// 0.63: four more shapes, for the library's plots (js/core/plots.js): a box, a path (a line or a filled area), a text turned
+// along an axis, a dashed line
+const bx1 = K.box(-1, -2, 1, 3, K.ACCENT, 0.5), pa1 = K.path([[-3, 0], [0, 2], [3, -1]], K.INK, 7), tt1 = K.text('minutes', -3.5, 1, { turn: true });
+check('a box is the rectangle between two corners, HEALTHY and whole by default', bx1.t === 'box' && bx1.opacity === 0.5 && K.box(0, 0, 1, 1).color === K.HEALTHY && K.box(0, 0, 1, 1).opacity === 1 && JSON.stringify(K.bounds(bx1, measure)) === '[-1,-2,1,3]');
+check('a path is as big as its points, a line by default and an area when filled', pa1.fill === false && K.path([[0, 0], [1, 1]], K.INK, 1, { fill: true }).fill === true && JSON.stringify(K.bounds(pa1, measure)) === '[-3,-1,3,2]');
+const tb1 = K.bounds(tt1, measure), wide1 = K.fits('minutes', 56, measure);
+check('a turned text runs up the frame: as tall as it is long, centred on its height', near(tb1[3] - tb1[1], wide1) && near((tb1[1] + tb1[3]) / 2, 1) && near(tb1[2] - tb1[0], K.ASCENT + K.DESCENT), tb1);
+check('a number has nothing under its line, one with a comma a little, words the letters\' tails', near(K.bounds(K.text('30%', 0, 0), measure)[1], -0.02) && near(K.bounds(K.text('1,200', 0, 0), measure)[1], -0.12) && near(K.bounds(K.text('page', 0, 0), measure)[1], -K.DESCENT));
+check('a title he wrote takes two lines when one is too short for it, and none when two are', K.titles('95% accurate?', measure).length === 1 && near(K.titles('95% accurate?', measure)[0].size, 80) && K.titles('Who was tested in Poland?', measure).length === 2
+  && K.problems({ background: K.titles('Who was tested in Poland?', measure), steps: [] }, measure).length === 0 && K.titles('Who was tested last year in Poland, and who was not, and why was that so?', measure) === null, K.titles('Who was tested in Poland?', measure));
+check('the frame check sees a box, a path and a turned text that leave the frame', (function (l) { return l.length === 3 && /box reaches/.test(l[0]) && /path runs past the side/.test(l[1]) && /"minutes" is above TOP/.test(l[2]); })(
+  K.problems({ background: [], steps: [[K.box(0, -5, 1, 0), K.path([[0, 0], [4.5, 1]]), K.text('minutes', 0, 6, { turn: true })]] }, measure)), K.problems({ background: [], steps: [[K.box(0, -5, 1, 0), K.path([[0, 0], [4.5, 1]]), K.text('minutes', 0, 6, { turn: true })]] }, measure));
+
 // ---- recipes: T02, T05, T07 with the desktop's numbers ----
 const cases = [52, 231, 1134, 2374, 2702, 3007, 3539, 3805, 3867, 4608, 6079, 6848, 6849, 7015, 7776, 7849, 8275, 8396, 8643, 9590]; // screening.CASES (seed 21)
 const s02 = R.T02({ n: 10000, k: 20, cases: cases, top: 0.5, height: 4.5, dot: 0.02, caseDot: 0.06 });
@@ -203,6 +216,20 @@ async function main() {
     return n; })()`);
   check('the scr-accuracy still shows the cases in SICK, gauge A in ACCENT, gauge B in SECOND', px.sick > 200 && px.accent > 2000 && px.second > 2000, px);
   check('nothing is drawn in the bottom quarter (the captions\' place)', px.low === 0, px);
+
+  // 0.63: the four new shapes as drawn: counted pixels of each colour in its own part of the frame.
+  const four = await js(`(function(){
+    var K = QFKit, c = document.createElement('canvas'); c.width = K.W; c.height = K.H; var g = c.getContext('2d');
+    K.draw(g, { background: [], steps: [[K.box(-4, 0, -2, 1, K.ACCENT), K.path([[-1, 0], [0, 1], [1, 0]], K.SECOND, 1, { fill: true }), K.line(-4, -2, 4, -2, K.SICK, 5, true), K.text('minutes', 3, 1, { turn: true, color: K.INK })]] }, 0, 1);
+    var hex = function (h) { return [1, 3, 5].map(function (i) { return parseInt(h.slice(i, i + 2), 16); }); };
+    function ink(col) { var w = hex(col), d = g.getImageData(0, 0, K.W, K.H).data, n = 0, b = [1e9, 1e9, -1, -1], row = {};
+      for (var i = 0; i < d.length; i += 4) if (Math.abs(d[i] - w[0]) + Math.abs(d[i + 1] - w[1]) + Math.abs(d[i + 2] - w[2]) < 12) { var x = i / 4 % K.W, y = Math.floor(i / 4 / K.W); n++; row[x] = 1; b = [Math.min(b[0], x), Math.min(b[1], y), Math.max(b[2], x), Math.max(b[3], y)]; }
+      return { n: n, box: b, cols: Object.keys(row).length }; }
+    return { box: ink(K.ACCENT), path: ink(K.SECOND), dash: ink(K.SICK), text: ink(K.INK) }; })()`);
+  check('a box is drawn as its rectangle, 240 x 120 pixels', Math.abs(four.box.n - 240 * 120) < 400 && four.box.box[0] === 60, four.box);
+  check('a filled path is drawn as its area (a triangle: half its box)', Math.abs(four.path.n - 240 * 120 / 2) < 400, four.path);
+  check('a dashed line has gaps: 18 pixels of line, 14 without', four.dash.cols > 960 * 0.5 && four.dash.cols < 960 * 0.63, four.dash);
+  check('a turned text is drawn running up: taller than wide, centred on its height', four.text.box[3] - four.text.box[1] > 3 * (four.text.box[2] - four.text.box[0]) && Math.abs((four.text.box[1] + four.text.box[3]) / 2 - 840) < 14, four.text);
 
   // Way A (plan §4): one step's 1 s fade as 24 frames 1080x1920 PNG. Time and size here (PC, headless Chrome);
   // the emulator's numbers come from the app's own run (smoke).

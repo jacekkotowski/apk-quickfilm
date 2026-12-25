@@ -12,7 +12,7 @@ const PHONE = `(function(){
   window.S = { get: get, put: put };
   window.Android = {
     log: function(t){ add('log', t); return 'ok'; },
-    filmSave: function(id, json){ sessionStorage.setItem('film.' + id, json); return '/films/' + id + '.json'; },
+    filmSave: function(id, json){ if (get('full', false)) return 'error:the phone is full'; sessionStorage.setItem('film.' + id, json); return '/films/' + id + '.json'; },
     filmLoad: function(id){ return sessionStorage.getItem('film.' + id) || ''; },
     filmList: function(){ return JSON.stringify(Object.keys(sessionStorage).filter(function(k){ return k.indexOf('film.') === 0; }).map(function(k){ return k.slice(5); })); },
     filmRemove: function(){ return 'ok'; }, exportFile: function(){ return '/x'; },
@@ -114,6 +114,11 @@ B.run('making_test', async function (p) {
   check('coming back while the film is being made, the page says so and Make film waits', /^Making the film/.test(await p.seen('#make-out')) && (await js('document.getElementById("b-make").disabled')) === true, await p.txt('#make-out'));
   await js('window.onMake({t:"progress",id:"coin",done:0.8,what:"video"})');
   check('and goes on with how far it is', /80%/.test(await p.seen('#make-out')), await p.txt('#make-out'));
+  // 0.63: no room for his words: he is told, and they are saved by themselves once there is room
+  await p.go('write.html?id=coin'); await put('full', true); await p.type('#sec-0', 'Ten heads in a row?'); await p.sleep(1100);
+  check('a film that cannot be saved says why, where he sees it, and that it goes on trying', (await p.seen('#err')) === 'Not saved: the phone is full. Make room: the app keeps trying.' && (await p.seen('#status')) === 'Not saved', [await p.txt('#err'), await p.txt('#status')]);
+  await put('full', false); await p.until('document.getElementById("status").textContent === "Saved ✓"');
+  check('once there is room his words are saved by themselves and the line is gone', (await p.txt('#status')) === 'Saved ✓' && (await p.txt('#err')) === '' && JSON.parse(await js('sessionStorage.getItem("film.coin")')).sections[0].text === 'Ten heads in a row?', [await p.txt('#status'), await p.txt('#err')]);
   await put('state.coin', 'error:the phone is full'); await p.go('write.html?id=coin');
   check('a film that failed while he was away says why, once', (await p.seen('#make-out')) === 'The film was not made: the phone is full', await p.txt('#make-out'));
   await put('state.coin', ''); await p.go('write.html?id=coin');

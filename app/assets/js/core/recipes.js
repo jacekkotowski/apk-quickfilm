@@ -43,7 +43,8 @@
     out.push(K.arc(x, G.y, G.r, 0, Math.PI, K.DIM, G.stroke));
     out.push(K.text(String(lo), x - G.r, G.tick, { color: K.DIM }), K.text(String(hi), x + G.r, G.tick, { color: K.DIM }));
     out.push(K.line(x, G.y, x + 0.9 * G.r * Math.cos(a), G.y + 0.9 * G.r * Math.sin(a), color, G.stroke));
-    out.push(K.text(v.toFixed(o.decimals == null ? G.decimals : o.decimals) + (o.unit == null ? G.unit : o.unit), x, G.value, { color: color, size: G.valueFont }));
+    var t = o.texts ? o.texts[x < 0 ? 0 : 1] : v.toFixed(o.decimals == null ? G.decimals : o.decimals) + (o.unit == null ? G.unit : o.unit);   // 0.63: as he typed it
+    out.push(K.text(t, x, G.value, { color: color, size: G.valueFont }));
     out.forEach(function (s) { s.group = 'gauge'; });   // one VGroup on the desktop: one thing moving
     return out;
   }
@@ -79,8 +80,9 @@
     if (o.measure && K.fits(f, FORMULA.size, o.measure) > FORMULA.width && cut > 0 && cut < f.length - 1) rows = [f.slice(0, cut + 1).trim(), f.slice(cut + 1).trim()];
     var step = K.rowStep(FORMULA.size), x = o.x || 0;
     var formula = rows.map(function (s, i) { return K.text(s, x, o.top - i * step, { color: K.INK, size: FORMULA.size }); });
-    var last = o.top - (rows.length - 1) * step;
-    return [formula, [K.text(r, x, last - FORMULA.resultGap, { color: K.ACCENT, size: FORMULA.resultSize })]];
+    var last = o.top - (rows.length - 1) * step, big = FORMULA.resultSize;
+    while (o.measure && big > K.MIN_FONT && K.fits(r, big, o.measure) > FORMULA.width) big -= 4;   // 0.63: a long result smaller
+    return [formula, [K.text(r, x, last - FORMULA.resultGap, { color: K.ACCENT, size: big })]];
   }
 
   // T11 (0.42): a common answer vs the truth (tasks.md T11; seen: scr-meaning, doctors "9 in 10" vs truth "1 in 10"):
@@ -147,12 +149,14 @@
     if (!t.length || labels.length !== t.length) throw new Error('T10 needs one label a time');
     for (var i = 1; i < t.length; i++) if (!(t[i] > t[i - 1])) throw new Error('T10: the times must rise');
     var gap = Infinity; for (i = 1; i < t.length; i++) gap = Math.min(gap, t[i] - t[i - 1]);
-    var per = o.per || (t.length > 1 ? K.rowStep() / gap : 1), T = TIMELINE;
+    var rows = labels.map(function (l) { return String(l).split('\n'); }), most = Math.max.apply(null, rows.map(function (r) { return r.length; }));   // 0.63: the date, his words under it
+    var per = o.per || (t.length > 1 ? most * K.rowStep() / gap : 1), T = TIMELINE;
     var ys = t.map(function (v) { return o.top - (v - t[0]) * per; });
     return t.map(function (_, k) {
       var st = [];
       if (k) st.push(K.line(T.lineX, ys[k - 1], T.lineX, ys[k], K.DIM, T.width));
-      st.push(K.dots([[T.lineX, ys[k]]], T.dot, K.ACCENT), K.text(labels[k], T.textX, ys[k] - T.below, { align: 'left' }));
+      st.push(K.dots([[T.lineX, ys[k]]], T.dot, K.ACCENT));
+      rows[k].forEach(function (l, j) { st.push(K.text(l, T.textX, ys[k] - T.below - j * K.rowStep(), { align: 'left', color: rows[k].length > 1 && !j ? K.ACCENT : K.INK })); });
       st.forEach(function (q) { q.group = 'event ' + k; });
       return st;
     });
