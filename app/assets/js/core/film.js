@@ -3,10 +3,13 @@
 // It never changes his words. It only counts them and marks what is over.
 (function (root) {
   'use strict';
+  var N = (typeof module !== 'undefined' && module.exports) ? require('./counted.js') : root.QFCounted;
 
   var MODEL_VERSION = 1;
-  // Words per second to plan with: the slowest of his measured films (write-to-fit, Bauhaus, 414 words / 281.8 s).
-  var RATE = 1.47;
+  // Words per second of a finished film, measured on his six newest (0.60, plan 2026-12-24 §1: speed 1.2 to 1.25, pauses
+  // cut): 2,087 words in 973.4 s, together 2.14; the slowest 1.88, the fastest 2.40. Until 0.59 it was 1.47, his slowest
+  // film at the speed he spoke, and every one of the six would have been called too long.
+  var RATE = 2.14, OLD_RATE = 1.47;
   // Target lengths in seconds; null = no limit.
   var LENGTHS = [60, 180, null];
   // How the allowed words are split when nothing else is said (write-to-fit, measured on Bauhaus 37 / 116 / 63).
@@ -172,7 +175,21 @@
   // ---- 0.59: split one section into two at a place in its text, join two neighbours. His words are kept exactly, in his
   // order. A take holds the words as they were: section.redo = the number of the newest take made before the change, so
   // that take no longer counts as recorded (nothing is deleted; a newer take, or his own "Use take", counts again).
-  function needsRedo(s, takeNo) { return !!(s.redo && takeNo > 0 && takeNo <= s.redo); }
+  // 0.60: and section.said = {"2": the words he read in take 2}: a take whose words are no longer the section's (compared
+  // without case and punctuation) does not count either; the film would have the old voice under new captions.
+  function needsRedo(s, takeNo) {
+    if (!(takeNo > 0)) return false;
+    var was = s.said && s.said[takeNo];
+    return typeof was === 'string' ? wordKey(was) !== wordKey(spoken(s)) : !!(s.redo && takeNo <= s.redo);
+  }
+  // Take takeNo holds the section's words as they are now: he has just read them, or he says that the take is good.
+  function heard(s, takeNo) { if (takeNo > 0) { if (!s.said) s.said = {}; s.said[takeNo] = spoken(s); } return s; }
+  function wordKey(t) { return clean(t).toLowerCase().replace(/[^\p{L}\p{N}%$€£°+=]+/gu, ' ').trim(); }
+  function checkSaid(o) {
+    var out = {}, any = false;
+    if (o && typeof o === 'object' && !Array.isArray(o)) Object.keys(o).forEach(function (k) { if (/^[1-9]\d*$/.test(k) && typeof o[k] === 'string') { out[k] = o[k]; any = true; } });
+    return any ? out : null;
+  }
   function redo(s, taken) { var n = taken ? taken(s.key) : 0; if (n > 0) s.redo = n; else delete s.redo; }
   // The two texts when `text` is split at the character `at` (inside a word: before that word), or null when one side has no words.
   function splitText(text, at) {
@@ -228,20 +245,20 @@
     return { total: total, intro: Math.round(total * SHARE.intro), middle: Math.round(total * SHARE.middle / Math.max(1, nMid)), outro: Math.round(total * SHARE.outro) };
   }
 
-  // Counts every section and the whole film. Changes nothing.
+  // Counts every section and the whole film. Changes nothing. 0.60: a section is over its share only while the whole film
+  // is too long: a film that fits has nothing to cut, however uneven its sections are.
   function budget(film) {
-    var rate = film.rate || RATE, al = allowance(film), sum = 0;
+    var rate = film.rate || RATE, al = allowance(film), tAllowed = al ? al.total : null;
+    var all = film.sections.map(function (s) { return wordsOf(s.text); });
+    var sum = all.reduce(function (n, ws) { return n + ws.length; }, 0), long = tAllowed != null && sum > tAllowed;
     var secs = film.sections.map(function (s, i) {
-      var ws = wordsOf(s.text), n = ws.length, allowed = al ? al[s.kind] : null;
-      sum += n;
+      var n = all[i].length, allowed = al ? al[s.kind] : null, over = long && n > allowed;
       return { index: i, kind: s.kind, label: label(film, i), words: n, seconds: r1(n / rate), allowed: allowed,
-        left: allowed == null ? null : allowed - n, over: allowed != null && n > allowed,
-        overStart: allowed != null && n > allowed ? ws[allowed].start : -1 };
+        left: allowed == null ? null : allowed - n, over: over, overStart: over ? all[i][allowed].start : -1 };
     });
-    var tAllowed = al ? al.total : null;
     return { rate: rate, limitSeconds: film.length, sections: secs,
-      total: { words: sum, seconds: r1(sum / rate), allowed: tAllowed, left: tAllowed == null ? null : tAllowed - sum, over: tAllowed != null && sum > tAllowed },
-      anyOver: secs.some(function (s) { return s.over; }) || (tAllowed != null && sum > tAllowed) };
+      total: { words: sum, seconds: r1(sum / rate), allowed: tAllowed, left: tAllowed == null ? null : tAllowed - sum, over: long },
+      anyOver: long };
   }
 
   // ---- JSON ----
@@ -264,7 +281,8 @@
     for (var y = 0; y < s.length; y++) if (!(s[y].redo > 0 && s[y].redo === Math.floor(s[y].redo))) delete s[y].redo;   // 0.59
     if (o.cover !== true) delete o.cover;   // 0.25: only true means a cover
     o.length = checkLength(o.length);
-    if (!(o.rate > 0)) o.rate = RATE;
+    if (!(o.rate > 0) || o.rate === OLD_RATE) o.rate = RATE;   // 0.60: every film saved until 0.59 holds the old rate
+    s.forEach(function (x) { x.said = checkSaid(x.said); if (!x.said) delete x.said; });   // 0.60
     return ensureKeys(o);
   }
 
@@ -381,17 +399,12 @@
   // ---- 0.28: the slide picked from his written text, by plain rules (no AI, no speech model): the text exists before
   // he records. Only clear structure makes a slide; plain sentences make none (the text card, as before). His words
   // are put on the slide as he wrote them, never shortened. ----
-  // Every number in the text: digits with an optional decimal part and an optional %, e.g. "95%", "3,5", "1080".
-  function numbersIn(text) {
-    var out = [], re = /(^|[^\p{L}\p{N}.,])(\d+(?:[.,]\d+)?)(\s?%)?(?![\p{L}\p{N}])/gu, m;
-    while ((m = re.exec(text))) out.push(m[2] + (m[3] ? '%' : ''));
-    return out;
-  }
+  // His numbers and what they count: counted.js.
   // The slide his text asks for, or null. In this order:
   //   every line "A -> B"                          -> diagram (1 to 11 arrows)
   //   2 to 11 lines, every one "name: number"      -> chart
   //   2 to 5 lines (he pressed Enter between them) -> points, one per line
-  //   exactly one number in the whole text         -> number (the number alone, no caption)
+  //   exactly one number in the whole text         -> number, with the words that say what it counts (0.60)
   // opts.first (0.34): the film's first middle section, where one short line is a title.
   function autoSlide(text, opts) {
     var t = clean(text == null ? '' : String(text)), lines = t.split('\n').map(function (l) { return l.trim(); }).filter(function (l) { return l; });
@@ -401,8 +414,8 @@
     var c = parseChart(t);
     if (lines.length >= 2 && !c.bad.length && c.rows.length <= 11 && c.rows.every(function (r) { return r.value >= 0; })) return { kind: 'chart', rows: c.rows };
     if (lines.length >= 2 && lines.length <= 5) return { kind: 'points', points: lines };
-    var nums = numbersIn(t).filter(function (x, k, a) { return a.indexOf(x) === k; });
-    if (nums.length === 1) return { kind: 'number', number: nums[0], caption: '' };
+    var one = N.one(t);
+    if (one) return { kind: 'number', number: one, caption: '' };
     if (opts && opts.first && lines.length === 1 && countWords(lines[0]) <= TITLE_WORDS) return { kind: 'title', title: lines[0], subtitle: '' };
     return null;
   }
@@ -536,9 +549,9 @@
     clean: clean, wordsOf: wordsOf, countWords: countWords, spoken: spoken, paragraphs: paragraphs,
     newFilm: newFilm, split: split, fromText: fromText, setText: setText, setTitle: setTitle, setLength: setLength, setRate: setRate,
     answerPlan: answerPlan, applyAnswer: applyAnswer, addSection: addSection, removeSection: removeSection, moveSection: moveSection, label: label, ensureKeys: ensureKeys,
-    SLIDE_KINDS: SLIDE_KINDS, CODE_MAX: CODE_MAX, parseChart: parseChart, parseDiagram: parseDiagram, setSlide: setSlide, autoSlide: autoSlide, slideOf: slideOf, numbersIn: numbersIn,
+    SLIDE_KINDS: SLIDE_KINDS, CODE_MAX: CODE_MAX, parseChart: parseChart, parseDiagram: parseDiagram, setSlide: setSlide, autoSlide: autoSlide, slideOf: slideOf, numbersIn: N.numbersIn,
     PHOTO_MOVES: PHOTO_MOVES, setPhoto: setPhoto, COVER_KEY: COVER_KEY, setCover: setCover,
-    splitText: splitText, splitSection: splitSection, canJoin: canJoin, joinSections: joinSections, needsRedo: needsRedo,
+    splitText: splitText, splitSection: splitSection, canJoin: canJoin, joinSections: joinSections, needsRedo: needsRedo, heard: heard,
     longCodeLines: longCodeLines, slideProblems: slideProblems, codeProposal: codeProposal, allowance: allowance, budget: budget, toJSON: toJSON, fromJSON: fromJSON,
     folderName: folderName, slug: slug, exportFiles: exportFiles, utf8: utf8, scriptText: scriptText, aiInput: aiInput };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.QFFilm = api;

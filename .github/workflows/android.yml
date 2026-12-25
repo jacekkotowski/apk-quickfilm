@@ -79,6 +79,7 @@ jobs:
             smoke_write.png
             smoke_record.png
             smoke_film.png
+            smoke_back.png
             film.mp4
             logcat.txt
           if-no-files-found: warn

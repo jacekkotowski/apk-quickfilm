@@ -1,8 +1,9 @@
 # Core API (step 1): films, word budget, split, export
 
-For the screens. Two classic scripts, no libraries, no DOM; load them in this order:
+For the screens. Three classic scripts, no libraries, no DOM; load them in this order:
 
 ```html
+<script src="js/core/counted.js"></script><!-- window.QFCounted (0.60: numbers and what they count) -->
 <script src="js/core/film.js"></script>   <!-- window.QFFilm -->
 <script src="js/core/store.js"></script>  <!-- window.QFStore -->
 ```
@@ -18,13 +19,18 @@ it in place and set `film.updated`; none saves it (call `store.save(film)`).
 
 ```js
 { version: 1, id: "f…" /* a-z 0-9 - */, title: "Mój film", length: 60 | 180 | null,
-  rate: 1.47 /* words per second */, created: ISO, updated: ISO,
+  rate: 2.14 /* words per second of the finished film */, created: ISO, updated: ISO,
   sections: [ {kind: "intro", text, key: "intro"}, {kind: "middle", text, key: "s…"}, …, {kind: "outro", text, key: "outro"} ] }
 ```
 Every section has a `key` (step 2): `"intro"`, `"outro"`, or `"s"` + letters and digits for a middle section. It moves
 with the section and names its takes' folder (`films/<id>/<key>/`). `fromJSON` gives keys to a film saved without them
 (and replaces a repeated one) and then sets the non-saved flag `film.keysAdded`, so the screen saves the film once.
 `ensureKeys(film)` does the same on any film.
+
+A section may have `said: {"2": "the words he read in take 2"}` (0.60). `heard(section, takeNo)` writes it (his text, or his
+slide's words when it has none: `spoken`); `needsRedo(section, takeNo)` is true when the section's words are others now
+(case, punctuation and line breaks aside) and the take does not count. A take without `said` (made before 0.60) counts unless
+a split or a join came after it (`redo`, 0.59). Nothing is deleted.
 
 ### Slides (0.14)
 
@@ -119,7 +125,7 @@ pan centred on B's first words (`Slides.crossAt`: Whisper's time, else letters; 
 | `countWords(text)` | | number of words (a run of non-space with a letter or digit, any alphabet: `się`, `e-mail` = 1; a lone `-` = 0) |
 | `wordsOf(text)` | | `[{word, start, end}]` (offsets into the cleaned text) |
 | `paragraphs(text)` | | the paragraphs `split` uses |
-| `allowance(film)` | | `{total, intro, middle /* each middle section */, outro}` or `null` (no limit). total = round(length × rate): 60 s → 88, 180 s → 265; split 15 / 55 / 30 %. |
+| `allowance(film)` | | `{total, intro, middle /* each middle section */, outro}` or `null` (no limit). total = round(length × rate): 60 s → 128, 180 s → 385; split 15 / 55 / 30 %. |
 | `budget(film)` | | see below |
 | `toJSON(film)` / `fromJSON(textOrObject)` | | text / a checked film (throws on a bad shape) |
 | `exportFiles(film)` | | see Export |
@@ -127,7 +133,7 @@ pan centred on B's first words (`Slides.crossAt`: Whisper's time, else letters; 
 | `slug(title)` | | the desktop's slug (`timeline.py`): `"Kołakowski Żółć"` → `"kolakowski-zolc"` |
 | `utf8(text)` | | `Uint8Array` of UTF-8, no BOM (for a browser download) |
 
-Constants: `RATE` 1.47, `LENGTHS` [60, 180, null], `SHARE`, `FILES`
+Constants: `RATE` 2.14 (0.60: his six newest films; a film saved with the old 1.47 is read with it), `LENGTHS` [60, 180, null], `SHARE`, `FILES`
 (`script_intro.txt`, `narration.txt`, `script_outro.txt`), `NO_WORDS` `"-"`.
 
 ### `budget(film)`
@@ -138,6 +144,7 @@ Constants: `RATE` 1.47, `LENGTHS` [60, 180, null], `SHARE`, `FILES`
   sections: [ { index, kind, label, words, seconds, allowed, left, over,
                 overStart /* char offset of the first word past `allowed`, -1 if not over */ } ] }
 ```
+0.60: `over` of a section (and `overStart`) only while the whole film is over; a film that fits has nothing to cut.
 Seconds are words / rate, one decimal. Use `overStart` to colour the words past the budget
 (`text.slice(overStart)`); offsets are into `QFFilm.clean(text)`, which equals the stored text.
 
@@ -188,7 +195,8 @@ The prompts pack (`prompts/` in the repo) is copied into the APK at build time a
 
 - `autoSlide(text)` -> a slide or null, by plain rules on his written text, in this order: every line "A -> B" ->
   diagram; 2-11 lines "name: number" -> chart; 2-5 lines -> points (his lines word for word); exactly one distinct
-  number in the text -> number (alone, no caption); else null (the text card). `numbersIn(text)` lists the numbers.
+  number in the text -> number, with the words that say what it counts (0.60, `counted.js`: "50 percent", "one in 1,024",
+  "about 130,000 citizens", "week 15"); else null (the text card). `numbersIn(text)` lists the numbers.
 - `slideOf(section)` -> `{slide, auto}`: a photo or `noSlide` -> null; his own `slide` -> it; else `autoSlide(text)`.
 - 0.34: `autoSlide(text, {first})` and `slideOf(section, film)`: in the film's FIRST middle section, one line of at most
   8 words (`TITLE_WORDS`) that is no other kind -> title (his line, no subtitle); not when the cover is on and the line

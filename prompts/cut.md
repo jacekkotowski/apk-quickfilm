@@ -32,7 +32,7 @@ What is left are whole sentences that a listener understands the first time.
 ### Over the target: cut until it fits
 
 INPUT
-TARGET: 22 seconds = 32 words
+TARGET: 15 seconds = 32 words
 [intro]
 Do you water your tomatoes every day? Many people do.
 
@@ -51,7 +51,7 @@ ANSWER
 ### Already fits: nothing changes
 
 INPUT
-TARGET: 60 seconds = 88 words
+TARGET: 60 seconds = 128 words
 [intro]
 
 [1]

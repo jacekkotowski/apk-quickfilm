@@ -63,6 +63,7 @@ async function main() {
     await send('Input.insertText', { text: text }); await sleep(100);
   }
   const txt = function (sel) { return js('document.querySelector(' + JSON.stringify(sel) + ').textContent'); };
+  const seen = function (sel) { return js('(function(){var e=document.querySelector(' + JSON.stringify(sel) + ');return e&&e.offsetParent?e.textContent:""})()'); };
   const val = function (sel) { return js('document.querySelector(' + JSON.stringify(sel) + ').value'); };
   const texts = function () { return js('[].slice.call(document.querySelectorAll("button,a")).map(function(b){return b.textContent})'); };
 
@@ -74,7 +75,8 @@ async function main() {
     window.__calls = [];
     window.Android = {
       log: function(t){ return 'ok'; },
-      filmSave: function(id, json){ films[id] = json; return '/films/' + id + '.json'; },
+      filmSave: function(id, json){ films[id] = json; sessionStorage.setItem('film.' + id, json); return '/films/' + id + '.json'; },
+      pageLost: function(){ var n = sessionStorage.getItem('lost') || ''; sessionStorage.removeItem('lost'); return n; },
       filmLoad: function(id){ var s = sessionStorage.getItem('film.' + id); return films[id] || s || ''; },
       filmList: function(){ return JSON.stringify(Object.keys(films)); },
       filmRemove: function(){ return 'ok'; }, exportFile: function(){ return '/x'; },
@@ -84,7 +86,7 @@ async function main() {
       recStop: function(){ __calls.push('stop'); var takes = all[cur], n = 'take' + (takes.length + 1); takes.unshift({name: n, files: [n + '.json', n + '.raw.wav', n + '.wav'], info: {camera: 'none', seconds: 3.2}});
         picks[cur] = n; keep(); setTimeout(function(){ window.onRec({t: 'saved', take: n, seconds: 3.2, frames: 0, note: ''}); }, 50); return 'stopping'; },
       recClose: function(){ __calls.push('close'); return 'ok'; },
-      takeList: function(id, key){ return JSON.stringify({pick: picks[key] || '', takes: all[key] || []}); },
+      takeList: function(id, key){ window.__lists = (window.__lists || 0) + 1; return JSON.stringify({pick: picks[key] || '', takes: all[key] || []}); },
       takePick: function(id, key, t){ __calls.push('pick ' + t); picks[key] = t; keep(); return 'ok'; }
     };
   })();`;
@@ -181,7 +183,7 @@ async function main() {
   await setTakes(['intro', 'sabc', 'outro']); await go('write.html?id=frec1');
   check('with every section recorded it is Make film', (await js('document.getElementById("b-step").hidden && !document.getElementById("b-make").hidden')) === true);
   await js('(function(){var t=document.getElementById("sec-1");t.focus();t.setSelectionRange(60,60);[].filter.call(document.querySelectorAll("#sections .card:nth-child(2) .editrow button"),function(b){return b.textContent==="Split here"})[0].click()})()');
-  check('after a split the old take no longer counts: the first half asks to be recorded again, the new half too', (await txt('#takestat-1')) === 'record again' && (await txt('#takestat-2')) === 'not recorded' && (await txt('#b-step')) === '● Record 1' && /Record 1 again/.test(await txt('#toast')), [await txt('#takestat-1'), await txt('#takestat-2'), await txt('#b-step'), await txt('#toast')]);
+  check('after a split the old take no longer counts: the first half asks to be recorded again, the new half too', /changed after take 1\./.test(await seen('#stale-1')) && (await txt('#takestat-1')) === '' && (await txt('#takestat-2')) === 'not recorded' && (await seen('#stale-2')) === '' && (await txt('#b-step')) === '● Record 1' && /Record 1 again/.test(await txt('#toast')), [await txt('#takestat-1'), await txt('#takestat-2'), await txt('#b-step'), await txt('#toast')]);
   await tap('Undo');
   check('Undo makes the take count again', (await txt('#takestat-1')) === '✓ take 1' && (await js('document.getElementById("b-step").hidden')) === true, await txt('#takestat-1'));
   await js('document.getElementById("sec-1").value="";document.getElementById("sec-1").dispatchEvent(new Event("input"))');
@@ -192,15 +194,56 @@ async function main() {
   check('and opens its text', (await js('document.activeElement.id')) === 'sec-1');
   await js('(function(k){sessionStorage.setItem("takes",k[0]);sessionStorage.setItem("picks",k[1]);sessionStorage.setItem("film.frec1",k[2])})(' + JSON.stringify(keepT) + ')');
   // A take from before a split, on the record page: said there, and "Use take1" makes it count again.
-  const old = JSON.parse(keepT[2]); old.id = 'frec3'; old.sections[1].redo = 1;
+  const old = JSON.parse(keepT[2]); old.id = 'frec3'; old.sections[1].redo = 1; delete old.sections[1].said;   // as 0.59 saved it
   await js('sessionStorage.setItem("film.frec3", ' + JSON.stringify(JSON.stringify(old)) + ')');
   await go('record.html?id=frec3&key=sabc');
-  check('the record page says the take is from before the split', /split or joined after this take/.test(await txt('#takes')), await txt('#takes'));
+  check('the record page says the take is from before the split', /text changed after this take/.test(await txt('#takes')), await txt('#takes'));
   await js('window.onRec({t:"saved",take:"take2",seconds:3,frames:0,note:""})');
   check('a take recorded after the split is the one in use, even when he had chosen an old one', (await js('__calls[__calls.length-1]')) === 'pick take2', await js('__calls'));
   await js('window.Android.takePick("frec3","sabc","take1");window.onRec({t:"level"})');
   await tap('Use take1');
-  check('Use take1 keeps it: it counts again', !/split or joined/.test(await txt('#takes')) && JSON.parse(await js('window.Android.filmLoad("frec3")')).sections[1].redo === undefined, await txt('#takes'));
+  check('Use take1 keeps it: it counts again', !/text changed/.test(await txt('#takes')) && JSON.parse(await js('window.Android.filmLoad("frec3")')).sections[1].said['1'].trim() === film.sections[1].text.trim(), await txt('#takes'));
+
+  // ---- 0.60: a take knows the words it holds; when the text changes after it, the film would have the old voice under new captions ----
+  const four = { version: 1, id: 'frec4', title: 'Zmiana', length: 60, rate: 2.14, created: 'x', updated: 'x', sections: [{ kind: 'intro', text: 'Dzień dobry.', key: 'intro' },
+    { kind: 'middle', text: 'Moneta nie ma pamięci.', key: 'sabc' }, { kind: 'outro', text: 'Do widzenia.', key: 'outro' }] };
+  await js('sessionStorage.setItem("film.frec4", ' + JSON.stringify(JSON.stringify(four)) + ')');
+  await setTakes(['intro', 'outro']);
+  await go('record.html?id=frec4&key=sabc'); await tap('Start take'); await tap('Stop take'); await sleep(200);
+  const said4 = async function () { return JSON.parse(await js('sessionStorage.getItem("film.frec4")')).sections.map(function (x) { return x.said || null; }); };
+  check('0.60: a new take remembers the words he read', JSON.stringify((await said4())[1]) === JSON.stringify({ 1: 'Moneta nie ma pamięci.' }), await said4());
+  await go('write.html?id=frec4');
+  check('0.60: a take made before 0.60 is taken to hold the text as it is now, so the next change is noticed', JSON.stringify((await said4())[0]) === JSON.stringify({ 1: 'Dzień dobry.' }) && (await js('document.getElementById("b-step").hidden')) === true, await said4());
+  await js('__lists=0'); await type('#sec-1', 'moneta nie ma pamięci');
+  check('0.60: a full stop or a capital letter changed is no change to what he said', (await txt('#takestat-1')) === '✓ take 1' && (await seen('#stale-1')) === '' && (await js('document.getElementById("b-step").hidden')) === true, await txt('#takestat-1'));
+  await type('#sec-1', 'Moneta nie ma żadnej pamięci.');
+  check('0.60: another word is: the card says so at once, and recording it again is the next step', (await seen('#stale-1')) === 'The text changed after take 1.Keep 1 as recorded' && (await txt('#takestat-1')) === ''
+    && (await txt('#b-step')) === '● Record 1' && (await txt('#recd')) === '2 of 3 recorded', [await seen('#stale-1'), await txt('#b-step'), await txt('#recd')]);
+  check('0.60: typing asks the phone nothing', (await js('__lists')) === 0, await js('__lists'));
+  await type('#sec-1', 'Moneta nie ma pamięci.');
+  check('0.60: the old words back, and the take counts again', (await txt('#takestat-1')) === '✓ take 1' && (await js('document.getElementById("b-step").hidden')) === true);
+  await type('#sec-1', 'Moneta nie ma żadnej pamięci.'); await tap('Keep 1 as recorded'); await sleep(900);
+  check('0.60: "Keep 1 as recorded" is his word that the take is good for the new text', (await txt('#takestat-1')) === '✓ take 1' && (await seen('#stale-1')) === '' && (await js('document.getElementById("b-make").hidden')) === false
+    && (await said4())[1]['1'] === 'Moneta nie ma żadnej pamięci.', await said4());
+  await js('window.onGemini({t:"done",task:"cut",by:"x",answer:JSON.stringify({changed:[],sections:[{id:"intro",text:"Dzień dobry."},{id:"1",text:"Moneta nie pamięta."},{id:"outro",text:"Do widzenia."}]})})');
+  await tap('Accept');
+  check('0.60: after accepting a new text from \u2622\ufe0f Cut the take asks to be recorded again too', /changed after take 1/.test(await seen('#stale-1')) && (await txt('#b-step')) === '● Record 1', await seen('#stale-1'));
+  await sleep(1000); await tap('● Record 1'); await sleep(300);
+  check('0.60: the record page says that the text changed after the take in use', /The text changed after this take/.test(await txt('#takes')), await txt('#takes'));
+  await tap('Start take'); await tap('Stop take'); await sleep(200); await tap('‹ Write'); await sleep(500);
+  check('0.60: with a new take everything fits again', (await txt('#takestat-1')) === '✓ take 2' && (await js('document.getElementById("b-step").hidden')) === true, await txt('#takestat-1'));
+
+  // ---- 0.60: Android took the page away; the app opened it again (MainActivity) and the page says so, once ----
+  const lose = function (doing) { return js('sessionStorage.setItem("lost",' + JSON.stringify(JSON.stringify({ crash: false, doing: doing })) + ')'); };
+  await lose('words sabc'); await go('write.html?id=frec4');
+  check('0.60: the page opened again says what it was doing, that nothing is lost, and what to tap', (await seen('#err')) === 'The phone closed this page while it was timing your words and it was opened again. What you wrote and recorded is kept. Tap Make film to go on.', await seen('#err'));
+  await go('write.html?id=frec4');
+  check('0.60: it is said once', (await txt('#err')) === '', await txt('#err'));
+  await lose(''); await go('record.html?id=frec4&key=sabc');
+  check('0.60: the record page says it too', /^The phone closed this page and it was opened again\. What you wrote and recorded is kept\.$/.test(await txt('#err')), await txt('#err'));
+  await lose(''); await go('films.html');
+  check('0.60: and the films page', /The phone closed this page/.test(await txt('#where')), await txt('#where'));
+  await js('(function(k){sessionStorage.setItem("takes",k[0]);sessionStorage.setItem("picks",k[1]);sessionStorage.setItem("film.frec1",k[2])})(' + JSON.stringify(keepT) + ')');
   await go('write.html?id=frec1');
   const h0 = await js('history.length');
   await tap('Record 1'); await sleep(300);

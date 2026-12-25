@@ -8,6 +8,7 @@
   function btn(text, cls, fn) { var b = el('button', cls, text); b.type = 'button'; b.addEventListener('click', fn); return b; }
 
   $('where').textContent = store.hasBridge ? '' : 'No Android bridge (desktop browser): films are kept in this browser.';
+  var gone = store.lost(); if (gone) { $('where').textContent = gone; $('where').className = 'small bad'; }   // 0.60: Android took the page away
 
   function lengthText(l) { return l === 60 ? '1 min' : l === 180 ? '3 min' : 'no length limit'; }
 

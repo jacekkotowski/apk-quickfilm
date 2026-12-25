@@ -15,20 +15,20 @@
   var m = /[?&]id=([^&]+)/.exec(location.search);
   var id = m ? decodeURIComponent(m[1]) : null;
   try { film = id ? store.load(id) : null; } catch (e) { fail(e); }
-  if (!film) { fail('No such film. Go back to "All films".'); document.querySelector('.wrap').querySelectorAll('button').forEach(function (b) { b.disabled = true; }); return; }
+  if (!film) { fail('No such film. Go back to "‹ Films".'); document.querySelectorAll('.wrap button, #dock button').forEach(function (b) { b.disabled = true; }); return; }
 
   function status(text, cls) { var s = $('status'); s.textContent = text; s.className = 'count ' + (cls || ''); }
   // 0.35: no Save button. Every change is saved by itself AUTOSAVE_MS after the last one (and before Record, Make film,
   // Export and leaving the page); the slides are drawn then, as Save drew them before.
   var AUTOSAVE_MS = 800, saveTimer = null;
   function touchDirty() {
-    dirty = true; status('Saving…', ''); if (!undoing) toast(); if (took) nextStep();
+    dirty = true; status('Saving…', ''); ok(); if (!undoing) toast(); if (took) tally();
     clearTimeout(saveTimer);
     saveTimer = setTimeout(function () { saveTimer = null; if (!dirty) return; try { save(); drawSlides().catch(fail); } catch (e) { fail(e); } }, AUTOSAVE_MS);
   }
 
-  // ---- the numbers: only counts and colours, the text is untouched ----
-  function fmt(x) { return String(Math.round(x * 10) / 10); }
+  // ---- the numbers: only counts and colours, the text is untouched. 0.60: whole seconds, and a section's share only
+  // where words have to go: in a film that fits a card says "20 words", in one that is too long "45 / 38 words". ----
   function refreshNumbers() {
     var b = F.budget(film), t = b.total;
     var tot = $('total');
@@ -36,7 +36,7 @@
     tot.className = 'count' + (t.over ? ' over' : '');
     // Seconds of speech at the desktop's rate, against the target: the top bar's first number and its bar.
     var al = $('allow');
-    al.textContent = fmt(t.seconds) + (b.limitSeconds ? ' / ' + b.limitSeconds : '') + ' s';
+    al.textContent = Math.round(t.seconds) + (b.limitSeconds ? ' / ' + b.limitSeconds : '') + ' s';
     al.title = 'At ' + b.rate + ' words per second';
     al.className = 'count' + (t.over ? ' over' : '');
     $('fill').style.width = (b.limitSeconds ? Math.min(100, t.seconds / b.limitSeconds * 100) : 0) + '%';
@@ -47,7 +47,7 @@
     if (t.over) cut.textContent = overBy() + ' s too long · Cut';
     b.sections.forEach(function (s, i) {
       if (!counts[i]) return;
-      counts[i].textContent = s.words + (s.allowed != null ? ' / ' + s.allowed : '') + ' words';
+      counts[i].textContent = s.words + (s.over ? ' / ' + s.allowed : '') + (s.words === 1 && !s.over ? ' word' : ' words');
       counts[i].className = 'count' + (s.over ? ' over' : '');
       cards[i].classList.toggle('over', !!s.over);
       var text = film.sections[i].text;
@@ -65,6 +65,7 @@
     $('shade').hidden = false;
   }
   $('shade').addEventListener('click', function (e) { if (e.target === $('shade')) closeSheet(); });
+  window.onBack = function () { var open = !$('shade').hidden; if (open) closeSheet(); return open; };   // the phone's BACK (MainActivity)
   function under(e) { window.scrollBy(0, e.getBoundingClientRect().top - topBar() - 8); }
   // Too long: one button, two ways. By hand: the section furthest over its share opens with the cursor where the extra words begin.
   $('b-cut').addEventListener('click', function () {
@@ -144,6 +145,7 @@
   function renderSections() {
     var box = $('sections'), n = film.sections.length;
     box.textContent = ''; areas = []; cards = []; counts = []; overs = [];
+    readTakes();
     film.sections.forEach(function (s, i) {
       var card = el('div', 'card'), head = el('div', 'head'), name = F.label(film, i);
       head.appendChild(el('b', '', name));
@@ -151,7 +153,7 @@
       card.appendChild(head);
       var ta = el('textarea'); ta.id = 'sec-' + i; ta.value = s.text; placeholderOf(ta, i);
       ta.setAttribute('aria-label', (i === 0 ? 'Intro' : i === n - 1 ? 'Outro' : 'Section ' + name) + ' text');
-      ta.addEventListener('input', function () { F.setText(film, i, ta.value); touchDirty(); refreshNumbers(); grow(ta); slideStat(i); placeholderOf(ta, i); });
+      ta.addEventListener('input', function () { F.setText(film, i, ta.value); touchDirty(); refreshNumbers(); grow(ta); slideStat(i); takeStat(i); placeholderOf(ta, i); });
       card.appendChild(ta);
       var ov = el('div', 'overtext'); card.appendChild(ov);
       card.appendChild(editRow(i, card, ta));
@@ -160,6 +162,7 @@
       var bar = recordRow(i);
       bar.className = 'bar ctl';
       card.appendChild(bar);
+      card.appendChild(staleRow(i));
       if (i > 0 && i < n - 1) {
         var sb = slideBox(i, card), open = sb.querySelector('.slideopen');
         if (open) bar.appendChild(open);
@@ -169,17 +172,16 @@
       }
       box.appendChild(card);
       areas.push(ta); cards.push(card); counts.push(cnt); overs.push(ov);
-      grow(ta);
+      grow(ta); takeStat(i);
     });
-    refreshNumbers(); recorded();
+    refreshNumbers(); tally();
   }
-  // 0.35: how many sections have a take (the phone's takeList): "2 of 5 recorded" at the top. On the PC (no phone) nothing is said.
+  // 0.35: how many sections have a take: "2 of 5 recorded" at the top. On the PC (no phone) nothing is said. 0.60: counted
+  // again with every change, because a take whose words are no longer the section's does not count (film.js needsRedo).
   var took = null;   // which sections have a take that still fits their text; null without the phone
-  function recorded() {
-    var n = film.sections.length, have = 0, known = !!(window.Android && window.Android.takeList);
-    took = known ? film.sections.map(function (s) { return !!takesOf(s); }) : null;
-    if (took) took.forEach(function (t) { if (t) have++; });
-    $('recd').textContent = known ? have + ' of ' + n + ' recorded' : '';
+  function tally() {
+    took = phoneTakes() ? film.sections.map(function (s) { return !!takesOf(s); }) : null;
+    $('recd').textContent = took ? took.filter(Boolean).length + ' of ' + took.length + ' recorded' : '';
     nextStep();
   }
   // 0.59: one main button that knows the next step. The film cannot be made while a section has no take (Cut.plan), so until
@@ -204,19 +206,31 @@
   // A section's text box is as tall as its text (at least the stylesheet's 64 px), so short sections take little room.
   function grow(ta) { ta.style.height = 'auto'; if (ta.scrollHeight) ta.style.height = (ta.scrollHeight + 2) + 'px'; }
   // ---- record (step 2): one Record button per section, and its takes as the phone has them ----
-  // The take in use ("take2"), '' when the section has none, when it was made before a split or join (0.59), or without the phone.
-  function takesOf(s) {
-    var t = pickOf(s.key);
-    return t && F.needsRedo(s, Number(t.slice(4))) ? '' : t;
+  var picks = {};   // section key -> its take in use ("take2", '' none), read when the sections are drawn: typing asks the phone nothing
+  function phoneTakes() { return !!(window.Android && window.Android.takeList); }
+  function readTakes() {
+    picks = {};
+    if (phoneTakes()) film.sections.forEach(function (s) {
+      try { var t = JSON.parse(window.Android.takeList(film.id, s.key)); picks[s.key] = t.takes.length ? String(t.pick || t.takes[0].name) : ''; } catch (e) { picks[s.key] = ''; }
+    });
   }
-  function pickOf(key) {
-    if (!window.Android || !window.Android.takeList) return '';
-    try { var t = JSON.parse(window.Android.takeList(film.id, key)); return t.takes.length ? String(t.pick || t.takes[0].name) : ''; } catch (e) { return ''; }
+  function takeNo(s) { return Number((picks[s.key] || '').slice(4)) || 0; }
+  // The take in use ("take2"), '' when the section has none, when it holds other words (0.60: his text changed after it; a
+  // split or a join: 0.59), or without the phone.
+  function takesOf(s) { return takeNo(s) && !F.needsRedo(s, takeNo(s)) ? picks[s.key] : ''; }
+  // "✓ take 2", "not recorded", or, 0.60, the line under the row: "The text changed after take 2." and his way out: "Keep 3 as recorded".
+  function takeStat(i) {
+    var s = film.sections[i], st = $('takestat-' + i), row = $('stale-' + i), n = takeNo(s), good = !!takesOf(s);
+    if (st) { st.textContent = !phoneTakes() ? '' : good ? '✓ take ' + n : n ? '' : 'not recorded'; st.className = 'takestat' + (good ? ' done' : ''); }
+    if (row) { row.hidden = !n || good; row.firstChild.textContent = 'The text changed after take ' + n + '.'; }
   }
-  function takesText(s) {
-    if (!window.Android || !window.Android.takeList) return '';
-    var t = takesOf(s);
-    return t ? '✓ ' + t.replace(/^take(\d+)$/, 'take $1') : pickOf(s.key) ? 'record again' : 'not recorded';
+  function staleRow(i) {
+    var row = el('div', 'bar stale'); row.id = 'stale-' + i; row.hidden = true;
+    row.appendChild(el('span'));
+    row.appendChild(btn('Keep ' + F.label(film, i) + ' as recorded', 'alt', function () {
+      var s = film.sections[i]; F.heard(s, takeNo(s)); touchDirty(); takeStat(i); log('QF take kept ' + s.key + ' ' + takeNo(s));
+    }));
+    return row;
   }
   // The camera of a middle section (the same stored choice as on the record page): None is voice only.
   function cameraOf(s) { var c = 'none'; try { c = localStorage.getItem(P.cameraKey(film.id, s.key)) || 'none'; } catch (e) {} return P.cameraFor(s.kind, c); }
@@ -228,9 +242,8 @@
     } catch (e) { fail(e); }
   }
   function recordRow(i) {
-    var s = film.sections[i], bar = el('div', 'bar'), have = takesOf(s);
+    var bar = el('div', 'bar'), st = el('span', 'takestat'); st.id = 'takestat-' + i;
     bar.appendChild(btn('Record ' + F.label(film, i), 'alt', function () { openRecord(i); }));
-    var st = el('span', 'takestat' + (have ? ' done' : ''), takesText(s)); st.id = 'takestat-' + i;
     bar.appendChild(st);
     bar.appendChild(el('span', 'grow'));
     return bar;
@@ -617,8 +630,22 @@
     } catch (e) { fail(e); }
   });
 
-  // ---- make the film (step 3: Cut.java + Maker.java on the phone) ----
-  function makeMsg(text, cls) { var out = $('make-out'); out.textContent = ''; out.appendChild(el('div', 'small ' + (cls || ''), text)); return out; }
+  // ---- make the film (step 3: Cut.java + Maker.java on the phone). 0.60: what it is doing, how far it is and what went
+  // wrong stand right above the main button (#make-out in the dock), wherever the page is scrolled. ----
+  var working = false;   // from the tap on Make film until the film is there or a fault is
+  function makeMsg(text, cls, done) {
+    var out = $('make-out'); out.textContent = '';
+    if (!text) return;
+    out.appendChild(el('div', cls || '', text));
+    if (done != null) { var b = el('div', 'progress'), f = el('div'); f.style.width = Math.round(Math.max(0, Math.min(1, done)) * 100) + '%'; b.appendChild(f); out.appendChild(b); }
+    if (working) out.appendChild(el('div', 'small', 'You can put the phone down. The screen stays on until the film is ready.'));
+  }
+  function work(on) { working = on; $('b-make').disabled = on; $('b-watch').disabled = on; if (!on) busy(''); }
+  // The phone keeps the screen on while the page is busy, and if it takes the page away meanwhile, the page opened again
+  // can say what it was doing (store.js lost). Taken away twice at the same work: that work is left out, and the film says so.
+  function busy(what) { if (window.Android && window.Android.busy) window.Android.busy(what); }
+  function tooOften(what) { return !!(window.Android && window.Android.lostTimes) && Number(window.Android.lostTimes(what)) >= 2; }
+  var TWICE = 'the phone closed this page twice while it did that';
 
   // ---- 2.5D (0.23): every photo gets a depth map (js/core/depth.js) before the film is made, once per photo. The model
   // is downloaded once by Java (27 MB). A photo whose map cannot be made is drawn flat, and the film says so. ----
@@ -630,7 +657,7 @@
         if (name !== M.name) return;
         if (state === 'done') { ok(); return; }
         if (state.indexOf('error') === 0) { bad(new Error('the depth model was not downloaded (' + state.replace(/^error:?/, '') + ')')); return; }
-        makeMsg('2.5D: downloading the depth model, once: ' + Math.round(done / 1e6) + ' of ' + Math.round((total > 0 ? total : M.bytes) / 1e6) + ' MB');
+        makeMsg('Photos need a download, once: ' + Math.round(done / 1e6) + ' of ' + Math.round((total > 0 ? total : M.bytes) / 1e6) + ' MB');
       };
       var r = String(A.download(M.url, M.sha, M.name));
       if (r.indexOf('error:') === 0) bad(new Error('the depth model was not downloaded (' + r.slice(6) + ')'));
@@ -642,13 +669,14 @@
     var need = [];
     film.sections.forEach(function (s, i) { if (s.photo && String(A.depthState(film.id, s.key)) === 'needed') need.push(i); });
     if (!need.length) return Promise.resolve();
-    makeMsg('2.5D: checking the depth model');
+    if (tooOften('depth')) { depthNotes.push('The photos are flat: ' + TWICE + '.'); log('QF depth left out'); return Promise.resolve(); }
+    busy('download'); makeMsg('Getting the photos ready');
     return depthModel().then(function () {
       var p = Promise.resolve();
       need.forEach(function (i, n) {
         var s = film.sections[i], lab = F.label(film, i);
         p = p.then(function () {
-          makeMsg('2.5D: the depth of photo ' + (n + 1) + ' of ' + need.length + ' (section ' + lab + ', about 9 s; the screen may stop for that time)');
+          busy('depth ' + s.key); makeMsg('Getting the photos ready: ' + (n + 1) + ' of ' + need.length + ' (about 9 s each)');
           return new Promise(function (go) { setTimeout(go, 60); });   // let the message show before the model holds the page
         }).then(function () {
           return D.make('takes/' + encodeURIComponent(film.id) + '/' + encodeURIComponent(s.key) + '/photo.jpg?v=' + Date.now(), 'files/' + D.MODEL.name);
@@ -672,14 +700,15 @@
   // captions and the slide steps on those times. Measured on the PC only: base, align, median 0.02 s from the desktop.
   var MODEL = 'base';
   function whisperModel() {
-    var A = window.Android, files = window.QFWhisper.MODELS[MODEL].files, k = 0;
+    var A = window.Android, files = window.QFWhisper.MODELS[MODEL].files, k = 0, before = 0;
+    var all = files.reduce(function (n, f) { return n + f.bytes; }, 0);
     function one(f) {
       return new Promise(function (ok, bad) {
         window.onDownload = function (name, state, done, total) {
           if (name !== f.name) return;
-          if (state === 'done') { ok(); return; }
+          if (state === 'done') { before += f.bytes; ok(); return; }
           if (state === 'bad-sha' || state.indexOf('error') === 0) { bad(new Error('Whisper was not downloaded (' + state.replace(/^error:?/, '') + ')')); return; }
-          makeMsg('Captions: downloading Whisper ' + MODEL + ', once: ' + f.name + ' ' + Math.round(done / 1e6) + ' of ' + Math.round((total > 0 ? total : f.bytes) / 1e6) + ' MB');
+          makeMsg('Captions need a download, once: ' + Math.round((before + done) / 1e6) + ' of ' + Math.round(all / 1e6) + ' MB');
         };
         var r = String(A.download(f.url, f.sha, f.name));
         if (r.indexOf('error:') === 0) bad(new Error('Whisper was not downloaded (' + r.slice(6) + ')'));
@@ -698,7 +727,8 @@
       depthNotes.push('Section ' + F.label(film, i) + ': captions and slide timed by letters, the words were not timed (' + why + ').');
       log('QF words error ' + film.sections[i].key + ' ' + why);
     }
-    makeMsg('Captions: checking Whisper ' + MODEL);
+    if (tooOften('words')) { depthNotes.push('Captions and slides are timed by letters: ' + TWICE + '.'); log('QF words left out'); return Promise.resolve(); }
+    busy('download'); makeMsg('Finding your words');
     return whisperModel().then(function () {
       var p = Promise.resolve();
       need.forEach(function (i, n) {
@@ -706,7 +736,7 @@
         p = p.then(function () {
           try { pick = JSON.parse(String(A.takeList(film.id, s.key))).pick || ''; } catch (e) {}
           if (!pick) throw new Error('no picked take');
-          makeMsg('Captions: timing your words in section ' + F.label(film, i) + ' (' + (n + 1) + ' of ' + need.length + '; the screen may stop for a while)');
+          busy('words ' + s.key); makeMsg('Finding your words: ' + (n + 1) + ' of ' + need.length);
           return new Promise(function (go) { setTimeout(go, 60); });
         }).then(function () {
           var wav = 'takes/' + encodeURIComponent(film.id) + '/' + encodeURIComponent(s.key) + '/' + encodeURIComponent(pick) + '.wav';
@@ -722,37 +752,58 @@
   }
   $('b-make').addEventListener('click', function () {
     try { save(); } catch (e) { fail(e); return; }
+    ok();
     if (!window.Android || !window.Android.filmMake) { makeMsg('Making the film needs the phone.', 'bad'); return; }
-    $('b-make').disabled = true; makeMsg('Drawing the slides');
+    work(true); busy('slides'); makeMsg('Drawing the slides');
     depthNotes = [];
     // 0.56: a slide not drawn (a false one, say) shows the text card, as its message says; the film is made and names it.
     drawSlides().catch(function (e) { depthNotes.push(String(e && e.message || e)); }).then(depthPhotos).then(timeWords).then(function () {
       var secs = film.sections.map(function (s, i) { return { kind: s.kind, key: s.key, label: F.label(film, i), text: F.spoken(s), photo: s.photo ? s.photo.move : '' }; });
       if (film.cover) secs.unshift({ kind: 'cover', key: F.COVER_KEY, label: 'Cover', text: '', photo: '' });   // 0.25: the opening card
-      var r = String(window.Android.filmMake(film.id, film.title, JSON.stringify(secs)));
-      if (r.indexOf('error:') === 0) { $('b-make').disabled = false; makeMsg(r.slice(6), 'bad'); return; }
-      makeMsg('Making the film: 0%');
+      // 0.60: the notes go with the film (made.json), so they are there when he opens it another day.
+      var r = String(window.Android.filmMake(film.id, film.title, JSON.stringify(secs), JSON.stringify(depthNotes)));
+      if (r.indexOf('error:') === 0) { work(false); makeMsg(r.slice(6), 'bad'); return; }
+      busy(''); makeMsg('Making the film: 0%', '', 0);   // from here Java keeps the screen on
       log('QF film make ' + film.id);
-    }, function (e) { $('b-make').disabled = false; makeMsg(String(e && e.message || e), 'bad'); log('QF error ' + (e && e.message || e)); });
+    }).catch(function (e) { work(false); makeMsg(String(e && e.message || e), 'bad'); log('QF error ' + (e && e.message || e)); });
   });
   window.onMake = function (e) {
-    if (e.t === 'progress') { makeMsg('Making the film: ' + Math.round(e.done * 100) + '% (' + e.what + ')'); return; }
-    $('b-make').disabled = false;
-    if (e.t === 'error') { makeMsg('The film was not made: ' + e.message, 'bad'); return; }
-    var out = makeMsg('Made: ' + e.seconds + ' s, ' + (e.bytes / 1e6).toFixed(1) + ' MB, in ' + Math.round(e.ms / 1000) + ' s. Saved to ' + e.where + '.', 'ok');
-    depthNotes.concat(e.notes || []).forEach(function (n) { out.appendChild(el('div', 'small bad', n)); });
+    if (e.id != null && e.id !== film.id) return;   // another film's
+    if (e.t === 'progress') { if (!working) work(true); makeMsg('Making the film: ' + Math.round(e.done * 100) + '%', '', e.done); return; }
+    work(false);
+    if (e.t === 'error') { makeState(); makeMsg('The film was not made: ' + e.message, 'bad'); return; }
+    makeMsg(''); watchFilm();
+  };
+  // Is this film being made just now ("making"), or why was it not made while he was away ("error:...", told once)?
+  function makeState() { return window.Android && window.Android.makeState ? String(window.Android.makeState(film.id)) : ''; }
+
+  // ---- 0.60: the finished film stays with its film (Made.java: its file, its place in the gallery, what was said about
+  // it). It opens over the page: when it is ready, and later with "Watch film" beside the main button. ----
+  function madeFilm() {
+    try { return window.Android && window.Android.filmMade ? JSON.parse(String(window.Android.filmMade(film.id)) || 'null') : null; } catch (e) { return null; }
+  }
+  function watchFilm() {
+    var f = madeFilm(), box = $('sheet');
+    $('b-watch').hidden = !f;
+    if (!f) { fail('The finished film is not on the phone. Make it again.'); return; }
+    box.textContent = ''; box.setAttribute('aria-label', 'The finished film');
     var v = el('video'); v.controls = true; v.setAttribute('playsinline', ''); v.preload = 'metadata';
     // What the player says goes to the log (the emulator test reads it) and a failure under the film, with its code.
     v.addEventListener('loadedmetadata', function () { log('QF play ok film ' + v.duration + ' s ' + v.videoWidth + 'x' + v.videoHeight); });
     v.addEventListener('error', function () {
       var c = v.error ? v.error.code : 0, why = v.error && v.error.message ? v.error.message : '';
-      log('QF play error film ' + c + ' ' + why); out.appendChild(el('div', 'small bad', 'The film does not play here (error ' + c + (why ? ': ' + why : '') + ')'));
+      log('QF play error film ' + c + ' ' + why); said.textContent = 'The film does not play here (error ' + c + (why ? ': ' + why : '') + '). It is in your gallery.';
     });
-    v.src = e.file + '?t=' + Date.now();
-    v.style.width = '100%'; v.style.maxHeight = '70vh'; v.style.background = '#000';
-    out.appendChild(v);
-    out.appendChild(btn('Share film', '', function () { var r = String(window.Android.filmShare()); if (r.indexOf('error:') === 0) fail(r.slice(6)); }));
-  };
+    v.src = f.file + '?t=' + f.at;
+    var said = el('div', 'bad');
+    box.appendChild(v); box.appendChild(said);
+    box.appendChild(btn('Share film', 'main', function () { var r = String(window.Android.filmShare(film.id)); if (r.indexOf('error:') === 0) said.textContent = 'The film cannot be shared: ' + r.slice(6); }));
+    box.appendChild(btn('Close film', '', closeSheet));
+    box.appendChild(el('div', 'small', 'It is in your gallery: ' + f.where));
+    (f.notes || []).forEach(function (n) { box.appendChild(el('div', 'small bad', n)); });
+    $('shade').hidden = false;
+  }
+  $('b-watch').addEventListener('click', function () { ok(); watchFilm(); });
 
   // ---- Gemini (step 4): "Write with AI" and "Cut with AI". The answer is only shown; his text changes on Accept and not before. ----
   var asking = null;   // the task in flight
@@ -1008,14 +1059,28 @@
   document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') flush(); });
   window.addEventListener('pagehide', flush);
 
-  // A film from before step 2 has just been given section keys: keep them, so its takes find their section.
-  if (film.keysAdded) { try { save(); } catch (e) { fail(e); } }
-  // Coming back from the record page (also from the back button's page cache): show the takes as they are now.
-  window.addEventListener('pageshow', function (e) { if (e.persisted) renderSections(); });
+  // A film from before step 2 has just been given section keys: keep them, so its takes find their section. 0.60: and a take
+  // made before 0.60 does not say which words it has: the text as it is now is taken for them, so the next change is noticed.
+  readTakes();
+  var old = film.sections.filter(function (s) { return takeNo(s) && !(s.said && typeof s.said[takeNo(s)] === 'string') && !F.needsRedo(s, takeNo(s)); });
+  old.forEach(function (s) { F.heard(s, takeNo(s)); });
+  if (film.keysAdded || old.length) { try { save(); } catch (e) { fail(e); } }
+  // Coming back from the record page through the back button's page cache: the film and its takes as they are now.
+  window.addEventListener('pageshow', function (e) { if (e.persisted) location.reload(); });
   // The top bar's height: a focused field is scrolled to just under it (css scroll-margin-top / scroll-padding-top).
   function topVar() { document.documentElement.style.setProperty('--top', (topBar() + 6) + 'px'); }
   window.addEventListener('resize', topVar);
   // A film with no words yet: the fold is open on Paste and ☢️ Write.
   if (!hasWords()) { $('more').open = true; $('paste-box').open = true; }
   renderLength(); renderCover(); renderSections(); topVar(); status('Saved ✓', 'ok');
+  // 0.60: the bar at the bottom grows with what it says: a field is scrolled to above it (css scroll-padding-bottom).
+  function dockVar() { document.documentElement.style.setProperty('--dock', Math.ceil($('dock').getBoundingClientRect().height) + 'px'); }
+  if (window.ResizeObserver) new window.ResizeObserver(dockVar).observe($('dock'));
+  dockVar();
+  // The page is open again: is its film being made, was it made or did it fail meanwhile, and did the phone close the page?
+  var st = makeState(), gone = store.lost();
+  $('b-watch').hidden = !madeFilm();
+  if (st === 'making') { work(true); makeMsg('Making the film', '', 0); }
+  else if (st.indexOf('error:') === 0) makeMsg('The film was not made: ' + st.slice(6), 'bad');
+  if (gone) { fail(gone); log('QF page back: ' + gone); }
 })();

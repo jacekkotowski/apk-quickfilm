@@ -1,9 +1,11 @@
-## QuickFilm 0.59: one next step, one Cut button, split and join
+## QuickFilm 0.60: seven repairs
 
-- **The big button at the bottom always shows the next step**: Record Intro, Record 1 and so on, then Make film once everything is recorded. If a section is empty it says "Write 1" and opens it. The next section has a yellow edge. You can still record any section from its own button; those are no longer red.
-- **Cut appears only when the film is too long**: "12 s too long · Cut" at the top. Tap it and choose: "☢️ Cut it for me" or "I'll cut it myself", which opens the longest section with the cursor where the extra words begin.
-- **Split and join sections.** Tap into a section's text: under it are "Split here" (at the cursor) and "Join 1 + 2". Your words stay exactly as they are, and Undo is there for 10 seconds.
-- If a section was already recorded, splitting or joining asks you to record it again. The old take is not deleted: "Use take" on the Record screen keeps it.
-- Joining keeps one slide or photo. If both sections had one, the first stays and the app says so.
+- **The length is right now.** The app counted too slowly for you: by your six finished films you say 2.14 words a second, not 1.47. One minute is 128 words now (it was 88), three minutes 385 (it was 265). A section is red only when the whole film is too long.
+- **What the app says stands right above the big button**: how far the film is, errors, Undo. Before, some of it was off the screen.
+- **The finished film opens by itself, with Share film under it.** Later, "Watch film" next to the big button opens it again, also another day.
+- **The app notices when you change the text after recording it.** The section says "The text changed after take 1", and recording it again becomes the next step. "Keep 1 as recorded" keeps the take. A new comma or capital letter does not count as a change.
+- **Number slides say what they count**: "50 percent", "3 metres", "$300,000", "one in 1,024". Before, only the digits were shown.
+- **The screen stays on while the film is being made.** You can put the phone down.
+- **The app no longer closes when the phone runs short of memory.** It opens the page again, says what happened, and your text and takes are still there. If the phone closes the page twice at the same work (depth of the photos, finding your words), that work is left out and the film says so.
 
 Not tested on a phone.

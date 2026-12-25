@@ -28,7 +28,7 @@ it; Cut does that.
 ### A draft: divided, not reworded
 
 INPUT
-LENGTH: 88 words
+LENGTH: 128 words
 [intro]
 
 [1]
@@ -45,7 +45,7 @@ ANSWER
 ### A draft that is already one point in each section: nothing changes
 
 INPUT
-LENGTH: 88 words
+LENGTH: 128 words
 [intro]
 Can a plant hear you?
 
@@ -61,7 +61,7 @@ ANSWER
 ### Notes: made into sentences
 
 INPUT
-LENGTH: 88 words
+LENGTH: 128 words
 [intro]
 
 [1]

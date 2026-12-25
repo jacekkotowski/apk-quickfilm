@@ -40,6 +40,10 @@ public class T {
         eq("path ok", "depth/depth.html", Serve.cleanPath("/depth/depth.html"));
         eq("path dotdot", null, Serve.cleanPath("/a/../b"));
         eq("path backslash", null, Serve.cleanPath("/a\\b"));
+        eq("BACK on a page opened again goes from Record to its film", "https://appassets.local/write.html?id=f1a", Serve.up("https://appassets.local/record.html?key=intro&id=f1a#x"));
+        eq("BACK on a page opened again goes from a film or the settings to the films", "https://appassets.local/films.html https://appassets.local/films.html", Serve.up("https://appassets.local/write.html?id=f1a") + " " + Serve.up("https://appassets.local/settings.html#prompts"));
+        eq("BACK on the films page leaves the app", null, Serve.up("https://appassets.local/films.html"));
+        eq("BACK with no page known leaves the app", null, Serve.up(""));
         eq("the depth page is served isolated", true, Serve.isolated("depth/depth.html"));
         eq("onnxruntime files are served isolated", true, Serve.isolated("vendor/onnxruntime-web/ort-wasm-simd-threaded.jsep.mjs"));
         eq("the start page is not isolated", false, Serve.isolated("index.html"));

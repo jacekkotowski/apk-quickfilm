@@ -17,8 +17,9 @@ adb install -r QuickFilm.apk || exit 1
 # WebView keeps that file open, and Android ends an app together with the process whose file it holds. Play Services
 # starts itself again in a fresh emulator, and the app went with it (run 51662590321, try 2: "depends on provider
 # com.google.android.gms/.fonts.provider.FontsProvider in dying proc"). WebView 158, his phone's, closes the file
-# (ai-film-lab-v2 docs/tech/android-webview.md). So the emulator's WebView is told to use the system's emoji font.
-adb shell "echo '_ --disable-features=GMSCoreEmoji' > /data/local/tmp/webview-command-line"
+# (ai-film-lab-v2 docs/tech/android-webview.md). 0.59 told the WebView not to (--disable-features=GMSCoreEmoji), but both
+# tries of its run still held the file (held, below). QuickFilm uses nothing of Play Services, so 0.60 turns it off here.
+adb shell pm disable-user --user 0 com.google.android.gms
 adb shell dumpsys webviewupdate | grep -i "current webview package"
 adb logcat -c
 adb shell am start -n pl.quickfilm/.MainActivity
@@ -28,10 +29,11 @@ SIZE=$(adb shell wm size | grep -o '[0-9]*x[0-9]*' | tail -1)
 H=${SIZE#*x}; W=${SIZE%x*}
 
 # 0.35: the Write page's Make film bar is fixed at the bottom; a node behind it is not "on screen" (a tap there would
-# hit Make film). LIM = the top of the bar (resource-id b-make, or b-step while a section has no take: 0.59; ids no other page has) in the last dump, else the screen.
+# hit Make film). LIM = the top of the bar in the last dump, else the screen: the highest of the ids only the Write page has
+# (b-make, or b-step while a section has no take: 0.59; 0.60: what is said above them, toast and make-out, and dock itself).
 lim() {
-  local t=$(adb shell cat /sdcard/ui.xml | sed 's/></>\n</g' | grep -E 'resource-id="(b-make|b-step)"' | head -1 \
-    | sed -n 's/.*bounds="\[[0-9]*,\([0-9]*\)\]\[[0-9]*,[0-9]*\]".*/\1/p')
+  local t=$(adb shell cat /sdcard/ui.xml | sed 's/></>\n</g' | grep -E 'resource-id="(dock|make-out|toast|b-watch|b-make|b-step)"' \
+    | sed -n 's/.*bounds="\[[0-9]*,\([0-9]*\)\]\[[0-9]*,[0-9]*\]".*/\1/p' | sort -n | head -1)
   echo $(( ${t:-$H} - 8 ))
 }
 # 0.35.1: the Write page's top bar is sticky; a node scrolled under it is not "on screen" either (0.35's run 1 tapped
@@ -47,7 +49,7 @@ top_lim() {
 # visible.
 find_text() {
   adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
-  local h=$H; [ "$1" = "Make film" ] || h=$(lim)
+  local h=$H; case "$1" in "Make film"|"Watch film") ;; *) h=$(lim) ;; esac   # these two are in the bar
   local top=$(top_lim)
   adb shell cat /sdcard/ui.xml | sed 's/></>\n</g' | grep "text=\"$1\"" | head -1 \
     | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p' \
@@ -116,6 +118,12 @@ still_here() {
     fi
   } >&2
   exit 1
+}
+# The app's own page, asked through the WebView's DevTools (tests/page.py): "page js <a line of JavaScript>", "page crash".
+page() {
+  local w=$(adb shell pidof pl.quickfilm | tr -d '\r')
+  adb forward tcp:9333 localabstract:webview_devtools_remote_$w > /dev/null && timeout 60 python3 tests/page.py 9333 "$@"
+  local r=$?; adb forward --remove tcp:9333 > /dev/null 2>&1; return $r
 }
 # What the app holds from other apps (it ends when they end); after the pages with an emoji have been drawn.
 held() {
@@ -206,8 +214,9 @@ to_top
 # 0.31.2: by the field's own id (the WebView gives a node its HTML id as resource-id), not "the 4th field on screen":
 # 0.31.1's second run had scrolled the title off the top, the 4th field was the outro, and the points went there.
 # 0.38.1: seek_id scrolls both ways (the outro's field sec-2 comes after it); no fallback to another field.
-# 0.59: in 5 of 17 tries (0.47 to 0.58) a choice was saved but the points field never came. So the log says what the
-# page shows after the choice (slide_shown), and the choice is made again.
+# 0.59: in 6 of 19 tries (0.47 to 0.59) a choice was saved but the points field never came into uiautomator's list. So the
+# log says what that list has after the choice (slide_shown), and the choice is made again. 0.60: and the page itself is
+# asked; when it has the field, only the list is wrong: the field gets the focus there and the points are typed as before.
 slide_shown() {
   adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
   adb shell cat /sdcard/ui.xml | tr -d '\r' | sed 's/></>\n</g' | grep -E 'resource-id="(slidestat-1|slide-1|sl1-[a-z]*)"' \
@@ -220,10 +229,13 @@ if tap_text "Slide 1" && sleep 2; then
     sleep 2
     echo "Slide: Points picked (try $n). On the page: $(slide_shown)"
     P=$(seek_id sl1-points sec-2 | tr -d "\r"); [ -n "$P" ] && break
+    ASK=$(page js "(function(){var f=document.getElementById('sl1-points'),s=document.getElementById('slide-1');if(!f)return 'no field, the choice is '+(s&&s.value);f.scrollIntoView({block:'center'});f.focus();return 'focused, '+Math.round(f.getBoundingClientRect().height)+' px high'})()")
+    echo "The page itself says: $ASK"
+    case "$ASK" in focused*) P=focused; break ;; esac
     to_top
   done
   if [ -n "$P" ]; then
-    adb shell input tap $P; sleep 1
+    [ "$P" = focused ] || adb shell input tap $P; sleep 1
     adb shell input text "First%spoint"; adb shell input keyevent 66
     adb shell input text "Second%spoint"; adb shell input keyevent 66
     adb shell input text "Third%spoint"; hide_keyboard; sleep 2
@@ -231,6 +243,7 @@ if tap_text "Slide 1" && sleep 2; then
     # 0.37: only the field with resource-id sl1-points counts. 0.36's run 1 typed the points into the film's title
     # ("Untitled filFirst point...m") and this check passed it, because it only refused the intro and outro fields.
     PT=$(adb shell cat /sdcard/ui.xml | sed 's/></>\n</g' | grep 'class="android.widget.EditText"' | grep "Third point" | head -1)
+    if [ -z "$PT" ] && [ "$P" = focused ] && page js "document.getElementById('sl1-points').value" | grep -q "Third point"; then PT='resource-id="sl1-points"'; fi
     case "$PT" in
       "") echo "The points did not reach their field"; rc=1 ;;
       *'resource-id="sl1-points"'*) echo "The points are in their field" ;;
@@ -292,7 +305,11 @@ while i+8<=len(d):
 o.append("end %d"%len(d)); print(" ".join(o))' "$f")";; esac
 done
 grep "QF serve" <(adb logcat -d) | tail -30
+# 0.60: does Android hold the screen on now (FLAG_KEEP_SCREEN_ON, seen as the window manager's wake lock)? A report only.
+screen_held() { adb shell dumpsys power | grep -q "SCREEN_BRIGHT_WAKE_LOCK" && echo yes || echo no; }
 if tap_text "Make film"; then
+  sleep 5; echo "The screen is held on while the page works for the film: $(screen_held)"
+  wait_log "QF film make" 300 && echo "The screen is held on while the phone makes the film: $(screen_held)"
   if wait_log "QF film made\|QF film make failed" 300; then
     adb logcat -d | grep "QF film made\|QF film make failed" | tail -1
     adb logcat -d | grep -q "QF film make failed" && { echo "The film was not made"; rc=1; }
@@ -301,6 +318,7 @@ if tap_text "Make film"; then
   adb logcat -d | grep -q "QF play error film" && { echo "The film does not play in the app"; rc=1; }
   adb logcat -d | grep "QF serve .*\.mp4" | grep -v "take[0-9]*\.mp4" | tail -10
   adb exec-out screencap -p > smoke_film.png
+  echo "The screen is held on when the film is ready: $(screen_held)"
   F=$(adb shell ls /sdcard/Movies/QuickFilm/ | tr -d '\r' | head -1)
   if [ -n "$F" ] && adb pull "/sdcard/Movies/QuickFilm/$F" film.mp4 > /dev/null; then
     ls -l film.mp4
@@ -331,6 +349,22 @@ if tap_text "Make film"; then
     else echo "The film has no slide (Maker's log: ${SL:-nothing}; step pictures: ${SD:-none})"; rc=1; fi
   else echo "No film in Movies/QuickFilm"; rc=1; fi
 else echo "Make film was not found"; rc=1; fi
+# 0.60: Android may take the page's process for its memory. Here it is ended on purpose: the app must stay, open the page
+# again, say so, and still have the finished film; BACK closes the film first, then goes to Films (there is no history).
+APP=$(adb shell pidof pl.quickfilm | tr -d '\r'); PLAYED=$(adb logcat -d | grep -c "QF play ok film")
+echo "The page's process is ended on purpose: $(page crash)"
+if wait_log "QF page back" 60; then
+  adb logcat -d | grep "QF page " | grep -v CONSOLE | sed 's/.*QF page/QF page/' | sort -u
+  [ "$(adb shell pidof pl.quickfilm | tr -d '\r')" = "$APP" ] || { echo "The app itself was started again"; rc=1; }
+  sleep 3; adb exec-out screencap -p > smoke_back.png
+  if tap_text "Watch film"; then
+    for i in $(seq 1 10); do [ "$(adb logcat -d | grep -c "QF play ok film")" -gt "$PLAYED" ] && break; sleep 2; done
+    if [ "$(adb logcat -d | grep -c "QF play ok film")" -gt "$PLAYED" ]; then echo "The film opens again on the page opened again"
+    else echo "The film did not open again"; rc=1; fi
+    back; [ -n "$(find_text "Watch film")" ] || { echo "BACK did not close the film and stay on its page"; rc=1; }
+    back; [ -n "$(find_text "New film")" ] || { echo "BACK from the page opened again did not go to Films"; rc=1; }
+  else rc=1; fi
+else echo "The page was not opened again after its process ended"; rc=1; fi
 # 0.39, slides plan step 0 (way A): one step's 24 frames drawn and encoded in the app's own WebView, time and size.
 # A report only (tests/kit_frames.py); it passes or fails nothing.
 WPID=$(adb shell pidof pl.quickfilm | tr -d '\r')

@@ -7,3 +7,4 @@ ci.keystore
 smoke*.png
 logcat.txt
 results.txt
+__pycache__/

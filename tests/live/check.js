@@ -13,7 +13,7 @@ var ans = JSON.parse(raw);
 var his = {}, cur = null;
 input.split('\n').forEach(function (l) { var m = /^\[(intro|outro|\d+)\]\s*$/.exec(l); if (m) { cur = m[1]; his[cur] = ''; } else if (cur) his[cur] += l + '\n'; });
 var hisAll = Object.keys(his).map(function (k) { return his[k]; }).join(' ');
-var hisWords = F.countWords(hisAll), allowed = len === 180 ? 265 : len === 60 ? 88 : null;
+var hisWords = F.countWords(hisAll), allowed = len ? Math.round(len * F.RATE) : null;
 function lower(t) { return F.wordsOf(t).map(function (w) { return w.word.toLowerCase().replace(/[^\p{L}\p{N}'-]/gu, ''); }); }
 if (task === 'scene') {
   var measure = function (t, px) { return Array.from(t).length * px * 0.55; }, ok = 0;

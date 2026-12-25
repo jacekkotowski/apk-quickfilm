@@ -34,15 +34,17 @@ The schema uses only what both accept: `type`, `properties`, `items`, `required`
 
 ## The word budget (one rule for the whole pack)
 
-The caller gives the words allowed. When it doesn't, plan with **1.47 words/s**,
-the slowest of his measured films (write-to-fit), so a film lands short, not long:
+The caller gives the words allowed. When it doesn't, plan with **2.14 words/s** of the
+finished film: 2,087 words in the 973.4 s of his six newest (speed 1.2 to 1.25, pauses
+cut; the slowest 1.88, the fastest 2.40; measured 2026-12-24). Until QuickFilm 0.59 it was
+1.47, and every one of the six would have been called too long:
 
 | length | words |
 |---|---|
-| 1:00 | 88 |
-| 2:00 | 175 |
-| 2:30 | 220 |
-| 3:00 | 265 |
+| 1:00 | 128 |
+| 2:00 | 257 |
+| 2:30 | 321 |
+| 3:00 | 385 |
 | none | no limit; still no sentence that says something twice |
 
 Split, when nothing else is said: intro 15%, the middle 55%, closing 30%

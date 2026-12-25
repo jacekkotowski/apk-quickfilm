@@ -59,6 +59,21 @@ public final class Serve {
         return path != null && (path.startsWith("depth/") || path.startsWith("vendor/onnxruntime-web/"));
     }
 
+    /**
+     * 0.60: the page above a page, where BACK goes when the WebView has no history (its page was opened again): the Record
+     * page's film, for any other page the films; null on the films page itself (BACK leaves the app).
+     */
+    public static String up(String url) {
+        String home = "https://" + HOST + "/";
+        if (url == null || !url.startsWith(home)) return null;
+        String p = url.substring(home.length()), q = "";
+        int h = p.indexOf('#'); if (h >= 0) p = p.substring(0, h);
+        int i = p.indexOf('?'); if (i >= 0) { q = p.substring(i + 1); p = p.substring(0, i); }
+        if (p.isEmpty() || p.equals("films.html")) return null;
+        if (p.equals("record.html")) for (String kv : q.split("&")) if (kv.startsWith("id=") && kv.length() > 3) return home + "write.html?" + kv;
+        return home + "films.html";
+    }
+
     /** A bare file name (no folders) or null. */
     public static String safeName(String name) {
         if (name == null) return null;

@@ -297,6 +297,29 @@ public class MixT {
         ok("a bad id inherits nothing", Films.inherit(r8, "../x").startsWith("error:"), Films.inherit(r8, "../x"));
         ok("a film he has not named shows the cover picture alone, a named one its title", Cover.part(r8, "old", "Untitled film").title.isEmpty() && Cover.part(r8, "old", "Bread").title.equals("Bread"), Cover.part(r8, "old", "Untitled film").title);
 
+        // ---------------------------------------------------------------- 0.60: the finished film stays with its film (Made)
+        File r60 = Files.createTempDirectory("qf-made").toFile(); new File(r60, "made").mkdirs();
+        ok("a film that was not made yet has nothing to watch", Made.get(r60, "f1").equals("") && Made.get(r60, "../x").equals("") && Made.file(r60, "../x") == null, Made.get(r60, "f1"));
+        String j60 = Made.json("f1", "Zupa \"dnia\".mp4", "Movies/QuickFilm/Zupa.mp4", "content://media/1", 172.34, 48100000L, 1700000000000L, java.util.Arrays.asList("Section 2: no slide.\nBye"));
+        Made.keep(r60, "f1", j60);
+        ok("a finished film whose file is gone has nothing to watch either", Made.get(r60, "f1").equals(""), Made.get(r60, "f1"));
+        Files.write(Made.file(r60, "f1").toPath(), new byte[] { 1 });
+        java.util.Map<String, Object> m60 = Json.obj(Json.parse(Made.get(r60, "f1")));
+        ok("a finished film is found again by its film's id, with its length, its place in the gallery and what was said about it", m60 != null && Json.str(m60, "file").equals("made/f1.mp4")
+            && Json.str(m60, "seconds").equals("172.3") && Json.str(m60, "name").equals("Zupa \"dnia\".mp4") && Json.str(m60, "uri").equals("content://media/1")
+            && Json.str(Json.list(m60.get("notes")).get(0)).equals("Section 2: no slide.\nBye"), Made.get(r60, "f1"));
+        ok("a film with the same title does not show the other one's film", Made.get(r60, "f2").equals(""), Made.get(r60, "f2"));
+        ok("the gallery gets the film's title, or QuickFilm when no file may be called so", Made.name(" Zażółć ").equals("Zażółć.mp4") && Made.name("a/b").equals("QuickFilm.mp4") && Made.name(null).equals("QuickFilm.mp4"), Made.name("a/b"));
+        // films made before 0.60 are made/<title>.mp4
+        Files.write(new File(r60, "made/Chleb.mp4").toPath(), new byte[] { 7, 7 }); new File(r60, "made/Chleb.mp4").setLastModified(1700000000000L);
+        Films.save(r60, "f3", "{\"title\":\"Chleb\",\"created\":\"2023-11-15T00:00:00.000Z\"}");
+        ok("an older film file is not given to a film started after it was made", Made.get(r60, "f3").equals("") && new File(r60, "made/Chleb.mp4").isFile(), Made.get(r60, "f3"));
+        Films.save(r60, "f3", "{\"title\":\"Chleb\",\"created\":\"2023-11-01T00:00:00.000Z\"}"); Films.save(r60, "f4", "{\"title\":\"Chleb\",\"created\":\"2023-11-01T00:00:00.000Z\"}");
+        ok("nor to one of two films with that title", Made.get(r60, "f3").equals("") && Made.get(r60, "f4").equals(""), Made.get(r60, "f3"));
+        Films.remove(r60, "f4");
+        ok("the only film with that title gets it, and it is not kept twice", Json.str(Json.obj(Json.parse(Made.get(r60, "f3"))), "where").equals("Movies/QuickFilm/Chleb.mp4") && Made.file(r60, "f3").length() == 2
+            && !new File(r60, "made/Chleb.mp4").exists(), Made.get(r60, "f3"));
+
         ok("removing the music deletes the track and its name", Films.musicRemove(root, "abc").equals("ok") && !mf.exists() && Films.musicName(root, "abc").isEmpty(), mf.exists());
 
         // ---------------------------------------------------------------- 0.27: his takes 1.25 times as fast (Speed)

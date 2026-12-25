@@ -83,7 +83,17 @@
       return ex;
     }
 
-    return { hasBridge: !!android, save: save, load: load, list: list, remove: remove, exportFilm: exportFilm, on: on, off: off };
+    // 0.60: Android took the page away and the app has opened it again (MainActivity.onRenderProcessGone): what to tell
+    // him, once; '' when nothing happened. What the page was doing comes from its own Android.busy("words s1a").
+    var DOING = { slides: 'drawing the slides', download: 'getting ready to make the film', depth: 'making a photo\'s depth', words: 'timing your words' };
+    function lost() {
+      var r = android && android.pageLost ? String(android.pageLost()) : '', what;
+      if (!r) return '';
+      try { what = DOING[String(JSON.parse(r).doing || '').split(' ')[0]]; } catch (e) {}
+      return 'The phone closed this page' + (what ? ' while it was ' + what : '') + ' and it was opened again. What you wrote and recorded is kept.' + (what ? ' Tap Make film to go on.' : '');
+    }
+
+    return { hasBridge: !!android, save: save, load: load, list: list, remove: remove, exportFilm: exportFilm, lost: lost, on: on, off: off };
   }
 
   var api = { makeStore: makeStore };

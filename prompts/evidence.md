@@ -69,7 +69,7 @@ is remarkable", "this remains contested".
 
 ## Length
 
-Words allowed from INPUT; default 2:30 = 220 words (1.47 words/s).
+Words allowed from INPUT; default 2:30 = 321 words (2.14 words/s of the finished film).
 
 ## Answer
 

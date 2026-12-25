@@ -64,6 +64,14 @@ async function main() {
     await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: x + dx, y: y + dy, button: 'left', buttons: 0, clickCount: 1 });
     await sleep(400); return got;
   }
+  // The phone's part of making a film (MainActivity filmMake, filmMade): what it was given, and the finished film with what was said about it.
+  const MAKER = '(function(){var st=window.__st=window.__st||{}, A=window.Android=window.Android||{}; st.made=null; st.film="";'
+    + ' A.filmMake=function(id,title,secs,notes){st.made=JSON.parse(secs); st.notes=JSON.parse(notes); st.id=id; return "started";}; A.filmMade=function(){return st.film;};})()';
+  // The film is ready: the sheet's text, then it is closed.
+  const made = async function (more) {
+    await js('(function(){var st=window.__st; st.film=JSON.stringify({file:"made/x.mp4",name:"x.mp4",where:"Movies/QuickFilm/x.mp4",uri:"",seconds:1,bytes:1,at:1,notes:(st.notes||[]).concat(' + JSON.stringify(more || []) + ')}); window.onMake({t:"done",id:st.id});})()');
+    const said = await txt('#sheet'); await tap('Close film'); return said;
+  };
   const nth = function (k) { return '#sections .card:nth-child(' + k + ')'; };
   // 0.35: no Save button; the page saves by itself 0.8 s after the last change.
   const saved = function () { return sleep(1100); };
@@ -71,6 +79,9 @@ async function main() {
   const texts = function () { return js('[].slice.call(document.querySelectorAll("button,a")).map(function(b){return b.textContent})'); };
 
   await send('Page.enable');
+  // 0.60: two halves that share nothing: "screens_test.js 1" and "screens_test.js 2" can run at the same time; no number: both.
+  const half = process.argv[2] || '';
+  if (half !== '2') await (async function () {
   // Films screen: empty, then New film.
   await go('films.html');
   check('empty list says so', /No films yet/.test(await txt('#list')));
@@ -84,7 +95,7 @@ async function main() {
   await type('#title', 'Zażółć film');
   await type('#sec-1', pl);
   check('Polish text stays in the box', (await val('#sec-1')) === pl, await val('#sec-1'));
-  check('word count of the Polish text', (await txt('#total')) === 'Total 5 / 265 words', await txt('#total'));
+  check('word count of the Polish text', (await txt('#total')) === 'Total 5 / 385 words', await txt('#total'));
   check('a change says "Saving…" at once', (await txt('#status')) === 'Saving…', await txt('#status'));
   check('there is no Save button', (await texts()).indexOf('Save') < 0, await texts());
   await saved();
@@ -93,14 +104,19 @@ async function main() {
   check('Polish text survives a reload', (await val('#sec-1')) === pl, await val('#sec-1'));
   check('Polish title survives a reload', (await val('#title')) === 'Zażółć film', await val('#title'));
 
-  // Over the budget: red, and the text is not touched. 1 min -> middle section allows round(88*0.55)=48 words.
+  // Over the budget: red, and the text is not touched. 1 min -> 128 words, the middle section round(128*0.55)=70 of them.
   await tap('1 min');
-  const long = Array.from({ length: 100 }, function (_, i) { return 'słowo' + i; }).join(' ');
+  const cardCount = function () { return txt('#sections .card:nth-child(2) .count'); };
+  await type('#sec-1', Array(100).fill('raz').join(' '));
+  check('0.60: a section longer than its share is no fault in a film that fits: its words are counted, nothing is red', (await cardCount()) === '100 words' && !/over/.test(await js('document.querySelector("#sections .card:nth-child(2)").className'))
+    && (await txt('#sections .card:nth-child(2) .overtext')) === '' && (await txt('#allow')) === '47 / 60 s' && (await js('document.getElementById("b-cut").hidden')) === true, [await cardCount(), await txt('#allow')]);
+  const long = Array.from({ length: 150 }, function (_, i) { return 'słowo' + i; }).join(' ');
   await type('#sec-1', long);
+  check('0.60: in a film that is too long the card says how many words are its share', (await cardCount()) === '150 / 70 words', await cardCount());
   check('text not altered when over budget', (await val('#sec-1')) === long);
   check('total count is red', /over/.test(await js('document.querySelector("#total").className')));
   check('section card is red', /over/.test(await js('document.querySelector("#sections .card:nth-child(2)").className')));
-  check('over part is shown', /słowo48/.test(await txt('#sections .card:nth-child(2) .overtext')), await txt('#sections .card:nth-child(2) .overtext'));
+  check('over part is shown', /here: słowo70 /.test(await txt('#sections .card:nth-child(2) .overtext')), await txt('#sections .card:nth-child(2) .overtext'));
   await saved();
 
   // Sections (0.32): add, type; drag a section by its header to reorder; swipe it right to remove (it turns red, asks).
@@ -128,13 +144,13 @@ async function main() {
   // 0.59: its first CI run failed because the Write page's new button had the id of the Record page's "Next ›".
   const bars = (fs.readFileSync(path.join(__dirname, '..', 'smoke.sh'), 'utf8').match(/resource-id="\([a-z|-]+\)"/g) || []).join('|').match(/[a-z]+(?:-[a-z]+)*(?=[|)])/g);
   const others = ['films.html', 'record.html', 'settings.html'].map(function (f) { return fs.readFileSync(path.join(__dirname, '..', '..', 'app', 'assets', f), 'utf8'); }).join('\n');
-  check('the ids the emulator test takes for the Write page\'s two bars are on the Write page and on no other', bars.length === 6 && bars.every(function (id) {
+  check('the ids the emulator test takes for the Write page\'s two bars are on the Write page and on no other', bars.length === 10 && bars.every(function (id) {
     return new RegExp('id="' + id + '"').test(fs.readFileSync(path.join(__dirname, '..', '..', 'app', 'assets', 'write.html'), 'utf8')) && !new RegExp('id="' + id + '"').test(others); }), bars);
 
   // Declutter (0.22): thin buttons, one row of controls per section, ✕ always asks.
   const tallest = await js('Math.max.apply(null,[].slice.call(document.querySelectorAll("button,a.btn,select")).filter(function(e){return e.offsetParent&&!e.closest("#dock")}).map(function(e){return e.getBoundingClientRect().height}))');
   check('every button on the Write screen but Make film is at most 30 px tall', tallest <= 30, tallest);
-  const rows = await js('document.querySelectorAll("#sections .card:nth-child(2) > .bar:not(.editrow)").length');
+  const rows = await js('document.querySelectorAll("#sections .card:nth-child(2) > .bar:not(.editrow):not(.stale)").length');
   check('a middle section has its Record and Slide in one row, and no ↑ ↓ ✕ buttons (0.32: fingers)', rows === 1 && (await js('[].slice.call(document.querySelectorAll("#sections .card:nth-child(2) .ctl button")).some(function(b){return b.textContent==="Slide 1"})'))
     && (await js('[].slice.call(document.querySelectorAll("#sections button")).filter(function(b){return /^[↑↓✕] /.test(b.textContent)}).length')) === 0, rows);
   check('a middle section shows no slide fields until its Slide button is tapped (0.28)', (await js('[].slice.call(document.querySelectorAll("#sections .card:nth-child(2) select, #sections .card:nth-child(2) .slidepanel textarea")).filter(function(e){return e.offsetParent}).length')) === 0);
@@ -229,7 +245,7 @@ async function main() {
 
   // Films screen: the film is listed, delete asks first.
   await go('films.html');
-  check('film listed with words and budget', /Zażółć film/.test(await txt('#list')) && / 88 words/.test(await txt('#list')), await txt('#list'));
+  check('film listed with words and budget', /Zażółć film/.test(await txt('#list')) && / 128 words/.test(await txt('#list')), await txt('#list'));
   // 0.35: tap a film to open it, swipe it right to delete; no Open or Delete buttons.
   check('a film has no Open or Delete button', !(await texts()).some(function (t) { return /^(Open|Delete) \d/.test(t); }), await texts());
   await js('document.querySelector("#list .card").click()'); await sleep(500);
@@ -245,8 +261,9 @@ async function main() {
   await finger('#list .card', 200, 0);
   await tap('Yes, delete 1');
   check('gone after Yes', /No films yet/.test(await txt('#list')));
+  })();
 
-
+  if (half !== '1') await (async function () {
   // ---- Step 4: Settings, and Write and Cut (the radiation-sign buttons) (a stub bridge; the real Gemini call needs his key and is not tested here) ----
   await go('films.html');
   check('Films has a Settings button', (await texts()).indexOf('Settings') >= 0);
@@ -317,12 +334,12 @@ async function main() {
   await saved();
   await js('window.__st.key = ""');
   // 0.59: Cut is one button, there only when the film is too long, with two ways.
-  const long2 = 'Koniec stary. ' + Array(100).fill('bla').join(' ') + '.';
+  const long2 = 'Koniec stary. ' + Array(150).fill('bla').join(' ') + '.';   // with the rest 162 words, 75.7 s
   const cutAi = async function () { await js('document.getElementById("b-cut").click()'); await tap('\u2622\ufe0f Cut it for me'); };
   await tap('1 min');
   check('a film that fits shows no Cut button, only its seconds', (await js('document.getElementById("b-cut").hidden && !document.getElementById("allow").hidden')) === true);
   await type('#sec-2', long2);
-  check('a film that is too long says by how much, on the Cut button, in place of the seconds', (await txt('#b-cut')) === '17 s too long · Cut' && (await js('!document.getElementById("b-cut").hidden && document.getElementById("allow").hidden && document.getElementById("progress").hidden')) === true, await txt('#b-cut'));
+  check('a film that is too long says by how much, on the Cut button, in place of the seconds', (await txt('#b-cut')) === '16 s too long · Cut' && (await js('!document.getElementById("b-cut").hidden && document.getElementById("allow").hidden && document.getElementById("progress").hidden')) === true, await txt('#b-cut'));
   await tap('No limit');
   check('with no limit nothing is too long', (await js('document.getElementById("b-cut").hidden')) === true);
   await tap('1 min');
@@ -332,7 +349,7 @@ async function main() {
   check('a tap beside the sheet closes it and nothing is asked', (await js('document.getElementById("shade").hidden')) === true && (await js('window.__st.calls.length')) === 0);
   await js('document.getElementById("b-cut").click()'); await tap('I\'ll cut it myself');
   const byHand = await js('[document.activeElement.id, document.activeElement.value.slice(document.activeElement.selectionStart), document.getElementById("shade").hidden]');
-  check('by hand: the longest section opens with the cursor where the extra words begin', byHand[0] === 'sec-2' && byHand[1].split(' ').length === 102 - 26 && byHand[2] === true, byHand);
+  check('by hand: the longest section opens with the cursor where the extra words begin', byHand[0] === 'sec-2' && byHand[1].split(' ').length === 152 - 38 && byHand[2] === true, byHand);
   await cutAi();
   check('no key: a clear one-line message and nothing changes', /No Gemini key/.test(await txt('#ai-msg')) && (await val('#sec-1')) === 'Zdanie jeden. Zdanie jeden jeszcze raz. Zdanie trzy.', await txt('#ai-msg'));
   await js('window.__st.key = "K"');
@@ -341,7 +358,7 @@ async function main() {
   await cutAi();
   await sleep(400);
   const call = await js('window.__st.calls[window.__st.calls.length-1]');
-  check('the cut request is task cut with the word budget and his text', call[0] === 'cut' && /TARGET: 60 seconds = 88 words/.test(call[1]) && /\[1\]\nZdanie jeden\. Zdanie jeden jeszcze raz\. Zdanie trzy\./.test(call[1]) && /\[outro\]\nKoniec stary\./.test(call[1]), call);
+  check('the cut request is task cut with the word budget and his text', call[0] === 'cut' && /TARGET: 60 seconds = 128 words/.test(call[1]) && /\[1\]\nZdanie jeden\. Zdanie jeden jeszcze raz\. Zdanie trzy\./.test(call[1]) && /\[outro\]\nKoniec stary\./.test(call[1]), call);
   const shown = await txt('#ai-out');
   check('the answer shows the changed list first, then the new text', /Changed or cut/.test(shown) && /Zdanie jeden jeszcze raz\./.test(shown) && shown.indexOf('Changed or cut') < shown.indexOf('New text'), shown);
   check('his text is untouched before Accept', (await val('#sec-1')) === 'Zdanie jeden. Zdanie jeden jeszcze raz. Zdanie trzy.', await val('#sec-1'));
@@ -354,7 +371,7 @@ async function main() {
   // ---- 0.45: the page counts Cut's words; over the target it asks Gemini once more with the cut text, else it names it ----
   const W = function (n, w) { return Array(n).fill(w).join(' ') + '.'; };
   await js('window.__st.queue = [{ t: "done", task: "cut", answer: JSON.stringify({ changed: [{ where: "1", what: "cut", was: "Zdanie trzy.", why: "first round" }],'
-    + ' sections: [{ id: "intro", text: "Wstęp stary." }, { id: "1", text: "' + W(100, 'raz') + '" }, { id: "outro", text: "Koniec stary." }] }) },'
+    + ' sections: [{ id: "intro", text: "Wstęp stary." }, { id: "1", text: "' + W(140, 'raz') + '" }, { id: "outro", text: "Koniec stary." }] }) },'
     + ' { t: "done", task: "cut", answer: JSON.stringify({ changed: [{ where: "1", what: "changed", was: "raz raz", why: "second round" }],'
     + ' sections: [{ id: "intro", text: "Wstęp stary." }, { id: "1", text: "' + W(70, 'dwa') + '" }, { id: "outro", text: "Koniec stary." }] }) }]');
   await type('#sec-2', long2);
@@ -362,13 +379,13 @@ async function main() {
   await cutAi(); await sleep(700);
   const again = await js('window.__st.calls.slice(' + ncalls + ')');
   check('Cut over the target is asked once more: two requests, the second with the cut text and how far over it was',
-    again.length === 2 && again[1][0] === 'cut' && /raz raz raz/.test(again[1][1]) && /104 words, 16 over/.test(again[1][1]) && !/Zdanie jeden jeszcze raz/.test(again[1][1]), again);
+    again.length === 2 && again[1][0] === 'cut' && /raz raz raz/.test(again[1][1]) && /144 words, 16 over/.test(again[1][1]) && !/Zdanie jeden jeszcze raz/.test(again[1][1]), again);
   const twice = await txt('#ai-out');
   check('the second answer is shown with both rounds of changes', /dwa dwa/.test(twice) && !/raz raz raz/.test(twice.split('New text')[1] || '') && /first round/.test(twice) && /second round/.test(twice), twice);
   check('and it fits: no "still over" line', !/Still over/.test(twice), twice);
   await tap('Reject');
-  await js('window.__st.queue = [{ t: "done", task: "cut", answer: JSON.stringify({ changed: [], sections: [{ id: "intro", text: "Wstęp stary." }, { id: "1", text: "' + W(100, 'raz') + '" }, { id: "outro", text: "Koniec stary." }] }) },'
-    + ' { t: "done", task: "cut", answer: JSON.stringify({ changed: [], sections: [{ id: "intro", text: "Wstęp stary." }, { id: "1", text: "' + W(95, 'dwa') + '" }, { id: "outro", text: "Koniec stary." }] }) }]');
+  await js('window.__st.queue = [{ t: "done", task: "cut", answer: JSON.stringify({ changed: [], sections: [{ id: "intro", text: "Wstęp stary." }, { id: "1", text: "' + W(140, 'raz') + '" }, { id: "outro", text: "Koniec stary." }] }) },'
+    + ' { t: "done", task: "cut", answer: JSON.stringify({ changed: [], sections: [{ id: "intro", text: "Wstęp stary." }, { id: "1", text: "' + W(135, 'dwa') + '" }, { id: "outro", text: "Koniec stary." }] }) }]');
   ncalls = await js('window.__st.calls.length');
   await cutAi(); await sleep(700);
   check('asked twice and still over: not a third time, and the message names it', (await js('window.__st.calls.length')) === ncalls + 2
@@ -466,7 +483,7 @@ async function main() {
   await js('(function(){var st=window.__st=window.__st||{}; window.Android=window.Android||{}; st.photoCalls=[]; st.made=null;'
     + ' window.Android.photoPick=function(id,key){st.photoCalls.push(["pick",id,key]);return "asking";};'
     + ' window.Android.photoTake=function(id,key){st.photoCalls.push(["take",id,key]);return "asking";};'
-    + ' window.Android.filmMake=function(id,title,secs){st.made=JSON.parse(secs);return "started";};})()');
+    + '})()'); await js(MAKER);
   const savedPhoto = async function () { return JSON.parse(await js('localStorage.getItem("qf.film.' + id2 + '")')).sections[1].photo; };
   await pickKind(1, 'photo');
   check('Slide: Photo offers the gallery, the camera and the move, starting at Auto', (await texts()).indexOf('Gallery 1') >= 0 && (await texts()).indexOf('Take photo 1') >= 0 && (await val('#move-1')) === 'auto', await texts());
@@ -483,7 +500,7 @@ async function main() {
   await saved();
   check('the photo and his move are saved in the film, and the section has no slide', JSON.stringify(await savedPhoto()) === JSON.stringify({ move: 'pan_left' }) && (await savedSlide()) === undefined, await savedPhoto());
   await go('write.html?id=' + id2);
-  await js('(function(){var st=window.__st||{}; window.__st=st; st.made=null; window.Android=window.Android||{}; window.Android.filmMake=function(id,title,secs){st.made=JSON.parse(secs);return "started";};})()');
+  await js(MAKER);
   check('the photo survives a reload with its move', (await val('#slide-1')) === 'photo' && (await val('#move-1')) === 'pan_left');
   await tap('Make film'); await sleep(300);
   check('Make film tells the phone which section shows a photo and with which move', (await js('window.__st.made && window.__st.made[1].photo')) === 'pan_left' && (await js('window.__st.made && window.__st.made[0].photo')) === '', await js('window.__st.made'));
@@ -502,12 +519,12 @@ async function main() {
   await saved();
   check('the cover is saved in the film', JSON.parse(await js('localStorage.getItem("qf.film.' + id2 + '")')).cover === true);
   await go('write.html?id=' + id2);
-  await js('(function(){var st=window.__st||{}; window.__st=st; st.made=null; window.Android=window.Android||{}; window.Android.filmMake=function(id,title,secs){st.made=JSON.parse(secs);return "started";};})()');
+  await js(MAKER);
   check('the cover survives a reload and offers No cover', (await texts()).indexOf('No cover') >= 0, await texts());
   await tap('Make film'); await sleep(300);
   check('Make film puts the cover first, before the intro', (await js('window.__st.made && window.__st.made[0].kind')) === 'cover' && (await js('window.__st.made && window.__st.made[0].key')) === 'cover'
     && (await js('window.__st.made && window.__st.made[1].kind')) === 'intro', await js('window.__st.made'));
-  await js('window.onMake({t:"done",file:"made/x.mp4",where:"Movies",bytes:1,seconds:1,ms:1})');
+  await made();
   await js('window.Android.coverOff=function(){window.__st.coverOff=true;return "ok";}');
   await tap('No cover'); await saved();
   check('No cover is remembered for the next film (0.58)', (await js('window.__st.coverOff')) === true);
@@ -519,17 +536,17 @@ async function main() {
   check('New film asks the phone for the last music and cover, and the film is saved with its cover on', !!made58 && JSON.parse(await js('localStorage.getItem("qf.film.' + made58 + '")')).cover === true, made58);
   await js('localStorage.removeItem("qf.film.' + made58 + '")');
   await go('write.html?id=' + id2);
-  await js('(function(){var st=window.__st||{}; window.__st=st; st.made=null; window.Android=window.Android||{}; window.Android.filmMake=function(id,title,secs){st.made=JSON.parse(secs);return "started";};})()');
+  await js(MAKER);
   await tap('Make film'); await sleep(300);
   check('and the film starts with the intro again', (await js('window.__st.made && window.__st.made[0].kind')) === 'intro', await js('window.__st.made'));
-  await js('window.onMake({t:"done",file:"made/x.mp4",where:"Movies",bytes:1,seconds:1,ms:1})');
+  await made();
   // ---- 0.23: 2.5D (a stub phone and a stub model: the real model runs only in the browser with its 27 MB file) ----
-  await js('window.onMake({t:"done",file:"made/x.mp4",where:"Movies",bytes:1,seconds:1,ms:1})');
+  await made();
   await js('(function(){var st=window.__st; st.order=[]; st.dl=null; st.saved=null; st.depth="needed";'
     + ' window.Android.depthState=function(id,key){return st.depth;};'
     + ' window.Android.download=function(url,sha,name){st.dl=[url,sha,name]; setTimeout(function(){window.onDownload(name,"progress",5e6,27258801); window.onDownload(name,"done",27258801,27258801);},50); return "started";};'
     + ' window.Android.depthSave=function(id,key,png){st.order.push("depth"); st.saved=[id,key,png.slice(0,22)]; return "/x/depth.png";};'
-    + ' var mk=window.Android.filmMake; window.Android.filmMake=function(a,b,c){st.order.push("make"); return mk(a,b,c);};'
+    + ' var mk=window.Android.filmMake; window.Android.filmMake=function(a,b,c,d){st.order.push("make"); return mk(a,b,c,d);};'
     + ' window.QFDepth.make=function(photo,model){st.photo=photo; st.model=model; return Promise.resolve({png:"data:image/png;base64,iVBORw0KGgo",w:518,h:924,ms:9000});};})()');
   await tap('Make film'); await sleep(600);
   check('Make film first downloads the depth model the phone was measured with (int8, its SHA-256)',
@@ -539,16 +556,16 @@ async function main() {
     JSON.stringify(await js('window.__st.order')) === JSON.stringify(['depth', 'make']) && JSON.stringify(await js('window.__st.saved')) === JSON.stringify([id2, key1, 'data:image/png;base64,'])
       && /^takes\/[^/]+\/[^/]+\/photo\.jpg\?v=/.test(await js('window.__st.photo')) && (await js('window.__st.model')) === 'files/depth-small-int8.onnx',
     [await js('window.__st.order'), await js('window.__st.photo')]);
-  await js('window.onMake({t:"done",file:"made/x.mp4",where:"Movies",bytes:1,seconds:1,ms:1})');
+  await made();
   await js('window.__st.order = []; window.__st.depth = "current"');
   await tap('Make film'); await sleep(300);
   check('a photo whose depth map is current is not made again', JSON.stringify(await js('window.__st.order')) === JSON.stringify(['make']), await js('window.__st.order'));
-  await js('window.onMake({t:"done",file:"made/x.mp4",where:"Movies",bytes:1,seconds:1,ms:1})');
+  await made();
   await js('window.__st.order = []; window.__st.depth = "needed"; window.QFDepth.make = function(){ return Promise.reject(new Error("the depth map came out broken")); }');
   await tap('Make film'); await sleep(400);
   check('when the depth cannot be made the film is still made', JSON.stringify(await js('window.__st.order')) === JSON.stringify(['make']), await js('window.__st.order'));
-  await js('window.onMake({t:"done",file:"made/x.mp4",where:"Movies",bytes:1,seconds:1,ms:1})');
-  check('and the made film says which photo is flat and why', /Section 1: the photo is flat, its depth was not made \(the depth map came out broken\)/.test(await txt('#make-out')), await txt('#make-out'));
+  const flat = await made();
+  check('and the made film says which photo is flat and why', /Section 1: the photo is flat, its depth was not made \(the depth map came out broken\)/.test(flat), flat);
   // ---- 0.29: his words timed by Whisper base (align = his text) before the film is made, once per take (a stub model) ----
   await js('(function(){var st=window.__st; st.order=[]; st.dls=[]; st.runs=[]; st.wsaved=[]; st.depth="current";'
     + ' st.wstate=function(key){return key===' + JSON.stringify(key1) + '?"needed":"no take";};'
@@ -569,17 +586,17 @@ async function main() {
     JSON.stringify(await js('window.__st.order')) === JSON.stringify(['words', 'make']) && (await js('window.__st.wsaved[0][2].take')) === 'take3'
       && (await js('window.__st.wsaved[0][1]')) === key1 && (await js('window.__st.wsaved[0][2].model')) === 'base'
       && (await js('window.__st.wsaved[0][2].text')) === (await js('window.__st.runs[0].text')), await js('JSON.stringify(window.__st.wsaved)'));
-  await js('window.onMake({t:"done",file:"made/x.mp4",where:"Movies",bytes:1,seconds:1,ms:1,notes:["1: slide step 2 (\\"Pies\\") is not in your words; timed by its letters."]})');
-  check('what the phone could not time is listed under the made film', /slide step 2 \("Pies"\) is not in your words/.test(await txt('#make-out')), await txt('#make-out'));
+  const untimed = await made(['1: slide step 2 ("Pies") is not in your words; timed by its letters.']);
+  check('what the phone could not time is listed under the made film', /slide step 2 \("Pies"\) is not in your words/.test(untimed), untimed);
   await js('window.__st.order = []; window.__st.runs = []; window.__st.wstate = function(){ return "current"; }');
   await tap('Make film'); await sleep(300);
   check('a take whose word times are current is not aligned again', JSON.stringify(await js('window.__st.order')) === JSON.stringify(['make']) && (await js('window.__st.runs.length')) === 0, await js('window.__st.order'));
-  await js('window.onMake({t:"done",file:"made/x.mp4",where:"Movies",bytes:1,seconds:1,ms:1})');
+  await made();
   await js('window.__st.order = []; window.__st.wstate = function(k){ return k===' + JSON.stringify(key1) + '?"needed":"no take"; }; window.QFWhisper.run = function(){ return Promise.reject(new Error("the model would not load")); }');
   await tap('Make film'); await sleep(400);
   check('when Whisper fails the film is still made', JSON.stringify(await js('window.__st.order')) === JSON.stringify(['make']), await js('window.__st.order'));
-  await js('window.onMake({t:"done",file:"made/x.mp4",where:"Movies",bytes:1,seconds:1,ms:1})');
-  check('and the made film says which section is timed by letters and why', /Section 1: captions and slide timed by letters, the words were not timed \(the model would not load\)/.test(await txt('#make-out')), await txt('#make-out'));
+  const letters = await made();
+  check('and the made film says which section is timed by letters and why', /Section 1: captions and slide timed by letters, the words were not timed \(the model would not load\)/.test(letters), letters);
   await pickKind(1, 'none'); await saved();
   check('None removes the photo', (await savedPhoto()) === undefined);
   check('the Write screen has no camera button: the camera is chosen on the Record screen', !(await texts()).some(function (t) { return /^Camera/.test(t); }), await texts());
@@ -595,16 +612,17 @@ async function main() {
     + ' f.sections[2].slide={kind:"number",number:"3",caption:"floods"};'
     + ' localStorage.setItem("qf.film."+f.id,F.toJSON(f));})()');
   await go('write.html?id=falseone');
-  await js('(function(){var st=window.__st||{}; window.__st=st; window.Android=window.Android||{}; st.made=null; window.Android.filmMake=function(id,title,secs){st.made=JSON.parse(secs);return "started";};})()');
+  await js(MAKER);
   await tap('Make film'); await sleep(500);
   check('the film with a false slide is still made, with all its sections', (await js('window.__st.made && window.__st.made.length')) === 4, await txt('#make-out'));
   check('the false slide is not drawn, the slide after it is', (await js('document.querySelectorAll("#slidethumb-1 img").length')) === 0 && (await js('document.querySelectorAll("#slidethumb-2 img").length')) === 1, await js('document.querySelector("#slidethumb-2").innerHTML'));
-  await js('window.onMake({t:"done",file:"made/x.mp4",where:"Movies",bytes:1,seconds:1,ms:1})');
-  check('under the made film the false slide is named with its reason', /was not drawn \("1 \/ 1,024" makes 0\.000977, not 1,024/.test(await txt('#make-out')), await txt('#make-out'));
+  const falseOne = await made();
+  check('under the made film the false slide is named with its reason', /was not drawn \("1 \/ 1,024" makes 0\.000977, not 1,024/.test(falseOne), falseOne);
+  })();
 
   ws.close(); proc.kill(); server.close();
   try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) {}
-  console.log('screens_test: ' + (checks - fails) + ' of ' + checks + ' checks passed');
+  console.log('screens_test' + (half && ' half ' + half) + ': ' + (checks - fails) + ' of ' + checks + ' checks passed');
   process.exit(fails ? 1 : 0);
 }
 main().catch(function (e) { console.log('screens_test crashed: ' + e.stack); process.exit(1); });

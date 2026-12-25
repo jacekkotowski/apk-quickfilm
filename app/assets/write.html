@@ -22,7 +22,6 @@
       <span id="recd" class="count"></span>
     </div>
   </div>
-  <div class="small bad" id="err"></div>
 
   <!-- 0.35: length, music, cover, AI, paste and export folded into one line. -->
   <details id="more">
@@ -67,18 +66,24 @@
   <div id="sections"></div>
   <div class="bar"><button type="button" id="b-add" class="alt">Add section</button></div>
 
-  <div id="make-out"></div>
   <!-- Room under the last card: closing the keyboard never pulls the page (it clamped by 178 px on the outro). -->
   <div class="tail"></div>
 </div>
-<!-- 0.35: the one main button, always at the bottom. -->
-<div class="dock" id="dock">
-  <button type="button" id="b-step" hidden></button>
-  <button type="button" id="b-make">Make film</button>
+<!-- 0.35: the one main button, always at the bottom. 0.60: what he has to know stands right above it: what went wrong,
+     what the app is doing for the film, Undo after a split or a join (0.59). -->
+<div class="dock" id="dock" role="region" aria-label="Next step">
+  <div id="err" class="bad" role="alert"></div>
+  <div id="make-out"></div>
+  <div class="toast" id="toast" hidden></div>
+  <div class="dockrow">
+    <button type="button" id="b-watch" class="alt" hidden>Watch film</button>
+    <button type="button" id="b-step" hidden></button>
+    <button type="button" id="b-make">Make film</button>
+  </div>
 </div>
-<!-- 0.59: Undo after a split or a join; and the sheet with the two ways to cut. -->
-<div class="toast" id="toast" hidden></div>
+<!-- 0.59: the sheet with the two ways to cut; 0.60: and with the finished film. -->
 <div class="shade" id="shade" hidden><div class="sheet" id="sheet" role="dialog"></div></div>
+<script src="js/core/counted.js"></script>
 <script src="js/core/film.js"></script>
 <script src="js/core/store.js"></script>
 <script src="js/core/prompter.js"></script>

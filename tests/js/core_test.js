@@ -89,7 +89,7 @@ test('the split never changes a word', function () {
 test('a new film is intro, one section and outro with the planning rate', function () {
   var f = F.newFilm('Mój film', 60);
   assert.deepStrictEqual(f.sections.map(function (s) { return s.kind; }), ['intro', 'middle', 'outro']);
-  assert.strictEqual(f.rate, 1.47);
+  assert.strictEqual(f.rate, 2.14);
   assert.strictEqual(f.length, 60);
   assert.ok(/^[a-z0-9-]{1,64}$/.test(f.id));
 });
@@ -168,37 +168,56 @@ test('a text that is not a film is refused', function () {
 });
 
 // ---- budget ----
-test('one minute allows 88 words and three minutes 265 at 1.47 words a second', function () {
-  assert.strictEqual(F.allowance(F.newFilm('a', 60)).total, 88);
-  assert.strictEqual(F.allowance(F.newFilm('a', 180)).total, 265);
+test('0.60: one minute allows 128 words and three minutes 385, at the 2.14 words a second of his finished films', function () {
+  assert.strictEqual(F.allowance(F.newFilm('a', 60)).total, 128);
+  assert.strictEqual(F.allowance(F.newFilm('a', 180)).total, 385);
   assert.strictEqual(F.allowance(F.newFilm('a', null)), null);
 });
 test('the words allowed are split 15 / 55 / 30 with the middle shared by its sections', function () {
   var f = F.fromText('a', 180, 'A\n\nB\n\nC\n\nD\n\nE', { intro: true, outro: true });
   var al = F.allowance(f);
-  assert.deepStrictEqual([al.intro, al.middle, al.outro], [40, 49, 80]);
+  assert.deepStrictEqual([al.intro, al.middle, al.outro], [58, 71, 116]);
 });
 test('the budget counts words and seconds per section and in total', function () {
   var f = F.fromText('a', 60, 'Jeden dwa trzy.\n\nCztery pięć sześć siedem.\n\nOsiem.', { intro: true, outro: true });
   var b = F.budget(f);
   assert.deepStrictEqual(b.sections.map(function (s) { return s.words; }), [3, 4, 1]);
   assert.strictEqual(b.total.words, 8);
-  assert.strictEqual(b.total.seconds, 5.4);
-  assert.strictEqual(b.total.allowed, 88);
-  assert.strictEqual(b.total.left, 80);
+  assert.strictEqual(b.total.seconds, 3.7);
+  assert.strictEqual(b.total.allowed, 128);
+  assert.strictEqual(b.total.left, 120);
   assert.strictEqual(b.anyOver, false);
 });
-test('a section over its words is marked from the first word too many and its words are not changed', function () {
-  var long = []; for (var i = 0; i < 20; i++) long.push('słowo' + i);
-  var text = long.join(' ');
-  var f = F.fromText('a', 60, text, { intro: true });   // intro allows round(88 * 0.15) = 13
+function nWords(n) { var a = []; for (var i = 0; i < n; i++) a.push('słowo' + i); return a.join(' '); }
+test('in a film too long, a section over its share is marked from the first word too many and its words are not changed', function () {
+  var text = nWords(26), f = F.fromText('a', 60, text + '\n\n' + nWords(110), { intro: true });   // 136 of 128 words; the intro allows round(128 * 0.15) = 19
   var b = F.budget(f);
-  assert.strictEqual(b.sections[0].allowed, 13);
+  assert.strictEqual(b.total.over, true);
+  assert.strictEqual(b.sections[0].allowed, 19);
   assert.strictEqual(b.sections[0].over, true);
   assert.strictEqual(b.sections[0].left, -7);
-  assert.strictEqual(f.sections[0].text.slice(b.sections[0].overStart), long.slice(13).join(' '));
+  assert.strictEqual(f.sections[0].text.slice(b.sections[0].overStart), text.split(' ').slice(19).join(' '));
   assert.strictEqual(f.sections[0].text, text);
   assert.strictEqual(b.anyOver, true);
+});
+test('0.60: in a film that fits no section is over, however uneven they are', function () {
+  var f = F.fromText('a', 60, nWords(60) + '\n\n' + nWords(5) + '\n\n' + nWords(50), { intro: true, outro: true }), b = F.budget(f);   // 115 of 128
+  assert.strictEqual(b.total.over, false);
+  assert.deepStrictEqual(b.sections.map(function (s) { return [s.over, s.overStart]; }), [[false, -1], [false, -1], [false, -1]]);
+  assert.strictEqual(b.anyOver, false);
+});
+test('0.60: his six finished films are no longer called too long, but for Time Logic, which the meter puts 16 s over', function () {
+  // words, seconds of the finished film (plan 2026-12-24 §1); all six are under 3:00
+  var films = [['Use Tables', 366, 171.9], ['Lookup', 276, 137.8], ['Time Logic', 419, 177.8], ['SUMIFS', 354, 168.2], ['Dropdowns', 351, 146.5], ['Map 01', 321, 171.2]];
+  var over = films.filter(function (x) { return F.budget(F.fromText('a', 180, nWords(x[1]))).total.over; }).map(function (x) { return x[0]; });
+  assert.deepStrictEqual(over, ['Time Logic']);
+  films.forEach(function (x) { var s = F.budget(F.fromText('a', 180, nWords(x[1]))).total.seconds; assert.ok(Math.abs(s - x[2]) / x[2] <= 0.125, x[0] + ': ' + s + ' s reckoned, ' + x[2] + ' s real'); });
+});
+test('0.60: a film saved with the old rate counts with the new one, a rate of his own stays', function () {
+  var f = F.newFilm('a', 60); f.rate = 1.47;
+  assert.strictEqual(F.fromJSON(F.toJSON(f)).rate, 2.14);
+  F.setRate(f, 1.83);
+  assert.strictEqual(F.fromJSON(F.toJSON(f)).rate, 1.83);
 });
 test('a film with no limit is never over', function () {
   var long = []; for (var i = 0; i < 500; i++) long.push('w');
@@ -536,17 +555,83 @@ test('two to five lines make points, his lines word for word', function () {
 test('six lines make no points slide (a slide holds at most five)', function () {
   assert.strictEqual(F.autoSlide('a\nb\nc\nd\ne\nf'), null);
 });
-test('one number in plain sentences makes a number slide with that number alone', function () {
-  assert.deepStrictEqual(F.autoSlide('Test jest trafny w 95% przypadków. To dużo.'), { kind: 'number', number: '95%', caption: '' });
-  assert.deepStrictEqual(F.autoSlide('Zbadano 1080 osób, a potem jeszcze raz 1080.'), { kind: 'number', number: '1080', caption: '' });
+test('one number in plain sentences makes a number slide of that number and what it counts', function () {
+  assert.deepStrictEqual(F.autoSlide('Test jest trafny w 95% przypadków. To dużo.'), { kind: 'number', number: '95% przypadków', caption: '' });
+  assert.deepStrictEqual(F.autoSlide('Zbadano 1080 osób, a potem jeszcze raz 1080.'), { kind: 'number', number: '1080 osób', caption: '' });
 });
 test('plain sentences with no number or with two numbers make no slide', function () {
   assert.strictEqual(F.autoSlide('Zwykłe zdanie. I drugie zdanie.'), null);
   assert.strictEqual(F.autoSlide('Jeden na 700, czyli 0,14%.'), null);
   assert.strictEqual(F.autoSlide(''), null);
 });
-test('digits inside a word are not a number (H2O, mp4)', function () {
+test('digits inside a word are not a number (H2O, mp4, Covid-19)', function () {
   assert.deepStrictEqual(F.numbersIn('H2O i plik mp4, ale 12 osób'), ['12']);
+  assert.deepStrictEqual(F.numbersIn('Covid-19 came, GPT-4 passed 75% of them.'), ['75%']);
+});
+// ---- 0.60: the number slide says what it counts, in his words ----
+function numberOf(text) { var s = F.autoSlide(text); return s && s.kind === 'number' ? s.number : null; }
+test('0.60: a number slide keeps the unit, the currency, "one in" and the words counted, as he wrote them', function () {
+  [['In fact the coin has no memory: the next toss is still 50 percent.', '50 percent'], ['On Tuesday the river stood at 3 metres.', '3 metres'],
+    ['It costs $300,000.', '$300,000'], ['The chance is one half times itself ten times, one in 1,024.', 'one in 1,024'], ['One in 5 women knows it.', 'One in 5 women'],
+    ['Each summer about 130,000 citizens fire army rifles for free.', 'about 130,000 citizens'], ['Each of the 499 false alarms is a mother told her baby may be ill.', '499 false alarms'],
+    ['Her doctor calls the test 95 percent accurate.', '95 percent accurate'], ['I sleep 8 hours a night.', '8 hours a night'], ['It was -5 °C outside.', '-5 °C'],
+    ['It holds at minus 20 °C for a day.', 'minus 20 °C'], ['Było minus 5 stopni.', 'minus 5 stopni'],
+    ['The house cost $5 million in all.', '$5 million'], ['Border guards have since caught 45,000 men trying to leave.', '45,000 men'], ['She can wait until week 15 for the needle.', 'week 15'],
+    ['Mamy 300 nowych klientów.', '300 nowych klientów'], ['Kosztuje 300 zł.', '300 zł'], ['Jeden na 700 ma zespół Downa.', 'Jeden na 700']
+  ].forEach(function (x) { assert.strictEqual(numberOf(x[0]), x[1]); });
+});
+test('0.60: a year stays a year, and a number that counts nothing stays alone', function () {
+  [['In 2019 prosecutors charged him.', '2019'], ['In 2021 Frances Haugen leaked them.', '2021'], ['W 2021 roku woda wzrosła.', '2021'], ['Hers is 18.', '18'], ['East says 20.', '20'],
+    ['Units over a target of 90 per rep sounds easy.', '90'], ['It picked the right one 88% of the time.', '88%']
+  ].forEach(function (x) { assert.strictEqual(numberOf(x[0]), x[1]); });
+});
+test('0.60: a million is one number, and 50/50, 9:30 or one number counting two things make no number slide', function () {
+  assert.deepStrictEqual(F.numbersIn('1,000,000 and 10 000 and 2.5'), ['1,000,000', '10 000', '2.5']);
+  assert.strictEqual(numberOf('That is 1,200,000 people.'), '1,200,000 people');
+  ['Split it 50/50.', 'Meet at 9:30.', '1 mil is about 1 metre.', 'Between 5 and 10.'].forEach(function (t) { assert.strictEqual(numberOf(t), null, t); });
+});
+
+// ---- 0.60: what he read in each take ----
+test('0.60: a take whose words were changed afterwards does not count, and counts again when they are put back', function () {
+  var s = { kind: 'middle', key: 'a', text: 'The coin has no memory.' };
+  F.heard(s, 1);
+  assert.strictEqual(F.needsRedo(s, 1), false);
+  s.text = 'The coin has a memory.';
+  assert.strictEqual(F.needsRedo(s, 1), true);
+  s.text = 'the coin,  has no\nmemory';
+  assert.strictEqual(F.needsRedo(s, 1), false, 'case, commas and line breaks are not words');
+});
+test('0.60: a changed number, percent or currency sign is a changed word', function () {
+  var s = { kind: 'middle', key: 'a', text: 'It cost $300.' }; F.heard(s, 2);
+  ['It cost $400.', 'It cost €300.', 'It cost 300%.'].forEach(function (t) { s.text = t; assert.strictEqual(F.needsRedo(s, 2), true, t); });
+});
+test('0.60: when he says that the old take is good, it counts for the new words', function () {
+  var s = { kind: 'middle', key: 'a', text: 'One.' }; F.heard(s, 1); s.text = 'Two.';
+  F.heard(s, 1);
+  assert.strictEqual(F.needsRedo(s, 1), false);
+});
+test('0.60: a section with no words of its own is compared by the words of its slide, which he reads', function () {
+  var s = { kind: 'middle', key: 'a', text: '', slide: { kind: 'points', points: ['One', 'Two'] } }; F.heard(s, 1);
+  s.slide.points[1] = 'Three';
+  assert.strictEqual(F.needsRedo(s, 1), true);
+});
+test('0.60: a take from before 0.60 counts as it did: only a split or a join takes it away', function () {
+  var s = { kind: 'middle', key: 'a', text: 'Changed.', redo: 2 };
+  assert.deepStrictEqual([F.needsRedo(s, 2), F.needsRedo(s, 3), F.needsRedo({ kind: 'middle', text: 'x' }, 1), F.needsRedo(s, 0)], [true, false, false, false]);
+});
+test('0.60: the words of the takes are kept in the film, anything else under that name is dropped', function () {
+  var o = slideFilm(undefined); o.sections[1].said = { 1: 'One.', x: 'no', 2: 5 }; o.sections[0].said = 'no'; o.sections[2].said = [];
+  var f = F.fromJSON(o);
+  assert.deepStrictEqual([f.sections[0].said, f.sections[1].said, f.sections[2].said], [undefined, { 1: 'One.' }, undefined]);
+  assert.deepStrictEqual(F.fromJSON(F.toJSON(f)).sections[1].said, { 1: 'One.' });
+});
+test('0.60: after a split or a join the take no longer holds the section\'s words', function () {
+  var f = F.fromText('a', 60, 'One two. Three four.'); f.sections[1].key = 'a'; F.heard(f.sections[1], 1);
+  F.splitSection(f, 1, 9, function () { return 1; });
+  assert.strictEqual(f.sections[1].text, 'One two.');
+  assert.strictEqual(F.needsRedo(f.sections[1], 1), true);
+  F.joinSections(f, 1, function () { return 1; });
+  assert.strictEqual(F.needsRedo(f.sections[1], 1), false, 'joined again: the words are those of take 1');
 });
 test('0.34: the first middle section, one short line, gets a title slide', function () {
   var film = { title: 'Screening', cover: false, sections: [{ kind: 'intro', text: 'Hi.' }, { kind: 'middle', text: 'Three reasons to test twice', key: 'a' }, { kind: 'middle', text: 'Only one line', key: 'b' }, { kind: 'outro', text: 'Bye.' }] };

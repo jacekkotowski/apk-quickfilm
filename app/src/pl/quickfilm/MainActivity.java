@@ -48,16 +48,27 @@ public class MainActivity extends Activity {
     static final String TAG = "QuickFilm";
     static final String UA = "QuickFilm/0.1";
     static final String AUTHORITY = "pl.quickfilm.files";
+    private static final String HOME = "https://" + Serve.HOST + "/films.html";
     private WebView web;
     private FrameLayout root;
     private final ExecutorService downloads = Executors.newFixedThreadPool(2);
     private volatile Thread making;      // step 3: the film being made
-    private volatile Uri madeUri;        // the last film made, in Movies/QuickFilm
+    private volatile String makingId = "";                    // 0.60: whose film it is
+    private final Map<String, String> makeErrors = new java.util.concurrent.ConcurrentHashMap<>(); // film id -> why its last film was not made
     private volatile Thread asking;       // step 4: the Gemini call in flight
     private volatile Recorder rec;        // the record page's camera and microphone (step 2)
     private static final int ASK_RECORD = 7, PICK_MUSIC = 8, PICK_PHOTO = 9, TAKE_PHOTO = 10, ASK_PHOTO = 11;
     private volatile String photoFilm, photoKey; // 0.21: the section whose photo is being picked or taken
     private volatile String musicFor;     // 0.16: the film whose music is being picked
+    // 0.60: the page may be taken away by Android (onRenderProcessGone); it is opened again and says what it was doing.
+    private String page = "";                                  // the page that is open (UI thread)
+    private volatile String busy = "";                         // what the page is doing that holds it ("words s1a"), "" = nothing
+    private final java.util.List<String> lost = new ArrayList<>(); // what it was doing each time it was lost, since the app started
+    private volatile String lostNews = "";                     // told once to the page opened again, and to no other
+    private boolean lostFresh;                                 // that page has not started yet (UI thread)
+    private long lostAt = -LOST_AGAIN_MS; private int lostRow; // lost again this fast with nothing asked of it: the films page instead; the 3rd time in a row the app ends
+    private static final long LOST_AGAIN_MS = 15000;
+    private final java.util.Set<String> awake = new java.util.HashSet<>(); // why the screen stays on: page, make, record (UI thread)
 
     static File resultsDir(Context c) {
         File d = c.getExternalFilesDir("results");
@@ -69,6 +80,18 @@ public class MainActivity extends Activity {
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         WebView.setWebContentsDebuggingEnabled(true);
+        root = new FrameLayout(this);
+        root.setOnApplyWindowInsetsListener((View v, WindowInsets i) -> {
+            android.graphics.Insets p = i.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.ime() | WindowInsets.Type.displayCutout());
+            v.setPadding(p.left, p.top, p.right, p.bottom);
+            return WindowInsets.CONSUMED;
+        });
+        openWeb(HOME);
+        setContentView(root);
+    }
+
+    /** Makes the WebView (again) and opens a page in it. */
+    private void openWeb(String url) {
         web = new WebView(this);
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
@@ -79,19 +102,27 @@ public class MainActivity extends Activity {
         s.setMediaPlaybackRequiresUserGesture(false);
         web.setWebViewClient(new Client());
         web.addJavascriptInterface(new Bridge(), "Android");
-        root = new FrameLayout(this);
         root.addView(web, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
-        root.setOnApplyWindowInsetsListener((View v, WindowInsets i) -> {
-            android.graphics.Insets p = i.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.ime() | WindowInsets.Type.displayCutout());
-            v.setPadding(p.left, p.top, p.right, p.bottom);
-            return WindowInsets.CONSUMED;
-        });
-        setContentView(root);
-        web.loadUrl("https://" + Serve.HOST + "/films.html");
+        web.loadUrl(url);
     }
 
     @Override public void onBackPressed() {
-        if (web.canGoBack()) web.goBack(); else super.onBackPressed();
+        // 0.60: an open sheet (the finished film, the ways to cut) closes first: the page's onBack() says whether it had one.
+        web.evaluateJavascript("!!(window.onBack&&window.onBack())", did -> { if (!"true".equals(did)) back(); });
+    }
+
+    private void back() {
+        String up = Serve.up(page);   // 0.60: a page opened again has no history: BACK goes to the page above it
+        if (web.canGoBack()) web.goBack(); else if (up != null) js("location.replace(" + JSONObject.quote(up) + ")"); else super.onBackPressed();
+    }
+
+    /** 0.60: the screen stays on while there is a reason for it: a take, a film being made, the page timing his words. */
+    void awake(String why, boolean on) {
+        runOnUiThread(() -> {
+            if (on) awake.add(why); else awake.remove(why);
+            if (awake.isEmpty()) getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            else getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        });
     }
 
     // Leaving the app stops a running take (it is kept) and frees the camera; the record page opens them again on return.
@@ -237,10 +268,10 @@ public class MainActivity extends Activity {
         return wh;
     }
 
-    /** Copies a made film into Movies/QuickFilm (the gallery; YouTube finds it there). Returns where it is. */
-    private String toMovies(File f) throws IOException {
+    /** Copies a made film into Movies/QuickFilm (the gallery; YouTube finds it there) under this name. Returns its address there. */
+    private Uri toMovies(File f, String name) throws IOException {
         ContentValues v = new ContentValues();
-        v.put(MediaStore.Video.Media.DISPLAY_NAME, f.getName());
+        v.put(MediaStore.Video.Media.DISPLAY_NAME, name);
         v.put(MediaStore.Video.Media.MIME_TYPE, "video/mp4");
         v.put(MediaStore.Video.Media.RELATIVE_PATH, "Movies/QuickFilm");
         v.put(MediaStore.Video.Media.IS_PENDING, 1);
@@ -252,8 +283,29 @@ public class MainActivity extends Activity {
         }
         v.clear(); v.put(MediaStore.Video.Media.IS_PENDING, 0);
         getContentResolver().update(u, v, null, null);
-        madeUri = u;
-        return "Movies/QuickFilm/" + f.getName();
+        return u;
+    }
+
+    /** The first row's value of a gallery query, or null (also for a film deleted there or in its bin). */
+    private String gallery(Uri u, String column, String where, String... args) {
+        try (android.database.Cursor c = getContentResolver().query(u, new String[] { column }, where, args.length == 0 ? null : args, MediaStore.Video.Media.DATE_ADDED + " DESC")) {
+            return c != null && c.moveToFirst() ? c.getString(0) : null;
+        } catch (RuntimeException e) { return null; }
+    }
+
+    /** 0.60: the gallery's copy of a finished film: the one remembered, else the one found there by its name (films made before 0.60), else it is copied there again. */
+    private Uri galleryCopy(String id) throws IOException, JSONException {
+        String json = Made.get(getFilesDir(), id);
+        if (json.isEmpty()) throw new IOException("no film made yet");
+        JSONObject o = new JSONObject(json);
+        String was = o.optString("uri"), name = o.optString("name");
+        if (!was.isEmpty() && gallery(Uri.parse(was), MediaStore.Video.Media._ID, null) != null) return Uri.parse(was);
+        Uri all = MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY);
+        String n = gallery(all, MediaStore.Video.Media._ID, MediaStore.Video.Media.DISPLAY_NAME + "=? AND " + MediaStore.Video.Media.RELATIVE_PATH + "=?", name, "Movies/QuickFilm/");
+        Uri u = n != null ? Uri.withAppendedPath(all, n) : toMovies(Made.file(getFilesDir(), id), name);
+        Log.i(TAG, "QF film " + (n != null ? "found in" : "copied again to") + " the gallery: " + name);
+        Made.keep(getFilesDir(), id, o.put("uri", u.toString()).toString());
+        return u;
     }
 
     @Override protected void onDestroy() {
@@ -288,6 +340,32 @@ public class MainActivity extends Activity {
     }
 
     private final class Client extends WebViewClient {
+        @Override public void onPageStarted(WebView v, String url, android.graphics.Bitmap icon) {
+            page = url == null ? "" : url;
+            busy = ""; awake("page", false);   // what the last page was doing ended with it
+            if (lostFresh) lostFresh = false; else lostNews = "";
+        }
+
+        // 0.60: Android may end the page's process, for its memory or because it crashed; until 0.59 the app closed with it,
+        // without a word. Now the page is opened again and told what it was doing; his text and takes are in files already.
+        @Override public boolean onRenderProcessGone(WebView v, android.webkit.RenderProcessGoneDetail d) {
+            if (v != web) { root.removeView(v); v.destroy(); return true; }
+            String was = busy; long now = android.os.SystemClock.elapsedRealtime();
+            lostRow = was.isEmpty() && now - lostAt < LOST_AGAIN_MS ? lostRow + 1 : 0;
+            lostAt = now; busy = ""; awake("page", false);
+            String to = lostRow > 0 || page.isEmpty() ? HOME : page;
+            synchronized (lost) { lost.add(was); }
+            try { lostNews = new JSONObject().put("crash", d.didCrash()).put("doing", was).toString(); } catch (JSONException e) { lostNews = "{}"; }
+            lostFresh = true;
+            Log.w(TAG, "QF page lost: " + (d.didCrash() ? "it crashed" : "Android took it for its memory") + (was.isEmpty() ? "" : ", while " + was) + "; opened again: " + to);
+            Recorder r = rec; rec = null;
+            if (r != null) r.close();          // a running take is finished and kept
+            root.removeView(v); v.destroy();
+            if (lostRow >= 2) { Log.w(TAG, "QF page lost three times in a row: the app ends"); openWeb("about:blank"); finish(); return true; }
+            openWeb(to);
+            return true;
+        }
+
         @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
             Uri u = r.getUrl();
             String scheme = u.getScheme();
@@ -423,11 +501,23 @@ public class MainActivity extends Activity {
         @JavascriptInterface public String filmRemove(String id) { return Films.remove(getFilesDir(), id); }
         @JavascriptInterface public String exportFile(String folder, String name, String text) { return Films.exportFile(getFilesDir(), folder, name, text); }
 
-        // Make the film (step 3, Cut.java and Maker.java). Events come back as window.onMake({t: progress|done|error}).
-        @JavascriptInterface public String filmMake(String filmId, String title, String sectionsJson) {
-            if (making != null) return "error:a film is being made";
+        // 0.60: what the page is doing that holds it ("words s1a", "depth s1a", "slides"), "" when it is done: the screen stays
+        // on, and if the page is lost meanwhile, the one opened again is told (pageLost, once) and can count it (lostTimes).
+        @JavascriptInterface public String busy(String what) { busy = what == null ? "" : what; awake("page", !busy.isEmpty()); return "ok"; }
+        @JavascriptInterface public String pageLost() { String n = lostNews; lostNews = ""; return n; }
+        @JavascriptInterface public int lostTimes(String what) {
+            int n = 0;
+            synchronized (lost) { for (String l : lost) if (l.equals(what) || l.startsWith(what + " ")) n++; }
+            return n;
+        }
+
+        // Make the film (step 3, Cut.java and Maker.java). Events come back as window.onMake({t: progress|done|error, id}).
+        // notesJson (0.60): what the page has to say about the film already (a photo without depth, words not timed).
+        @JavascriptInterface public String filmMake(String filmId, String title, String sectionsJson, String notesJson) {
+            if (making != null) return "error:" + (filmId != null && filmId.equals(makingId) ? "This film is being made." : "Another film is being made. Wait until it is ready.");
             final java.util.List<Cut.Part> parts;
-            final String name;
+            final String name = Made.name(title);
+            final java.util.List<String> notes = new ArrayList<>();
             try {
                 JSONArray all = new JSONArray(sectionsJson), a = new JSONArray();
                 boolean cover = false; // 0.25: the page puts {kind: "cover"} first when the film opens on his cover picture
@@ -449,23 +539,25 @@ public class MainActivity extends Activity {
                     parts.add(0, c);
                     Log.i("QuickFilm", "QF cover: " + c.photo.length() + " B, " + c.frames + " frames before the intro, title \"" + c.title + "\"");
                 }
-                String t = Films.safeFolder(title == null ? "" : title.trim());
-                name = (t == null ? "QuickFilm" : t) + ".mp4";
+                JSONArray ns = new JSONArray(notesJson == null || notesJson.isEmpty() ? "[]" : notesJson);
+                for (int i = 0; i < ns.length(); i++) notes.add(ns.getString(i));
             } catch (JSONException | IllegalArgumentException | IOException e) { return "error:" + e.getMessage(); }
-            final File out = new File(new File(getFilesDir(), "made"), name);
+            final File out = Made.file(getFilesDir(), filmId);
             out.getParentFile().mkdirs();
+            makeErrors.remove(filmId); makingId = filmId; awake("make", true);
             Thread th = new Thread(() -> {
                 long t0 = System.currentTimeMillis();
+                String failed = null;
                 try {
                     // 0.16: long pauses in voice sections shortened (Tighten), the film's music under the voices (Music).
                     for (String line : Tighten.apply(parts)) Log.i("QuickFilm", "QF pauses " + line);
                     // 0.27: his voice and picture 1.25 times as fast, as on the desktop (Speed.SPEED = record.REC_SPEED).
-                    js("window.onMake&&window.onMake({t:'progress',done:0,what:'speed'})");
+                    makeEvent(filmId, "progress", ",\"done\":0,\"what\":\"speed\"");
                     for (String line : Speed.apply(parts, Speed.SPEED)) Log.i("QuickFilm", "QF speed " + Speed.SPEED + " " + line);
                     java.util.List<Cut.Part> sound = parts;
                     File music = Films.musicFile(getFilesDir(), filmId);
                     if (music != null && music.isFile()) {
-                        js("window.onMake&&window.onMake({t:'progress',done:0,what:'music'})");
+                        makeEvent(filmId, "progress", ",\"done\":0,\"what\":\"music\"");
                         Cut.Part mixed = Music.under(parts, Maker.readMusic(music, Music.needed(Cut.totalSamples(parts))), new File(music.getParentFile(), "sound.wav"));
                         sound = new java.util.ArrayList<>(); sound.add(mixed);
                         Log.i("QuickFilm", "QF music under the voices: " + Films.musicName(getFilesDir(), filmId) + ", " + mixed.samples + " samples");
@@ -475,23 +567,33 @@ public class MainActivity extends Activity {
                         long now = System.currentTimeMillis();
                         if (now - last[0] < 300 && done < 1) return;
                         last[0] = now;
-                        js("window.onMake&&window.onMake({t:'progress',done:" + String.format(java.util.Locale.ROOT, "%.3f", done) + ",what:" + JSONObject.quote(what) + "})");
+                        makeEvent(filmId, "progress", ",\"done\":" + String.format(java.util.Locale.ROOT, "%.3f", done) + ",\"what\":" + JSONObject.quote(what));
                     });
                     mk.make(parts, sound, out);
-                    JSONArray notes = new JSONArray();
-                    for (String n : mk.notes) { notes.put(n); Log.i("QuickFilm", "QF note " + n); }
-                    String where = toMovies(out);
+                    for (String n : mk.notes) { notes.add(n); Log.i("QuickFilm", "QF note " + n); }
+                    Uri u = toMovies(out, name);
+                    String named = gallery(u, MediaStore.Video.Media.DISPLAY_NAME, null);   // the gallery may have called it "Title (1).mp4"
                     double sec = Cut.totalSamples(parts) / (double) Cut.FS;
-                    Log.i("QuickFilm", "QF film made " + out.getName() + " " + out.length() + " B " + sec + " s in " + (System.currentTimeMillis() - t0) + " ms");
-                    js("window.onMake&&window.onMake({t:'done',file:" + JSONObject.quote("made/" + Uri.encode(name)) + ",where:" + JSONObject.quote(where)
-                        + ",notes:" + notes + ",bytes:" + out.length() + ",seconds:" + String.format(java.util.Locale.ROOT, "%.1f", sec) + ",ms:" + (System.currentTimeMillis() - t0) + "})");
+                    Made.keep(getFilesDir(), filmId, Made.json(filmId, named == null ? name : named, "Movies/QuickFilm/" + (named == null ? name : named), u.toString(), sec, out.length(), System.currentTimeMillis(), notes));
+                    Log.i("QuickFilm", "QF film made " + (named == null ? name : named) + " " + out.length() + " B " + sec + " s in " + (System.currentTimeMillis() - t0) + " ms");
                 } catch (Throwable e) {
                     Log.w("QuickFilm", "QF film make failed", e);
-                    js("window.onMake&&window.onMake({t:'error',message:" + JSONObject.quote(String.valueOf(e.getMessage())) + "})");
-                } finally { making = null; }
+                    failed = String.valueOf(e.getMessage());
+                    makeErrors.put(filmId, failed);
+                }
+                making = null; makingId = ""; awake("make", false);
+                if (failed == null) makeEvent(filmId, "done", ""); else makeEvent(filmId, "error", ",\"message\":" + JSONObject.quote(failed));
             }, "qf-make");
             making = th; th.start();
             return "started";
+        }
+        private void makeEvent(String id, String t, String more) { js("window.onMake&&window.onMake({\"t\":\"" + t + "\",\"id\":" + JSONObject.quote(id) + more + "})"); }
+        // 0.60: a finished film stays with its film: made.json (Made.java) or ""; and whether it is being made just now.
+        @JavascriptInterface public String filmMade(String filmId) { return Made.get(getFilesDir(), filmId); }
+        @JavascriptInterface public String makeState(String filmId) {
+            if (making != null && makingId.equals(filmId)) return "making";
+            String e = filmId == null ? null : makeErrors.remove(filmId);
+            return e == null ? "" : "error:" + e;
         }
         // 0.16: the film's music. The phone's file picker; the track is copied to films/<id>/music/track.
         @JavascriptInterface public String musicName(String filmId) { return Films.musicName(getFilesDir(), filmId); }
@@ -548,9 +650,9 @@ public class MainActivity extends Activity {
         // 0.29: his words timed by Whisper (Words.java). "no text", "no take", "current" or "needed" for the picked take.
         @JavascriptInterface public String wordsState(String filmId, String key, String text) { return Words.state(getFilesDir(), filmId, key, text); }
         @JavascriptInterface public String wordsSave(String filmId, String key, String json) { return Words.save(getFilesDir(), filmId, key, json == null ? "" : json); }
-        @JavascriptInterface public String filmShare() {
-            Uri u = madeUri;
-            if (u == null) return "error:no film made yet";
+        @JavascriptInterface public String filmShare(String filmId) {
+            Uri u;
+            try { u = galleryCopy(filmId); } catch (IOException | JSONException e) { return "error:" + e.getMessage(); }
             Intent i = new Intent(Intent.ACTION_SEND).setType("video/mp4").putExtra(Intent.EXTRA_STREAM, u).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             runOnUiThread(() -> startActivity(Intent.createChooser(i, "Share the film")));
             return "ok";

@@ -21,8 +21,11 @@ java -cp $O pl.quickfilm.PhotoT 2>&1 | grep -v "^Picked up"; [ "${PIPESTATUS[0]}
 java -cp $O pl.quickfilm.WordsT 2>&1 | grep -v "^Picked up"; [ "${PIPESTATUS[0]}" = 0 ]
 # The page's core (app/assets/js/core): plain node, no packages.
 node tests/js/core_test.js
-node tests/js/screens_test.js
+node tests/js/screens_test.js 1 & HALF=$!   # its two halves share nothing: at the same time
+node tests/js/screens_test.js 2; wait $HALF
 node tests/js/record_test.js
+# 0.60: making the film: what is said and where, the finished film found again, the phone kept awake, a page taken away.
+node tests/js/making_test.js
 node tests/js/slides_test.js
 # 0.39: the slide kit (the desktop's frame rules and names) and recipes T02, T05, T07; stills in tests/out/kit-*.png.
 node tests/js/kit_test.js

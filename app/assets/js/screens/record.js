@@ -124,8 +124,7 @@
       setState(A ? 'ready' : 'closed');
       $('hear').textContent = e.take + ' saved: ' + e.seconds + ' s' + (e.frames ? ', ' + e.frames + ' frames' : '');
       if (e.note) fail(e.take + ': ' + e.note);
-      // 0.59: after a split or join the new take replaces one he had chosen before it (else that old choice would stay in use).
-      if (sec.redo && A && A.takePick) A.takePick(film.id, sec.key, e.take);
+      heard(e.take);
       showTakes();
     } else if (e.t === 'error') {
       fail(e.message);
@@ -166,6 +165,16 @@
   }
 
   // ---- takes ----
+  function numberOf(name) { return Number(String(name || '').slice(4)) || 0; }
+  // 0.60: a new take holds the section's words as they are on this page (film.js heard), so a later change of the text is
+  // noticed. A take he had chosen before, whose words are not the section's any more, gives way to it (else it would stay in use).
+  function heard(take) {
+    try {
+      var pick = A && A.takeList ? JSON.parse(A.takeList(film.id, sec.key)).pick : '';
+      if (pick && pick !== take && F.needsRedo(sec, numberOf(pick))) A.takePick(film.id, sec.key, take);
+      F.heard(sec, numberOf(take)); store.save(film);
+    } catch (e) { fail(e); }
+  }
   function showTakes() {
     var box = $('takes'); box.textContent = '';
     if (!A || !A.takeList) return;
@@ -173,7 +182,7 @@
     try { t = JSON.parse(A.takeList(film.id, sec.key)); } catch (e) { fail(e); return; }
     if (!t.takes.length) { box.appendChild(el('div', 'small', 'No takes yet.')); return; }
     box.appendChild(el('div', 'small', t.takes.length + (t.takes.length === 1 ? ' take' : ' takes') + ', using ' + t.pick));
-    if (F.needsRedo(sec, Number(String(t.pick).slice(4)))) box.appendChild(el('div', 'small bad', 'The text was split or joined after this take. Record it again, or tap Use to keep it.'));
+    if (F.needsRedo(sec, numberOf(t.pick))) box.appendChild(el('div', 'small bad', 'The text changed after this take. Record it again, or tap Use to keep it.'));
     haveTake = true; if (state === 'ready') $('b-again').style.visibility = '';
     t.takes.forEach(function (k) {
       var row = el('div', 'take'), info = k.info || {};
@@ -183,7 +192,7 @@
       var use = btn('Use ' + k.name, k.name === t.pick ? 'on' : 'alt', function () {
         var r = A.takePick(film.id, sec.key, k.name);
         if (String(r).indexOf('error:') === 0) { fail(String(r).slice(6)); return; }
-        if (sec.redo) { delete sec.redo; try { store.save(film); } catch (e) { fail(e); } }   // 0.59: his word: this take is good after all
+        F.heard(sec, numberOf(k.name)); try { store.save(film); } catch (e) { fail(e); }   // his word: this take is good for the text as it is now
         showTakes();
       });
       row.appendChild(use);
@@ -208,6 +217,7 @@
 
   window.addEventListener('pagehide', close);
   layout(); modes(); showWpm(); setState('closed'); showTakes(); open();
+  var gone = store.lost(); if (gone) fail(gone);   // 0.60: Android took the page away and it is open again
   requestAnimationFrame(frame);
   window.QFRecordPage = { state: function () { return state; }, y: function () { return y; }, cam: function () { return cam; } };
 })();

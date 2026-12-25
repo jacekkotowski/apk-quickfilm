@@ -1,6 +1,5 @@
 package pl.quickfilm;
 
-import android.app.Activity;
 import android.content.pm.ActivityInfo;
 import android.graphics.Matrix;
 import android.graphics.SurfaceTexture;
@@ -28,7 +27,6 @@ import android.util.Range;
 import android.util.Size;
 import android.view.Surface;
 import android.view.TextureView;
-import android.view.WindowManager;
 import android.widget.FrameLayout;
 import java.io.File;
 import java.io.IOException;
@@ -56,7 +54,7 @@ final class Recorder {
 
     static final int FS = VoiceChain.FS, FRAME = VoiceChain.FRAME;
     private static final String TAG = "QuickFilm";
-    private final Activity act; private final FrameLayout root; private final Events ev;
+    private final MainActivity act; private final FrameLayout root; private final Events ev;
     private final Object lock = new Object();
 
     // camera
@@ -89,7 +87,7 @@ final class Recorder {
         int histN, histW; boolean writing;
     }
 
-    Recorder(Activity act, FrameLayout root, Events ev) { this.act = act; this.root = root; this.ev = ev; }
+    Recorder(MainActivity act, FrameLayout root, Events ev) { this.act = act; this.root = root; this.ev = ev; }
 
     private void send(String json) { try { ev.send(json); } catch (Exception ignored) {} }
     private void error(String m) { Log.w(TAG, "QF rec error " + m); send("{\"t\":\"error\",\"message\":" + q(m) + "}"); }
@@ -102,10 +100,8 @@ final class Recorder {
         close();
         camera = "front".equals(cam) || "back".equals(cam) ? cam : "none";
         bootMinusMono = SystemClock.elapsedRealtimeNanos() - System.nanoTime();
-        act.runOnUiThread(() -> {
-            act.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-            act.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
-        });
+        act.awake("record", true);
+        act.runOnUiThread(() -> act.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT));
         String m = openMic();
         if (m != null) { close(); return "error:" + m; }
         if (!"none".equals(camera)) {
@@ -125,8 +121,8 @@ final class Recorder {
         if (t != null) finish(t, true);
         if (mic != null) { try { mic.stop(); } catch (Exception ignored) {} mic.release(); mic = null; }
         closeCamera();
+        act.awake("record", false);   // 0.60: a film being made meanwhile keeps the screen on
         act.runOnUiThread(() -> {
-            act.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
             act.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
             if (view != null) { root.removeView(view); view = null; }
         });
