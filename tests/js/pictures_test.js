@@ -148,6 +148,8 @@ B.run('pictures_test', async function (p) {
   await js('(function(){window.__k=[];var t=QFSlides.thumb;QFSlides.thumb=function(c,s,x,k,a){window.__k.push(k==null?"all":k);return t(c,s,x,k,a)}})()');
   await p.tap('▶ Play'); await p.sleep(3100);
   check('"▶ Play" shows the steps one after another and stops at the last', JSON.stringify(await js('window.__k')) === '[0,1,2,3]', await js('window.__k'));
+  check('a tap on it in the moment a blank becomes empty does nothing', (await js('(function(){var bad="";window.onerror=function(m){bad=m};["f-rows-1-0","f-rows-2-0"].forEach(function(id){var f=document.getElementById(id);f.value="";f.dispatchEvent(new Event("input",{bubbles:true}))});[].filter.call(document.querySelectorAll("#pics button"),function(b){return b.textContent==="\u25b6 Play"})[0].click();window.onerror=null;return bad})()')) === '');
+  await p.type('#f-rows-1-0', 'Show it.'); await p.type('#f-rows-2-0', 'Stop.');
   await js('window.onBack()'); await js('window.onBack()');
 
   // ---- code: only the names to fill, the languages chosen by a tap ----
@@ -174,6 +176,10 @@ B.run('pictures_test', async function (p) {
   await js('(function(){var A=window.Android=window.Android||{};A.filmMake=function(id,t,s,n){window.__notes=JSON.parse(n);return "started"};A.filmMade=function(){return ""}})()');
   await js('document.getElementById("b-make").click()'); await p.until('window.__notes');
   check('Make film says which picture is not filled in and what the film shows', (await js('window.__notes')).indexOf('Section 3: Bars is not filled in yet, so the film shows only your words.') >= 0, await js('window.__notes'));
+
+  // ---- a tap in the very first moment, before the form is drawn (a random-tapping test found it) ----
+  await page(); await p.tap('Slide 3');
+  check('"\u25b6 Play" is not there before the picture is whole, not even in the first moment', (await js('(function(){var b=function(t){return [].filter.call(document.querySelectorAll("#pics button"),function(x){return x.textContent===t})[0]};b("Plots").click();b("Curve").click();var q=b("\u25b6 Play");return !!q&&q.hidden})()')) === true);
 
   // ---- every picture, on a narrow phone too: nothing runs out of the screen, everything can be hit and read ----
   for (const w of [393, 360]) {
