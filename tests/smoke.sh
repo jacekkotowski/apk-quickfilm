@@ -455,21 +455,6 @@ if wait_said "QF page back" $(( BACKS + 1 )) 60; then
     back; [ -n "$(find_text "New film")" ] || { echo "BACK from the page opened again did not go to Films"; rc=1; }
   else rc=1; fi
 else echo "The page was not opened again after its process ended"; rc=1; fi
-# TEMPORARY (work branch): a phone that is full, for real: what does Android say, what does the app say, and does Share film put the film there later?
-if [ -n "$FULL" ]; then
-  tap_text "Untitled film"; sleep 4
-  room() { adb shell df -k /data | tail -1 | tr -d '\r' | awk '{print $4}'; }
-  adb shell 'rm /data/data/pl.quickfilm/files/made/*.mp4'   # as a new film: its app copy takes room too (free must lie between one film and two)
-  A=$(room); echo "FULL: free $A KB"; adb shell "fallocate -l $(( (A - FULL) * 1024 )) /data/local/tmp/fill"; echo "FULL: free now $(room) KB"
-  c=$(said "QF film made\|QF film make failed"); tap_text "Make film" && wait_said "QF film made\|QF film make failed" $(( c + 1 )) 240
-  adb logcat -d | grep -A7 "QF film make failed\|QF film not in the gallery\|QF gallery" | grep -v CONSOLE | cut -c1-300 | tail -24; adb logcat -d | grep "QF film made" | tail -1
-  echo "FULL: free after $(room) KB. The page says: $(page js "document.getElementById('sheet').innerText + ' | ' + document.getElementById('make-out').innerText")"
-  adb shell "ls -la /sdcard/Movies/QuickFilm" | grep -v " 0 20" | tail -6
-  adb shell rm /data/local/tmp/fill; echo "FULL: room again $(room) KB"
-  echo "FULL: Share film says: $(page js "Android.filmShare(JSON.parse(Android.filmList())[0].id || JSON.parse(Android.filmList())[0])")"; sleep 4
-  adb logcat -d | grep "QF film found\|QF film copied" | tail -2; echo "FULL: $(page js "Android.filmMade(JSON.parse(Android.filmList())[0].id || JSON.parse(Android.filmList())[0])")"
-  adb shell "ls -la /sdcard/Movies/QuickFilm" | grep -v " 0 20" | tail -6
-fi
 # 0.39, slides plan step 0 (way A): one step's 24 frames drawn and encoded in the app's own WebView, time and size.
 # A report only (tests/kit_frames.py); it passes or fails nothing.
 WPID=$(adb shell pidof pl.quickfilm | tr -d '\r')
