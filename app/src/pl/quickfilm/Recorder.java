@@ -211,7 +211,9 @@ final class Recorder {
                     else if (sample0Ns == Long.MIN_VALUE) sample0Ns = System.nanoTime() - Math.round(samplesRead * 1e9 / FS);
                 }
                 System.arraycopy(raw, 0, pcm, 0, FRAME);
-                boolean voice = chain.process(pcm);
+                chain = chain.next(raw, take != null);
+                boolean was = chain.listening(), voice = chain.process(pcm);
+                if (!was && chain.listening()) Log.i(TAG, "QF rec microphone ready after " + samplesRead * 1000 / FS + " ms");
                 long tNs = sampleNs(first);
                 PromptFollow f = follow;
                 boolean moving = f != null && f.update(chain.momentaryDb, tNs / 1e9);

@@ -11,6 +11,7 @@ Good to know:
 - Words that fit the screen stand still. Longer ones move while you speak, and a finger moves them.
 - Your takes, the camera and the speed of the words are behind the three dots. A tap on "✓ take 1" opens the takes of that section too.
 - A section without words is asked for first: the button says "Write 2".
+- A take starts clean: the app lets the microphone settle before it learns the sound of your room.
 - When you read a section again and end it, the new take is used, even if you had chosen an older one.
 - The clock, the sound meter in dB and "Words to the start" are gone.
 
