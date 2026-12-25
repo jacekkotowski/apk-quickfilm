@@ -47,6 +47,7 @@ import java.util.TimeZone;
  *                  chain's voice as AAC 48 kHz, in MediaMuxer. The camera's own 1920x1080 frames with a rotation flag
  *                  (the sensor's angle), so players show it upright, 1080x1920.
  *   takeN.json     camera, seconds, frames.
+ * 0.61, the film read in one go: next() ends one section's take and begins the next one's on the same microphone.
  * Events go to the page as window.onRec({...}); the camera picture sits behind the transparent WebView.
  */
 final class Recorder {
@@ -71,12 +72,16 @@ final class Recorder {
     private AudioRecord mic; private Thread audio; private volatile boolean running;
     private VoiceChain chain; private volatile PromptFollow follow;
     private long sample0Ns = Long.MIN_VALUE; private long samplesRead; private long bootMinusMono;
+    /** 0.61: read the microphone's clock again at the next frame: a new take, and sound may have been lost while the last one was closed. */
+    private volatile boolean askClock;
 
-    // the take being written
-    private volatile Take take;
+    // the take being written, and the one that begins when it has its last sample (0.61)
+    private volatile Take take, then;
+    private PromptFollow thenFollow;
 
     private static final class Take {
-        File dir; String name, camera, started; boolean video;
+        File dir; String key, name, camera, started; boolean video;
+        long afterNs = Long.MIN_VALUE;   // 0.61: when the take before it ended, for the log
         Wav voice, raw; MediaMuxer mux; MediaCodec aenc; MediaFormat audioFormat;
         int vTrack = -1, aTrack = -1; boolean muxing;
         volatile long t0Ns = Long.MIN_VALUE, stopNs = Long.MAX_VALUE;
@@ -119,6 +124,8 @@ final class Recorder {
         Thread a = audio; audio = null;
         if (a != null) { try { a.join(3000); } catch (InterruptedException ignored) {} }
         if (t != null) finish(t, true);
+        Take n = then; then = null;
+        if (n != null) drop(n);
         if (mic != null) { try { mic.stop(); } catch (Exception ignored) {} mic.release(); mic = null; }
         closeCamera();
         act.awake("record", false);   // 0.60: a film being made meanwhile keeps the screen on
@@ -128,7 +135,7 @@ final class Recorder {
         });
     }
 
-    private void closeCamera() {
+    private synchronized void closeCamera() {   // 0.61: also from dropCamera's thread
         try { if (session != null) session.close(); } catch (Exception ignored) {}
         session = null;
         try { if (device != null) device.close(); } catch (Exception ignored) {}
@@ -143,6 +150,17 @@ final class Recorder {
         videoFormat = null;
     }
 
+    /** 0.61: the next part is his voice only: the camera is let go while the microphone goes on (not on the audio thread: it takes a while). */
+    private void dropCamera() {
+        camera = "none";
+        final HandlerThread was = camThread; final TextureView old = view;
+        new Thread(() -> {
+            synchronized (this) { if (camThread == was) closeCamera(); }   // never one that the page has opened since
+            Log.i(TAG, "QF rec camera let go");
+            act.runOnUiThread(() -> { if (old != null) { root.removeView(old); if (view == old) view = null; } });
+        }, "qf-camera-off").start();
+    }
+
     // ---------------------------------------------------------------- microphone
 
     private String openMic() {
@@ -150,8 +168,15 @@ final class Recorder {
             int min = AudioRecord.getMinBufferSize(FS, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
             if (min <= 0) return "this phone's microphone does not offer 48 kHz";
             // VOICE_RECOGNITION: the source Codec2 Recorder uses (no automatic gain of the phone's own).
-            mic = new AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, FS, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, Math.max(min, FS / 2));
-            if (mic.getState() != AudioRecord.STATE_INITIALIZED) return "the microphone did not start at 48 kHz";
+            // 0.61: room for 2 s (FS * 4 bytes): closing a camera take holds the audio thread up while it waits for the last
+            // picture (0.1 to 0.6 s in the emulator's log), and what he says meanwhile belongs to the next part. A phone that
+            // refuses so much gets the 0.25 s of before.
+            for (int bytes : new int[] { FS * 4, FS / 2 }) {
+                mic = new AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, FS, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, Math.max(min, bytes));
+                if (mic.getState() == AudioRecord.STATE_INITIALIZED) break;
+                mic.release(); mic = null;
+            }
+            if (mic == null) return "the microphone did not start at 48 kHz";
             chain = VoiceChain.forFilm();
             sample0Ns = Long.MIN_VALUE; samplesRead = 0;
             mic.startRecording();
@@ -180,7 +205,8 @@ final class Recorder {
                 while (got < FRAME && running) { int r = mic.read(raw, got, FRAME - got); if (r < 0) throw new IllegalStateException("microphone read error " + r); got += r; }
                 if (got < FRAME) break;
                 long first = samplesRead; samplesRead += FRAME;
-                if (sample0Ns == Long.MIN_VALUE || tick % 250 == 0) { // every 5 s, the microphone's own clock
+                if (sample0Ns == Long.MIN_VALUE || tick % 250 == 0 || askClock) { // every 5 s and at a take's start, the microphone's own clock
+                    askClock = false;
                     if (mic.getTimestamp(ts, AudioTimestamp.TIMEBASE_MONOTONIC) == AudioRecord.SUCCESS) sample0Ns = ts.nanoTime - Math.round(ts.framePosition * 1e9 / FS);
                     else if (sample0Ns == Long.MIN_VALUE) sample0Ns = System.nanoTime() - Math.round(samplesRead * 1e9 / FS);
                 }
@@ -219,6 +245,7 @@ final class Recorder {
                 return;
             }
             t.t0Ns = sampleNs(first);     // a voice take starts now
+            if (t.afterNs != Long.MIN_VALUE) Log.i(TAG, "QF rec goes on " + t.key + " " + t.name + ": " + Math.round((t.t0Ns - t.afterNs) / 1e6) + " ms after the last part");
         }
         if (!t.writing) {
             t.writing = true;
@@ -462,16 +489,45 @@ final class Recorder {
         if (take != null) return "error:a take is running";
         boolean video = !"none".equals(camera);
         if (video && (venc == null || session == null)) return "error:the camera is not ready yet";
+        Take t = new Take();
+        String name = prepare(t, filesDir, filmId, key, camera);
+        if (name.startsWith("error:")) return name;
+        follow = new PromptFollow(); // each take learns its own room, as the desktop booth
+        askClock = true;
+        take = t;
+        Log.i(TAG, "QF rec start " + name + " " + camera);
+        return name;
+    }
+
+    /**
+     * 0.61, reading the film in one go: ends the take that runs and begins the next section's, his voice only, on the same
+     * microphone. The audio thread changes from one to the other between two samples (finish), so a word begun right after
+     * the tap is whole; the prompter keeps the room it knows; a camera is let go after its take. Returns the new take's name
+     * or "error:...". The page hears "saved" when the old take is closed and the new one runs.
+     */
+    String next(File filesDir, String filmId, String key) {
+        Take t = take;
+        if (!running || t == null || t.stopNs != Long.MAX_VALUE || then != null) return "error:no take is running";
+        Take n = new Take();
+        String name = prepare(n, filesDir, filmId, key, "none");
+        if (name.startsWith("error:")) return name;
+        thenFollow = follow; then = n;
+        stopTake(t);
+        Log.i(TAG, "QF rec next " + key + " " + name);
+        return name;
+    }
+
+    /** Reserves the take's name and opens its files. Returns the name or "error:...". */
+    private String prepare(Take t, File filesDir, String filmId, String key, String cam) {
         String name = Takes.reserve(filesDir, filmId, key);
         if (name.startsWith("error:")) return name;
-        Take t = new Take();
-        t.dir = Takes.dir(filesDir, filmId, key); t.name = name; t.camera = camera; t.video = video;
+        t.dir = Takes.dir(filesDir, filmId, key); t.key = key; t.name = name; t.camera = cam; t.video = !"none".equals(cam);
         SimpleDateFormat iso = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.ROOT); iso.setTimeZone(TimeZone.getTimeZone("UTC"));
         t.started = iso.format(new Date());
         try {
             t.raw = new Wav(new File(t.dir, name + ".raw.wav"), FS);
             t.voice = new Wav(new File(t.dir, name + ".wav"), FS);
-            if (video) {
+            if (t.video) {
                 t.mux = new MediaMuxer(new File(t.dir, name + ".mp4").getPath(), MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
                 MediaFormat af = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, FS, 1);
                 af.setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC);
@@ -482,14 +538,14 @@ final class Recorder {
                 t.aenc.start();
                 askKeyFrame(venc);
             }
-        } catch (Exception e) {
-            take = null; cleanup(t);
-            return "error:the take could not start: " + e.getMessage();
-        }
-        follow = new PromptFollow(); // each take learns its own room, as the desktop booth
-        take = t;
-        Log.i(TAG, "QF rec start " + name + " " + camera);
+        } catch (Exception e) { cleanup(t); return "error:the take could not start: " + e.getMessage(); }
         return name;
+    }
+
+    /** A take that was made ready and never ran: its empty files go. */
+    private void drop(Take t) {
+        cleanup(t);
+        new File(t.dir, t.name + ".raw.wav").delete(); new File(t.dir, t.name + ".wav").delete();
     }
 
     /** Stops the take; it is finished on the recording threads and reported as {"t":"saved",...}. */
@@ -502,9 +558,9 @@ final class Recorder {
 
     private void stopTake(Take t) {
         if (t.stopNs != Long.MAX_VALUE) return;
+        follow = null;   // before stopNs: the audio thread may give the next take its own right after it (finish)
         long mono = System.nanoTime();
         t.stopNs = clockIsBoot ? mono + bootMinusMono : mono;
-        follow = null;
     }
 
     /** Called by the audio thread when the take has all its sound. Waits up to 2 s for the picture, then closes the files. */
@@ -536,9 +592,13 @@ final class Recorder {
         cleanup(t);
         if (t.video && t.frames == 0) { new File(t.dir, t.name + ".mp4").delete(); if (t.note.isEmpty()) t.note = "no picture arrived"; }
         try { Films.write(new File(t.dir, t.name + ".json"), Takes.info(t.camera, seconds, t.frames, t.started, t.note)); } catch (IOException ignored) {}
-        if (take == t) take = null;
+        // 0.61: the next section's take runs from the next sample on (this is the audio thread), before the page is told.
+        Take n = closing || !running ? null : then;
+        if (n != null) { n.afterNs = t.stopNs; follow = thenFollow; askClock = true; then = null; }
+        if (take == t) take = n;
+        if (n != null && t.video) dropCamera();
         Log.i(TAG, "QF rec saved " + t.name + " " + seconds + " s, " + t.frames + " frames " + t.note);
-        send("{\"t\":\"saved\",\"take\":" + q(t.name) + ",\"seconds\":" + r1(seconds) + ",\"frames\":" + t.frames + ",\"note\":" + q(t.note) + "}");
+        send("{\"t\":\"saved\",\"key\":" + q(t.key) + ",\"take\":" + q(t.name) + ",\"seconds\":" + r1(seconds) + ",\"frames\":" + t.frames + ",\"note\":" + q(t.note) + "}");
     }
 
     private void cleanup(Take t) {

@@ -18,7 +18,7 @@ async function start() {
   });
   await new Promise(function (r) { server.listen(0, '127.0.0.1', r); });
   const base = 'http://127.0.0.1:' + server.address().port + '/', dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qf-chrome-'));
-  const proc = cp.spawn(chrome, ['--headless=new', '--no-sandbox', '--disable-gpu', '--remote-debugging-port=0', '--user-data-dir=' + dir, '--window-size=412,915', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
+  const proc = cp.spawn(chrome, ['--headless=new', '--no-first-run', '--no-sandbox', '--disable-gpu', '--remote-debugging-port=0', '--user-data-dir=' + dir, '--window-size=412,915', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
   const wsUrl = await new Promise(function (resolve, reject) {
     let buf = ''; const t = setTimeout(function () { reject(new Error('Chrome did not start')); }, 20000);
     proc.stderr.on('data', function (d) { buf += d; const m = /DevTools listening on (ws:\S+)/.exec(buf); if (m) { clearTimeout(t); resolve(m[1]); } });
@@ -45,8 +45,8 @@ async function start() {
     before: function (source) { return p.send('Page.addScriptToEvaluateOnNewDocument', { source: source }); },
     go: async function (u) { const loaded = new Promise(function (r) { waiting.push(r); }); await p.send('Page.navigate', { url: base + u }); await Promise.race([loaded, sleep(5000)]); await sleep(60); },
     size: function (w, h) { return p.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: true }); },
-    // Waits until the page's expression is true (at most 5 s); false when it never was.
-    until: async function (expr) { for (let i = 0; i < 100; i++) { if (await p.js('!!(' + expr + ')')) return true; await sleep(50); } return false; },
+    // Waits until the page's expression is true (at most 5 s); false when it never was. Between two pages it may fail.
+    until: async function (expr) { for (let i = 0; i < 100; i++) { try { if (await p.js('!!(' + expr + ')')) return true; } catch (e) {} await sleep(50); } return false; },
     // Taps the button or link with exactly this text (there must be one that can be tapped).
     tap: async function (text) {
       const ok = await p.js('(function(){var l=[].filter.call(document.querySelectorAll("button,a"),function(b){return b.textContent===' + JSON.stringify(text) + '&&!b.disabled&&b.offsetParent});if(l.length!==1)return l.length+" of them";l[0].click();return "ok"})()');

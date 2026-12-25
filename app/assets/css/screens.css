@@ -62,6 +62,7 @@ input.titlein:focus { background: #0d1621; }
 .dockrow { display: flex; align-items: center; justify-content: center; gap: 10px; }
 .dockrow button { min-height: 44px; padding: 0 14px; font-size: 18px; border-radius: 12px; white-space: nowrap; }
 .dock #b-make, .dock #b-step { flex: 0 1 200px; }
+@media (max-width: 340px) { .dockrow button { padding: 0 9px; font-size: 16px; } }   /* 0.61: "● Record the other 3" beside "Watch film" */
 /* 0.60: what went wrong and what the app is doing, right above the button, never taller than a third of the screen. */
 .dock #err, .dock #make-out { font-size: 16px; line-height: 1.35; max-height: 33vh; overflow-y: auto; word-break: break-word; }
 .dock #err:empty, .dock #make-out:empty { display: none; }
@@ -73,6 +74,9 @@ input.titlein:focus { background: #0d1621; }
 .card .ctl .grow { flex: 1 1 auto; }
 .takestat { font-size: 14px; color: #9fb0c3; white-space: nowrap; }
 .takestat.done { color: #7fb8a4; }
+button.takestat, button.takestat:disabled { background: transparent; font-weight: normal; padding: 0 4px; color: #9fb0c3; }
+button.takestat.done { color: #7fb8a4; }
+button.takestat.done::after { content: '\00a0›'; }
 .slidekind { font-size: 14px; color: #9fb0c3; white-space: nowrap; cursor: pointer; }
 .slidethumb { cursor: pointer; }
 .slidethumb .none { display: block; width: 27px; height: 48px; border: 1px dashed #4a5868; }

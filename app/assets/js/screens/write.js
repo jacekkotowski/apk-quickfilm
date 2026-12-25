@@ -84,7 +84,7 @@
     var box = $('toast'); clearTimeout(toastTimer); box.textContent = ''; box.hidden = !text;
     if (!text) return;
     box.appendChild(el('span', '', text));
-    box.appendChild(btn('Undo', '', function () { try { film = F.fromJSON(before); toast(); touchDirty(); renderSections(); ok(); log('QF undo'); } catch (e) { fail(e); } }));
+    if (before) box.appendChild(btn('Undo', '', function () { try { film = F.fromJSON(before); toast(); touchDirty(); renderSections(); ok(); log('QF undo'); } catch (e) { fail(e); } }));
     toastTimer = setTimeout(function () { toast(); }, UNDO_MS);
   }
   function changed(text, before) {
@@ -166,7 +166,7 @@
       if (i > 0 && i < n - 1) {
         var sb = slideBox(i, card), open = sb.querySelector('.slideopen');
         if (open) bar.appendChild(open);
-        else { var ck = el('span', 'slidekind', P.CAMERA_NAME[cameraOf(s)] + ' camera'); bar.appendChild(ck); }
+        else { var ck = el('span', 'slidekind', P.CAMERA_NAME[cameraOf(s)]); bar.appendChild(ck); }
         fingers(card, head, i, bar);   // 0.32: move by the header, swipe right to remove
         card.appendChild(sb);
       }
@@ -184,18 +184,22 @@
     $('recd').textContent = took ? took.filter(Boolean).length + ' of ' + took.length + ' recorded' : '';
     nextStep();
   }
-  // 0.59: one main button that knows the next step. The film cannot be made while a section has no take (Cut.plan), so until
-  // then it is "● Record 2" (or "Write 2" while there is nothing to read), and "Make film" after the last one.
-  var next = -1;
+  // 0.59: one main button that knows the next step. The film cannot be made while a section has no take (Cut.plan). 0.61: a
+  // section with nothing to read is asked for first ("Write 2"); then everything that has no take is read out loud in one go;
+  // "Make film" comes after the last one.
+  var next = -1, toRead = [];
   function nextStep() {
-    next = took ? took.indexOf(false) : -1;
+    var open = took ? film.sections.map(function (_, i) { return i; }).filter(function (i) { return !took[i]; }) : [];
+    var empty = open.filter(function (i) { return !F.countWords(F.spoken(film.sections[i])); });
+    toRead = empty.length ? [] : open; next = empty.length ? empty[0] : open.length ? open[0] : -1;
     var b = $('b-step'); b.hidden = next < 0; $('b-make').hidden = next >= 0;
     cards.forEach(function (c, i) { c.classList.toggle('next', i === next); });
-    if (next >= 0) b.textContent = (F.countWords(F.spoken(film.sections[next])) ? '● Record ' : 'Write ') + F.label(film, next);
+    if (next >= 0) b.textContent = empty.length ? 'Write ' + F.label(film, next) : open.length === film.sections.length ? '● Read it out loud'
+      : open.length === 1 ? '● Record ' + F.label(film, next) : '● Record the other ' + open.length;
   }
   $('b-step').addEventListener('click', function () {
     if (next < 0) return;
-    if (F.countWords(F.spoken(film.sections[next]))) { openRecord(next); return; }
+    if (toRead.length) { openReading('&read=1'); return; }
     areas[next].focus({ preventScroll: true }); under(cards[next]);
   });
   // 0.31.1: an empty middle section with words on its own slide reads them (film.js spoken); its text box says so.
@@ -221,8 +225,9 @@
   // "✓ take 2", "not recorded", or, 0.60, the line under the row: "The text changed after take 2." and his way out: "Keep 3 as recorded".
   function takeStat(i) {
     var s = film.sections[i], st = $('takestat-' + i), row = $('stale-' + i), n = takeNo(s), good = !!takesOf(s);
-    if (st) { st.textContent = !phoneTakes() ? '' : good ? '✓ take ' + n : n ? '' : 'not recorded'; st.className = 'takestat' + (good ? ' done' : ''); }
-    if (row) { row.hidden = !n || good; row.firstChild.textContent = 'The text changed after take ' + n + '.'; }
+    var off = !n || F.brokenOff(s, n);   // 0.61: no take that he ended himself
+    if (st) { st.textContent = !phoneTakes() ? '' : good ? '✓ take ' + n : off ? 'not recorded' : ''; st.className = 'takestat' + (good ? ' done' : ''); st.disabled = !n; }
+    if (row) { row.hidden = off || good; row.firstChild.textContent = 'The text changed after take ' + n + '.'; }
   }
   function staleRow(i) {
     var row = el('div', 'bar stale'); row.id = 'stale-' + i; row.hidden = true;
@@ -234,16 +239,19 @@
   }
   // The camera of a middle section (the same stored choice as on the record page): None is voice only.
   function cameraOf(s) { var c = 'none'; try { c = localStorage.getItem(P.cameraKey(film.id, s.key)) || 'none'; } catch (e) {} return P.cameraFor(s.kind, c); }
-  function openRecord(i) {
+  // The reading screen (record.js): everything that still needs a take (&read=1), one section (&key=K), its takes (&takes=1).
+  function openReading(what) {
     try {
       clearTimeout(saveTimer); save();
-      try { sessionStorage.setItem('qf.fromWrite', film.id); } catch (x) {}   // the record page's "‹ Write" goes back here
-      location.href = 'record.html?id=' + encodeURIComponent(film.id) + '&key=' + encodeURIComponent(film.sections[i].key);
+      try { sessionStorage.setItem('qf.fromWrite', film.id); } catch (x) {}   // its ✕ goes back here
+      location.href = 'record.html?id=' + encodeURIComponent(film.id) + what;
     } catch (e) { fail(e); }
   }
+  function keyOf(i) { return '&key=' + encodeURIComponent(film.sections[i].key); }
   function recordRow(i) {
-    var bar = el('div', 'bar'), st = el('span', 'takestat'); st.id = 'takestat-' + i;
-    bar.appendChild(btn('Record ' + F.label(film, i), 'alt', function () { openRecord(i); }));
+    var bar = el('div', 'bar'), name = i > 0 && i < film.sections.length - 1 ? 'section ' + F.label(film, i) : 'the ' + F.label(film, i).toLowerCase();
+    var st = btn('', 'takestat', function () { openReading(keyOf(i) + '&takes=1'); }); st.id = 'takestat-' + i; st.setAttribute('aria-label', 'Takes of ' + name);
+    bar.appendChild(btn('Record ' + F.label(film, i), 'alt', function () { openReading(keyOf(i)); }));
     bar.appendChild(st);
     bar.appendChild(el('span', 'grow'));
     return bar;
@@ -1083,4 +1091,11 @@
   if (st === 'making') { work(true); makeMsg('Making the film', '', 0); }
   else if (st.indexOf('error:') === 0) makeMsg('The film was not made: ' + st.slice(6), 'bad');
   if (gone) { fail(gone); log('QF page back: ' + gone); }
+  // 0.61: back from the reading screen after its last part: what is recorded now, said once.
+  var read = null; try { read = sessionStorage.getItem('qf.read'); sessionStorage.removeItem('qf.read'); } catch (e) {}
+  if (read && took) {
+    var n = took.filter(Boolean).length, one = film.sections.map(function (s) { return s.key; }).indexOf(read);
+    if (one >= 0) { if (took[one]) toast((film.sections[one].kind === 'middle' ? 'Section ' : '') + F.label(film, one) + ': the new take is used.'); }
+    else toast((n === took.length ? 'All ' + n : n + ' of ' + took.length) + ' parts are recorded.');
+  }
 })();

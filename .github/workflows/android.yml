@@ -77,7 +77,9 @@ jobs:
             smoke.png
             smoke_films.png
             smoke_write.png
+            smoke_count.png
             smoke_record.png
+            smoke_part.png
             smoke_film.png
             smoke_back.png
             film.mp4

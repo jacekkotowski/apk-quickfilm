@@ -177,13 +177,23 @@
   // that take no longer counts as recorded (nothing is deleted; a newer take, or his own "Use take", counts again).
   // 0.60: and section.said = {"2": the words he read in take 2}: a take whose words are no longer the section's (compared
   // without case and punctuation) does not count either; the film would have the old voice under new captions.
+  // 0.61: and a take he did not end himself (Next part, Done) does not count: brokenOff.
   function needsRedo(s, takeNo) {
     if (!(takeNo > 0)) return false;
+    if (brokenOff(s, takeNo)) return true;
     var was = s.said && s.said[takeNo];
     return typeof was === 'string' ? wordKey(was) !== wordKey(spoken(s)) : !!(s.redo && takeNo <= s.redo);
   }
   // Take takeNo holds the section's words as they are now: he has just read them, or he says that the take is good.
-  function heard(s, takeNo) { if (takeNo > 0) { if (!s.said) s.said = {}; s.said[takeNo] = spoken(s); } return s; }
+  function heard(s, takeNo) { if (takeNo > 0) { if (!s.said) s.said = {}; s.said[takeNo] = spoken(s); setUnfinished(s, takeNo, false); } return s; }
+  // 0.61: section.unfinished = [2]: the takes that have begun and that he has not ended himself. Written when a take begins, so
+  // one broken off by Again, by leaving, by a call or by the phone closing the app is kept, but is not the section's take.
+  function begins(s, takeNo) { if (takeNo > 0) setUnfinished(s, takeNo, true); return s; }
+  function brokenOff(s, takeNo) { return !!s.unfinished && s.unfinished.indexOf(takeNo) >= 0; }
+  function setUnfinished(s, takeNo, on) {
+    var l = (s.unfinished || []).filter(function (n) { return n !== takeNo; }); if (on) l.push(takeNo);
+    if (l.length) s.unfinished = l; else delete s.unfinished;
+  }
   function wordKey(t) { return clean(t).toLowerCase().replace(/[^\p{L}\p{N}%$€£°+=]+/gu, ' ').trim(); }
   function checkSaid(o) {
     var out = {}, any = false;
@@ -283,6 +293,7 @@
     o.length = checkLength(o.length);
     if (!(o.rate > 0) || o.rate === OLD_RATE) o.rate = RATE;   // 0.60: every film saved until 0.59 holds the old rate
     s.forEach(function (x) { x.said = checkSaid(x.said); if (!x.said) delete x.said; });   // 0.60
+    s.forEach(function (x) { x.unfinished = (Array.isArray(x.unfinished) ? x.unfinished : []).filter(function (n) { return n > 0 && n === Math.floor(n); }); if (!x.unfinished.length) delete x.unfinished; });   // 0.61
     return ensureKeys(o);
   }
 
@@ -551,7 +562,7 @@
     answerPlan: answerPlan, applyAnswer: applyAnswer, addSection: addSection, removeSection: removeSection, moveSection: moveSection, label: label, ensureKeys: ensureKeys,
     SLIDE_KINDS: SLIDE_KINDS, CODE_MAX: CODE_MAX, parseChart: parseChart, parseDiagram: parseDiagram, setSlide: setSlide, autoSlide: autoSlide, slideOf: slideOf, numbersIn: N.numbersIn,
     PHOTO_MOVES: PHOTO_MOVES, setPhoto: setPhoto, COVER_KEY: COVER_KEY, setCover: setCover,
-    splitText: splitText, splitSection: splitSection, canJoin: canJoin, joinSections: joinSections, needsRedo: needsRedo, heard: heard,
+    splitText: splitText, splitSection: splitSection, canJoin: canJoin, joinSections: joinSections, needsRedo: needsRedo, heard: heard, begins: begins, brokenOff: brokenOff,
     longCodeLines: longCodeLines, slideProblems: slideProblems, codeProposal: codeProposal, allowance: allowance, budget: budget, toJSON: toJSON, fromJSON: fromJSON,
     folderName: folderName, slug: slug, exportFiles: exportFiles, utf8: utf8, scriptText: scriptText, aiInput: aiInput };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.QFFilm = api;

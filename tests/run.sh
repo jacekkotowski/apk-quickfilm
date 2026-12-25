@@ -24,6 +24,8 @@ node tests/js/core_test.js
 node tests/js/screens_test.js 1 & HALF=$!   # its two halves share nothing: at the same time
 node tests/js/screens_test.js 2; wait $HALF
 node tests/js/record_test.js
+# 0.61: the film read out loud in one go (record.html), with a stand-in for the phone (tests/js/phone.js).
+node tests/js/reading_test.js
 # 0.60: making the film: what is said and where, the finished film found again, the phone kept awake, a page taken away.
 node tests/js/making_test.js
 node tests/js/slides_test.js
