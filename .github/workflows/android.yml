@@ -83,6 +83,8 @@ jobs:
             smoke.png
             smoke_films.png
             smoke_write.png
+            smoke_pictures.png
+            smoke_fill.png
             smoke_count.png
             smoke_record.png
             smoke_part.png

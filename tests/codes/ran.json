@@ -1,0 +1,479 @@
+{
+ "note": "Written by tests/codes/run.py: every template as it was run, with its answer on the small tables.",
+ "ideas": {
+  "total": {
+   "r": {
+    "code": "sales |>\n  summarise(\n    sum(qty),\n    .by = region)",
+    "answer": {
+     "N": 30.0,
+     "S": 40.0
+    }
+   },
+   "sql": {
+    "code": "SELECT region,\n  SUM(qty)\nFROM sales\nGROUP BY region",
+    "answer": {
+     "N": 30.0,
+     "S": 40.0
+    }
+   },
+   "excel": {
+    "code": "=SUMIFS(\n  sales[qty],\n  sales[region],\n  A2)",
+    "answer": {
+     "N": 30.0,
+     "S": 40.0
+    }
+   },
+   "dax": {
+    "code": "Total := SUM(\n  sales[qty])",
+    "answer": "not run"
+   },
+   "python": {
+    "code": "sales.groupby(\n  \"region\"\n)[\"qty\"].sum()",
+    "answer": {
+     "N": 30.0,
+     "S": 40.0
+    }
+   }
+  },
+  "count": {
+   "r": {
+    "code": "sales |>\n  count(region)",
+    "answer": {
+     "N": 3.0,
+     "S": 3.0
+    }
+   },
+   "sql": {
+    "code": "SELECT region,\n  COUNT(*)\nFROM sales\nGROUP BY region",
+    "answer": {
+     "N": 3.0,
+     "S": 3.0
+    }
+   },
+   "excel": {
+    "code": "=COUNTIFS(\n  sales[region],\n  A2)",
+    "answer": {
+     "N": 3.0,
+     "S": 3.0
+    }
+   },
+   "dax": {
+    "code": "Rows := COUNTROWS(\n  sales)",
+    "answer": "not run"
+   },
+   "python": {
+    "code": "(sales[\"region\"]\n  .value_counts())",
+    "answer": {
+     "N": 3.0,
+     "S": 3.0
+    }
+   }
+  },
+  "keep": {
+   "r": {
+    "code": "sales |>\n  filter(qty > 10)",
+    "answer": [
+     12.0,
+     20.0,
+     15.0
+    ]
+   },
+   "sql": {
+    "code": "SELECT *\nFROM sales\nWHERE qty > 10",
+    "answer": [
+     12.0,
+     20.0,
+     15.0
+    ]
+   },
+   "excel": {
+    "code": "=FILTER(sales,\n  sales[qty] > 10)",
+    "answer": [
+     12.0,
+     20.0,
+     15.0
+    ]
+   },
+   "dax": {
+    "code": "EVALUATE\nFILTER(sales,\n  sales[qty] > 10)",
+    "answer": "not run"
+   },
+   "python": {
+    "code": "sales[\n  sales[\"qty\"]\n    > 10]",
+    "answer": [
+     12.0,
+     20.0,
+     15.0
+    ]
+   },
+   "js": {
+    "code": "sales.filter(\n  s => s.qty > 10)",
+    "answer": [
+     12.0,
+     20.0,
+     15.0
+    ]
+   }
+  },
+  "join": {
+   "r": {
+    "code": "sales |>\n  left_join(staff,\n    by = \"rep\")",
+    "answer": [
+     "N",
+     "S",
+     "N",
+     "S",
+     "N",
+     "S"
+    ]
+   },
+   "sql": {
+    "code": "SELECT s.*,\n  t.region\nFROM sales s\nLEFT JOIN staff t\n  ON t.rep = s.rep",
+    "answer": [
+     "N",
+     "S",
+     "N",
+     "S",
+     "N",
+     "S"
+    ]
+   },
+   "excel": {
+    "code": "=XLOOKUP([@rep],\n  staff[rep],\n  staff[region])",
+    "answer": [
+     "N",
+     "S",
+     "N",
+     "S",
+     "N",
+     "S"
+    ]
+   },
+   "dax": {
+    "code": "=RELATED(\n  staff[region])",
+    "answer": "not run"
+   },
+   "python": {
+    "code": "sales.merge(\n  staff, on=\"rep\",\n  how=\"left\")",
+    "answer": [
+     "N",
+     "S",
+     "N",
+     "S",
+     "N",
+     "S"
+    ]
+   }
+  },
+  "weighted": {
+   "r": {
+    "code": "sales |>\n  summarise(\n    weighted.mean(\n      price, qty))",
+    "answer": 2.414286
+   },
+   "sql": {
+    "code": "SELECT 1.0 *\n  SUM(price * qty)\n  / SUM(qty)\nFROM sales",
+    "answer": 2.414286
+   },
+   "excel": {
+    "code": "=SUMPRODUCT(\n  sales[price],\n  sales[qty])\n/ SUM(sales[qty])",
+    "answer": 2.414286
+   },
+   "dax": {
+    "code": "Avg := DIVIDE(\n  SUMX(sales,\n    sales[price]\n    * sales[qty]),\n  SUM(sales[qty]))",
+    "answer": "not run"
+   },
+   "python": {
+    "code": "np.average(\n  sales[\"price\"],\n  weights=\n    sales[\"qty\"])",
+    "answer": 2.414286
+   }
+  },
+  "share": {
+   "r": {
+    "code": "sales |>\n  mutate(\n    share = qty /\n      sum(qty),\n    .by = region)",
+    "answer": [
+     0.4,
+     0.5,
+     0.266667,
+     0.125,
+     0.333333,
+     0.375
+    ]
+   },
+   "sql": {
+    "code": "SELECT *, 1.0 *\n  qty / SUM(qty)\n  OVER (PARTITION\n  BY region)\nFROM sales",
+    "answer": [
+     0.4,
+     0.5,
+     0.266667,
+     0.125,
+     0.333333,
+     0.375
+    ]
+   },
+   "excel": {
+    "code": "=[@qty] / SUMIFS(\n  sales[qty],\n  sales[region],\n  [@region])",
+    "answer": [
+     0.4,
+     0.5,
+     0.266667,
+     0.125,
+     0.333333,
+     0.375
+    ]
+   },
+   "dax": {
+    "code": "=sales[qty] /\nCALCULATE(\n  SUM(sales[qty]),\n  ALLEXCEPT(sales,\n   sales[region]))",
+    "answer": "not run"
+   },
+   "python": {
+    "code": "q = sales[\"qty\"]\nq / q.groupby(\n  sales[\"region\"]\n).transform(\"sum\")",
+    "answer": [
+     0.4,
+     0.5,
+     0.266667,
+     0.125,
+     0.333333,
+     0.375
+    ]
+   }
+  },
+  "change": {
+   "r": {
+    "code": "sales |>\n  arrange(\n    month) |>\n  mutate(change =\n   qty - lag(qty))",
+    "answer": [
+     null,
+     8.0,
+     -12.0,
+     -3.0,
+     5.0,
+     5.0
+    ]
+   },
+   "sql": {
+    "code": "SELECT *, qty -\n  LAG(qty) OVER (\n  ORDER BY month)\nFROM sales",
+    "answer": [
+     null,
+     8.0,
+     -12.0,
+     -3.0,
+     5.0,
+     5.0
+    ]
+   },
+   "excel": {
+    "code": "=[@qty] - SUMIFS(\n  sales[qty],\n  sales[month],\n  EDATE([@month],\n    -1))",
+    "answer": [
+     12.0,
+     8.0,
+     -12.0,
+     -3.0,
+     5.0,
+     5.0
+    ]
+   },
+   "dax": {
+    "code": "Change :=\nSUM(sales[qty]) -\nCALCULATE(\n  SUM(sales[qty]),\n  DATEADD(\n    cal[date],\n    -1, MONTH))",
+    "answer": "not run"
+   },
+   "python": {
+    "code": "sales.sort_values(\n  \"month\"\n)[\"qty\"].diff()",
+    "answer": [
+     null,
+     8.0,
+     -12.0,
+     -3.0,
+     5.0,
+     5.0
+    ]
+   }
+  },
+  "running": {
+   "r": {
+    "code": "sales |>\n  arrange(\n    month) |>\n  mutate(so_far =\n    cumsum(qty))",
+    "answer": [
+     12.0,
+     32.0,
+     40.0,
+     45.0,
+     55.0,
+     70.0
+    ]
+   },
+   "sql": {
+    "code": "SELECT *,\n  SUM(qty) OVER (\n  ORDER BY month)\nFROM sales",
+    "answer": [
+     12.0,
+     32.0,
+     40.0,
+     45.0,
+     55.0,
+     70.0
+    ]
+   },
+   "excel": {
+    "code": "=SUMIFS(\n  sales[qty],\n  sales[month],\n  \"<=\" & [@month])",
+    "answer": [
+     12.0,
+     32.0,
+     40.0,
+     45.0,
+     55.0,
+     70.0
+    ]
+   },
+   "dax": {
+    "code": "So far := VAR d =\n  MAX(cal[date])\nRETURN CALCULATE(\n  SUM(sales[qty]),\n  cal[date] <= d,\n  ALL(cal))",
+    "answer": "not run"
+   },
+   "python": {
+    "code": "sales.sort_values(\n  \"month\"\n)[\"qty\"].cumsum()",
+    "answer": [
+     12.0,
+     32.0,
+     40.0,
+     45.0,
+     55.0,
+     70.0
+    ]
+   }
+  },
+  "top": {
+   "r": {
+    "code": "sales |>\n  slice_max(qty,\n    n = 3)",
+    "answer": [
+     20.0,
+     15.0,
+     12.0
+    ]
+   },
+   "sql": {
+    "code": "SELECT *\nFROM sales\nORDER BY qty DESC\nLIMIT 3",
+    "answer": [
+     20.0,
+     15.0,
+     12.0
+    ]
+   },
+   "excel": {
+    "code": "=TAKE(SORTBY(\n  sales,\n  sales[qty], -1),\n  3)",
+    "answer": [
+     20.0,
+     15.0,
+     12.0
+    ]
+   },
+   "dax": {
+    "code": "EVALUATE\nTOPN(3, sales,\n  sales[qty])",
+    "answer": "not run"
+   },
+   "python": {
+    "code": "sales.nlargest(\n  3, \"qty\")",
+    "answer": [
+     20.0,
+     15.0,
+     12.0
+    ]
+   },
+   "js": {
+    "code": "sales.toSorted(\n  (a, b) =>\n   b.qty - a.qty)\n  .slice(0, 3)",
+    "answer": [
+     20.0,
+     15.0,
+     12.0
+    ]
+   }
+  },
+  "score": {
+   "r": {
+    "code": "posts |>\n  mutate(score =\n   1 * like +\n   5 * emoji +\n  30 * comment)",
+    "answer": [
+     115.0,
+     170.0,
+     275.0
+    ]
+   },
+   "sql": {
+    "code": "SELECT *,\n   1 * \"like\" +\n   5 * emoji +\n  30 * comment\n  AS score\nFROM posts",
+    "answer": [
+     115.0,
+     170.0,
+     275.0
+    ]
+   },
+   "excel": {
+    "code": "= 1 * [@like] +\n  5 * [@emoji] +\n 30 * [@comment]",
+    "answer": [
+     115.0,
+     170.0,
+     275.0
+    ]
+   },
+   "dax": {
+    "code": "= 1 * [like] +\n  5 * [emoji] +\n 30 * [comment]",
+    "answer": "not run"
+   },
+   "python": {
+    "code": "p = posts\np[\"score\"] = (\n 1 * p[\"like\"] +\n 5 * p[\"emoji\"] +\n30 * p[\"comment\"])",
+    "answer": [
+     115.0,
+     170.0,
+     275.0
+    ]
+   },
+   "js": {
+    "code": "posts.map(p =>\n   1 * p.like +\n   5 * p.emoji +\n  30 * p.comment)",
+    "answer": [
+     115.0,
+     170.0,
+     275.0
+    ]
+   }
+  },
+  "line": {
+   "r": {
+    "code": "lm(cost ~ size,\n  data = flats)",
+    "answer": [
+     10.984269,
+     6.517149
+    ]
+   },
+   "tidymodels": {
+    "code": "linear_reg() |>\n  fit(cost ~ size,\n    data = flats)",
+    "answer": [
+     10.984269,
+     6.517149
+    ]
+   },
+   "excel": {
+    "code": "=LINEST(\n  flats[cost],\n  flats[size])",
+    "answer": [
+     10.984269,
+     6.517149
+    ]
+   },
+   "python": {
+    "code": "np.polyfit(\n  flats[\"size\"],\n  flats[\"cost\"],\n  deg=1)",
+    "answer": [
+     10.984269,
+     6.517149
+    ]
+   }
+  },
+  "yesno": {
+   "r": {
+    "code": "glm(sick ~ age,\n  binomial,\n  data = people)",
+    "answer": [
+     -5.202906,
+     0.103299
+    ]
+   },
+   "tidymodels": {
+    "code": "logistic_reg() |>\n  fit(sick ~ age,\n    data = people)",
+    "answer": [
+     -5.202906,
+     0.103299
+    ]
+   }
+  }
+ }
+}

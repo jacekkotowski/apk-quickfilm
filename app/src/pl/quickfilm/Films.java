@@ -74,7 +74,7 @@ public final class Films {
         String n = safeId(id);
         if (n == null) return "error:bad id";
         File f = new File(new File(root, "films"), n + ".json");
-        try { write(f, json); return f.getPath(); } catch (IOException e) { return "error:" + e.getMessage(); }
+        try { write(f, json); return f.getPath(); } catch (IOException e) { return "error:" + Made.why(e); }
     }
 
     /** The film's JSON, or "" when there is none. */

@@ -288,6 +288,7 @@
     for (var k = 1; k < s.length - 1; k++) if (s[k].slide != null) s[k].slide = checkSlide(s[k].slide, 'section ' + k);
     for (var q = 1; q < s.length - 1; q++) if (s[q].photo != null) s[q].photo = checkPhoto(s[q].photo, 'section ' + q);
     for (var z = 0; z < s.length; z++) if (s[z].noSlide !== true || z === 0 || z === s.length - 1) delete s[z].noSlide;   // 0.28: only true means "no slide"
+    for (var w = 0; w < s.length; w++) { var fl = w > 0 && w < s.length - 1 ? formOf(s[w].fill) : null; if (fl) s[w].fill = fl; else delete s[w].fill; }   // 0.63
     for (var y = 0; y < s.length; y++) if (!(s[y].redo > 0 && s[y].redo === Math.floor(s[y].redo))) delete s[y].redo;   // 0.59
     if (o.cover !== true) delete o.cover;   // 0.25: only true means a cover
     o.length = checkLength(o.length);
@@ -304,8 +305,11 @@
   // 0.40: scene {idea, recipe, title, params, cues, shows}: a picture of the desktop's kit (js/core/scene.js), made by
   // ☢️ Slides and kept as he accepted it (the numbers already resolved, one cue word a step).
   var SLIDE_KINDS = ['title', 'points', 'number', 'code', 'chart', 'diagram', 'scene'];
-  var SCENE_RECIPES = ['T02', 'T05', 'T07', 'T08', 'T10', 'T11', 'T12'];   // 0.41: T08, 0.42: T11, 0.43: T12, 0.44: T10
+  var SCENE_RECIPES = ['T02', 'T05', 'T07', 'T08', 'T10', 'T11', 'T12', 'P01', 'P02', 'P03', 'P04'];   // 0.41: T08, 0.42: T11, 0.43: T12, 0.44: T10; 0.63: the library's plots (js/core/plots.js)
   var CODE_MAX = 18;   // characters per code line that still read on the phone (evidence-short skill)
+  var CODE_WIDEST = 26;   // 0.63: in a code template of the library with his longer names (56 px, the kit's smallest letter)
+  // 0.63: a picture of the library keeps its form {pic, v} (js/core/library.js): what he filled in, to change it again.
+  function formOf(o) { return o && typeof o === 'object' && !Array.isArray(o) && typeof o.pic === 'string' && o.pic && o.v && typeof o.v === 'object' && !Array.isArray(o.v) ? { pic: o.pic, v: JSON.parse(JSON.stringify(o.v)) } : null; }
   function str(x) { return typeof x === 'string' ? clean(x) : ''; }
   // "name: value" per line. The value is the text after the last colon, a number (comma or dot). Returns {rows, bad:[{line, text}]}.
   function parseChart(text) {
@@ -330,6 +334,11 @@
   // A slide with the shape checked and the strings cleaned; throws only for a wrong shape (an unknown kind, a field of the wrong type).
   // Content that is merely unfinished (one point, an empty title) is not an error here: see slideProblems.
   function checkSlide(sl, where) {
+    var out = checkShape(sl, where), form = formOf(sl.form);
+    if (form) out.form = form;
+    return out;
+  }
+  function checkShape(sl, where) {
     var bad = function (m) { throw new Error(where + ': ' + m); };
     if (!sl || typeof sl !== 'object' || Array.isArray(sl)) bad('slide is not an object');
     if (SLIDE_KINDS.indexOf(sl.kind) < 0) bad('unknown slide kind ' + JSON.stringify(sl.kind));
@@ -338,7 +347,10 @@
       case 'title': return { kind: 'title', title: str(sl.title), subtitle: str(sl.subtitle) };
       case 'points': return { kind: 'points', points: strs(sl.points == null ? [] : sl.points, 'points') };
       case 'number': return { kind: 'number', number: typeof sl.number === 'number' ? String(sl.number) : str(sl.number), caption: str(sl.caption) };
-      case 'code': return { kind: 'code', a: str(sl.a), b: str(sl.b), cross: str(sl.cross) };
+      case 'code':
+        var code = { kind: 'code', a: str(sl.a), b: str(sl.b), cross: str(sl.cross) };
+        if (Array.isArray(sl.langs) && sl.langs.length === 2) code.langs = strs(sl.langs, 'langs');   // 0.63: the language of each side
+        return code;
       case 'scene':
         if (SCENE_RECIPES.indexOf(sl.recipe) < 0) bad('unknown scene recipe ' + JSON.stringify(sl.recipe));
         if (sl.params != null && (typeof sl.params !== 'object' || Array.isArray(sl.params))) bad('scene params must be an object');
@@ -348,7 +360,9 @@
         if (sl.rows != null && !Array.isArray(sl.rows)) bad('rows must be a list');
         return { kind: 'chart', rows: (sl.rows || []).map(function (r) {
           if (!r || typeof r.label !== 'string' || typeof r.value !== 'number' || !isFinite(r.value)) bad('a chart row is {label, value}');
-          return { label: clean(r.label), value: r.value }; }) };
+          var row = { label: clean(r.label), value: r.value };
+          if (typeof r.text === 'string' && r.text) row.text = clean(r.text);   // 0.63: the number as he typed it ("30%")
+          return row; }) };
       default:
         if (sl.edges != null && !Array.isArray(sl.edges)) bad('edges must be a list');
         return { kind: 'diagram', edges: (sl.edges || []).map(function (e) {
@@ -356,12 +370,13 @@
           return { from: clean(e.from), to: clean(e.to) }; }) };
     }
   }
-  // Code lines over CODE_MAX characters: [{side: 'a'|'b', line, length}] (line from 1).
+  // Code lines over CODE_MAX characters (CODE_WIDEST in the library's code, also changed by hand): [{side: 'a'|'b', line, length}] (line from 1).
+  function codeMost(sl) { return sl && (sl.form || sl.langs) ? CODE_WIDEST : CODE_MAX; }
   function longCodeLines(sl) {
-    var out = [];
+    var out = [], most = codeMost(sl);
     if (!sl || sl.kind !== 'code') return out;
     ['a', 'b'].forEach(function (side) {
-      clean(sl[side]).split('\n').forEach(function (l, i) { var n = Array.from(l.replace(/\s+$/, '')).length; if (n > CODE_MAX) out.push({ side: side, line: i + 1, length: n }); });
+      clean(sl[side]).split('\n').forEach(function (l, i) { var n = Array.from(l.replace(/\s+$/, '')).length; if (n > most) out.push({ side: side, line: i + 1, length: n }); });
     });
     return out;
   }
@@ -375,10 +390,12 @@
       if (n < 2 || n > 5) p.push('Points: 2 to 5 lines (now ' + n + ').');
     }
     if (sl.kind === 'number' && !sl.number.trim()) p.push('The number is empty.');
-    if (sl.kind === 'scene' && !sl.cues.length) p.push('The picture has no steps: ask ☢️ Slides again.');
+    if (sl.kind === 'scene' && !sl.cues.length && !sl.form) p.push('The picture has no steps: ask ☢️ Slides again.');
     if (sl.kind === 'code') {
       if (!sl.a.trim() || !sl.b.trim()) p.push('Code needs both A and B.');
-      longCodeLines(sl).forEach(function (l) { p.push('Code ' + l.side.toUpperCase() + ' line ' + l.line + ' has ' + l.length + ' characters (most ' + CODE_MAX + ').'); });
+      var long = longCodeLines(sl);
+      if (sl.form && long.length) p.push('A name is too long for the code to be read: ' + Math.max.apply(null, long.map(function (l) { return l.length; })) + ' characters in one line (most ' + CODE_WIDEST + ').');
+      else long.forEach(function (l) { p.push('Code ' + l.side.toUpperCase() + ' line ' + l.line + ' has ' + l.length + ' characters (most ' + codeMost(sl) + ').'); });
     }
     if (sl.kind === 'chart' && sl.rows.length < 2) p.push('Chart: at least 2 lines "name: value".');
     if (sl.kind === 'chart' && sl.rows.length > 11) p.push('Chart: at most 11 lines (now ' + sl.rows.length + ').');
@@ -401,9 +418,17 @@
   function setSlide(film, i, slide) {
     if (i < 1 || i > film.sections.length - 2) throw new Error('only a middle section has a slide');
     var s = film.sections[i];
+    delete s.fill;
     if (!slide) { delete s.slide; delete s.noSlide; }
     else if (slide.kind === 'none') { delete s.slide; s.noSlide = true; }
     else { s.slide = checkSlide(slide, 'section ' + i); delete s.photo; delete s.noSlide; }
+    return touch(film);
+  }
+
+  // 0.63: a picture he began to fill in and left: kept beside the slide the film shows until it is whole (setSlide) or gone.
+  function setFill(film, i, form) {
+    if (i < 1 || i > film.sections.length - 2) throw new Error('only a middle section has a slide');
+    var f = formOf(form); if (f) film.sections[i].fill = f; else delete film.sections[i].fill;
     return touch(film);
   }
 
@@ -457,7 +482,8 @@
     if (sl.kind === 'points') lines = sl.points || [];
     else if (sl.kind === 'title') lines = [sl.title, sl.subtitle];
     else if (sl.kind === 'number') lines = [sl.number, sl.caption];
-    else if (sl.kind === 'chart') lines = (sl.rows || []).map(function (r) { return r.label + ' ' + r.value; });
+    else if (sl.kind === 'chart') lines = (sl.rows || []).map(function (r) { return r.label + ' ' + (r.text || r.value); });
+    else if (sl.kind === 'scene' && sl.recipe === 'P01') lines = ((sl.params || {}).rows || []).map(function (r) { return r.label + ' ' + r.text; });   // 0.63
     return lines.map(function (l) { return String(l == null ? '' : l).trim(); }).filter(function (l) { return l; }).join('\n');
   }
 
@@ -476,7 +502,8 @@
   // Sets (or with null removes) the photo of a middle section. A photo replaces a slide: a section shows one picture.
   function setPhoto(film, i, photo) {
     if (i < 1 || i > film.sections.length - 2) throw new Error('only a middle section has a photo');
-    if (!photo) delete film.sections[i].photo; else { film.sections[i].photo = checkPhoto(photo, 'section ' + i); delete film.sections[i].slide; }
+    var s = film.sections[i];
+    if (!photo) delete s.photo; else { s.photo = checkPhoto(photo, 'section ' + i); delete s.slide; delete s.noSlide; delete s.fill; }
     return touch(film);
   }
 
@@ -560,7 +587,7 @@
     clean: clean, wordsOf: wordsOf, countWords: countWords, spoken: spoken, paragraphs: paragraphs,
     newFilm: newFilm, split: split, fromText: fromText, setText: setText, setTitle: setTitle, setLength: setLength, setRate: setRate,
     answerPlan: answerPlan, applyAnswer: applyAnswer, addSection: addSection, removeSection: removeSection, moveSection: moveSection, label: label, ensureKeys: ensureKeys,
-    SLIDE_KINDS: SLIDE_KINDS, CODE_MAX: CODE_MAX, parseChart: parseChart, parseDiagram: parseDiagram, setSlide: setSlide, autoSlide: autoSlide, slideOf: slideOf, numbersIn: N.numbersIn,
+    SLIDE_KINDS: SLIDE_KINDS, CODE_MAX: CODE_MAX, CODE_WIDEST: CODE_WIDEST, parseChart: parseChart, parseDiagram: parseDiagram, setSlide: setSlide, setFill: setFill, autoSlide: autoSlide, slideOf: slideOf, numbersIn: N.numbersIn,
     PHOTO_MOVES: PHOTO_MOVES, setPhoto: setPhoto, COVER_KEY: COVER_KEY, setCover: setCover,
     splitText: splitText, splitSection: splitSection, canJoin: canJoin, joinSections: joinSections, needsRedo: needsRedo, heard: heard, begins: begins, brokenOff: brokenOff,
     longCodeLines: longCodeLines, slideProblems: slideProblems, codeProposal: codeProposal, allowance: allowance, budget: budget, toJSON: toJSON, fromJSON: fromJSON,

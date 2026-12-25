@@ -132,6 +132,13 @@
     var t = String(said).trim(), a = t.slice(0, m.index).trim(), b = t.slice(m.index).trim();
     return a && b ? [a, b] : null;
   }
+  // 0.63: his words before the second language's name and from it on ("In Excel ... | DAX ..."); null when he does not say it.
+  var LANG_SAID = { r: /^R$/, tidymodels: /^tidymodels$/i, sql: /^sql$/i, excel: /^excel$/i, dax: /^dax$/i, python: /^python$/i, js: /^(?:javascript|js)$/i };
+  function splitAtName(said, lang) {
+    var re = /\S+/g, m, t = String(said || '');
+    while (LANG_SAID[lang] && (m = re.exec(t))) if (m.index > 0 && LANG_SAID[lang].test(m[0].replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ''))) return [t.slice(0, m.index).trim(), t.slice(m.index).trim()];
+    return null;
+  }
   function codeLines(t) { return String(t || '').replace(/\s+$/, '').split('\n').map(function (l) { return l.replace(/\s+$/, ''); }); }
 
   // 0.30: code on a board of two columns, 2160x1920 (the desktop's pan boards): A in the left column, B in the right,
@@ -149,8 +156,15 @@
     r: 'if else for while repeat function return next break in TRUE FALSE NULL NA Inf NaN library',
     python: 'def return if elif else for while in not and or is import from as class lambda None True False with try except finally pass break continue yield global',
     m: 'let in each if then else and or not true false null try otherwise as is type meta error section shared',
-    excel: 'TRUE FALSE'
+    excel: 'TRUE FALSE',
+    // 0.63, the library's other languages: SQL and DAX in any case, a name before "(" a function (as in Excel)
+    sql: 'SELECT FROM WHERE GROUP BY ORDER HAVING LIMIT AS ON JOIN LEFT RIGHT INNER OUTER FULL UNION ALL DISTINCT AND OR NOT IN IS NULL LIKE BETWEEN CASE WHEN THEN ELSE END DESC ASC OVER PARTITION WITH',
+    dax: 'VAR RETURN EVALUATE TRUE FALSE',
+    js: 'const let var function return if else for of in new true false null undefined typeof class'
   };
+  var ANY_CASE = { excel: 1, sql: 1, dax: 1 };
+  // The languages of the library's columns (codes.js LANGS): the name over the column, and the colours' rules.
+  var LANG_NAMES = { r: 'R', tidymodels: 'R, tidymodels', sql: 'SQL', excel: 'Excel', dax: 'DAX', python: 'Python', js: 'JavaScript' };
   Object.keys(KEYWORDS).forEach(function (k) { var o = {}; KEYWORDS[k].split(' ').forEach(function (w) { o[w] = 1; }); KEYWORDS[k] = o; });
   function langOf(text) {
     var t = String(text || ''), first = (t.split('\n').filter(function (l) { return l.trim(); })[0] || '').trim();
@@ -174,15 +188,18 @@
     while (i < n) {
       var ch = s.charAt(i), rest = s.slice(i), e;
       if ((lang === 'r' || lang === 'python') && ch === '#') { push(rest, 'com'); break; }
-      if (lang === 'm' && rest.slice(0, 2) === '//') { push(rest, 'com'); break; }
+      if ((lang === 'm' || lang === 'dax' || lang === 'js') && rest.slice(0, 2) === '//') { push(rest, 'com'); break; }
+      if (lang === 'sql' && rest.slice(0, 2) === '--') { push(rest, 'com'); break; }
+      if ((lang === 'sql' && ch === '"') || (lang === 'dax' && ch === "'")) { e = quoted(ch, i, true); push(s.slice(i, e), ''); i = e; continue; }   // a name, no text
+      if (lang === 'dax' && ch === '[') { e = s.indexOf(']', i); e = e < 0 ? n : e + 1; push(s.slice(i, e), ''); i = e; continue; }
       if (lang === 'm' && rest.slice(0, 2) === '/*') { e = s.indexOf('*/', i + 2); e = e < 0 ? n : e + 2; push(s.slice(i, e), 'com'); i = e; continue; }
       if (lang === 'm' && rest.slice(0, 2) === '#"') { e = quoted('"', i + 1, true); push(s.slice(i, e), ''); i = e; continue; }
-      if (ch === '"' || (ch === "'" && (lang === 'r' || lang === 'python'))) {
-        e = quoted(ch, i, lang === 'm' || lang === 'excel'); push(s.slice(i, e), 'str'); i = e; continue;
+      if (ch === '"' || (ch === "'" && (lang === 'r' || lang === 'python' || lang === 'sql' || lang === 'js')) || (ch === '`' && lang === 'js')) {
+        e = quoted(ch, i, lang === 'm' || lang === 'excel' || lang === 'sql' || lang === 'dax'); push(s.slice(i, e), 'str'); i = e; continue;
       }
       if ((m = /^(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?L?/.exec(rest))) { push(m[0], 'num'); i += m[0].length; continue; }
       if ((m = (lang === 'excel' ? /^[A-Za-z_$][\w.$]*/ : /^[A-Za-z_.][\w.]*/).exec(rest))) {
-        var w = m[0], isKw = lang === 'excel' ? (/^\s*\(/.test(s.slice(i + w.length)) || kw[w.toUpperCase()] === 1) : kw[w] === 1;
+        var w = m[0], isKw = ANY_CASE[lang] ? (/^\s*\(/.test(s.slice(i + w.length)) || kw[w.toUpperCase()] === 1) : kw[w] === 1;
         push(w, isKw ? 'kw' : ''); i += w.length; continue;
       }
       push(ch, ''); i++;
@@ -199,21 +216,27 @@
     return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
   }
 
+  var HEAD_PX = 72, HEAD_GAP = 50;                // 0.63: a language's name over its column
   function layoutCode(slide, measure, said) {
-    var a = codeLines(slide.a), b = codeLines(slide.b), best = null, mono = function (t, p) { return measure(t, p, MONO); };
+    var a = codeLines(slide.a), b = codeLines(slide.b), best = null, mono = function (t, p) { return measure(t, p, MONO); }, heads = slide.langs && slide.langs.length === 2 ? slide.langs : null;
+    var MAXH = H - 2 * TOP - (heads ? HEAD_PX * LH + HEAD_GAP : 0);
     for (var px = 80; px >= 4 && !best; px -= 4) {
       var wa = widest(a, px, mono), wb = widest(b, px, mono), h = Math.max(a.length, b.length) * px * LH;
       if (wa <= MAXW && wb <= MAXW && h <= MAXH) best = { px: px, wa: wa, wb: wb, h: h };
     }
     if (!best) throw new Error('the code does not fit even at 4 px');
-    var y = Math.max(TOP, Math.round(H * 0.46 - best.h / 2));
+    var y = Math.max(TOP + (heads ? HEAD_PX * LH + HEAD_GAP : 0), Math.round(H * 0.46 - best.h / 2));
     var ia = item(0, { px: best.px, lines: a, w: best.wa, h: a.length * best.px * LH }, MARGIN, y, 'left'); ia.font = MONO;
     var ib = item(0, { px: best.px, lines: b, w: best.wb, h: b.length * best.px * LH }, W + MARGIN, y, 'left'); ib.font = MONO;
-    var lang = langOf(a.join('\n') + '\n' + b.join('\n'));
-    [ia, ib].forEach(function (it) { it.lang = lang; it.tokens = it.lines.map(function (l) { return tokens(l, lang); }); });
-    var parts = splitAt(said, slide.cross) || splitAtBlank(said) || [];
+    var lang = langOf(a.join('\n') + '\n' + b.join('\n')), items = [ia, ib];
+    [ia, ib].forEach(function (it, i) { var g = heads ? (heads[i] === 'tidymodels' ? 'r' : heads[i]) : lang; it.lang = g; it.tokens = it.lines.map(function (l) { return tokens(l, g); }); });
+    if (heads) heads.forEach(function (g, i) {
+      var name = LANG_NAMES[g] || g, w = measure(name, HEAD_PX), it = item(0, { px: HEAD_PX, lines: [name], w: w, h: HEAD_PX * LH }, i * W + MARGIN, y - HEAD_GAP - HEAD_PX * LH, 'left');
+      it.color = ACCENT; items.push(it);
+    });
+    var parts = splitAt(said, slide.cross) || splitAtBlank(said) || (heads && splitAtName(said, heads[1])) || [];
     var all = String(said || '').trim() || (a.join('\n') + '\n' + b.join('\n'));
-    return { kind: 'code', w: BOARD_W, steps: 1, texts: [all], items: [ia, ib], columns: true, parts: parts, cross: parts.length === 2 };
+    return { kind: 'code', w: BOARD_W, steps: 1, texts: [all], items: items, columns: true, parts: parts, cross: parts.length === 2 };
   }
   // Every item of a board inside its own column's margins.
   function insideBoard(lay) {
@@ -223,7 +246,7 @@
     });
   }
 
-  function numText(v) { return String(v); }
+  function numText(r) { return r.text || String(r.value); }   // 0.63: as he typed it, when the library made the chart
 
   // One row per step: its name on a line, under it a bar as long as its share of the largest value, the value at the bar's end.
   function layoutChart(slide, measure) {
@@ -231,7 +254,7 @@
     if (rows.length + 1 > MAX_STEPS) throw new Error('a chart shows at most ' + (MAX_STEPS - 1) + ' rows');
     var max = rows.reduce(function (m, r) { return Math.max(m, r.value); }, 0), best = null;
     for (var px = 64; px >= 4 && !best; px -= 4) {
-      var vw = widest(rows.map(function (r) { return numText(r.value); }), px, measure), barMax = MAXW - vw - Math.round(px * 0.4);
+      var vw = widest(rows.map(numText), px, measure), barMax = MAXW - vw - Math.round(px * 0.4);
       var bh = Math.round(px * 0.9), sp = Math.round(px * 0.7), ok = barMax >= MAXW * 0.4, blocks = [], h = 0;
       rows.forEach(function (r, k) {
         var lines = wrap(String(r.label).trim(), px, MAXW, measure), w = widest(lines, px, measure);
@@ -244,7 +267,7 @@
     if (!best) throw new Error('the chart does not fit even at 4 px');
     var y = Math.max(TOP, Math.round(H * 0.46 - best.h / 2)), items = [], texts = [''];
     rows.forEach(function (r, k) {
-      var b = best.blocks[k], len = max > 0 ? Math.max(0, r.value) / max * best.barMax : 0, vt = numText(r.value);
+      var b = best.blocks[k], len = max > 0 ? Math.max(0, r.value) / max * best.barMax : 0, vt = numText(r);
       texts.push(String(r.label).trim() + ' ' + vt);
       items.push(item(k + 1, b, MARGIN, y, 'left'));
       var by = Math.round(y + b.h);
@@ -342,12 +365,9 @@
     return [b[0] - dx / l * TIP, b[1] - dy / l * TIP];
   }
 
-  // Canvas 2D: textBaseline top, line n at y + n * px * LH.
-  function drawCanvas(lay) {
-    var c = document.createElement('canvas'); c.width = lay.w || W; c.height = H;
-    var x = c.getContext('2d'), out = [];
-    for (var k = 0; k < lay.steps; k++) {
-      x.fillStyle = BG; x.fillRect(0, 0, c.width, H); x.textBaseline = 'top';
+  // Canvas 2D: textBaseline top, line n at y + n * px * LH. Step k, with everything before it.
+  function paint(x, lay, k) {
+    x.fillStyle = BG; x.fillRect(0, 0, lay.w || W, H); x.textBaseline = 'top';
       lay.items.forEach(function (it) {
         if (it.step > k) return;
         if (it.type === 'rect') {
@@ -368,7 +388,7 @@
           x.beginPath(); x.moveTo(b[0], b[1]); x.lineTo(e[0] + nx, e[1] + ny); x.lineTo(e[0] - nx, e[1] - ny); x.closePath(); x.fill();
           return;
         }
-        x.fillStyle = FG; x.font = fontOf(it.px, it.font); x.textAlign = it.align;
+        x.fillStyle = it.color || FG; x.font = fontOf(it.px, it.font); x.textAlign = it.align;
         if (it.tokens) {                            // 0.37: code, left-aligned, each token in its colour
           x.textAlign = 'left';
           it.tokens.forEach(function (line, n) {
@@ -379,9 +399,37 @@
         }
         it.lines.forEach(function (l, n) { x.fillText(l, it.align === 'center' ? it.x + it.w / 2 : it.x, it.y + n * it.px * LH); });
       });
-      out.push(c.toDataURL('image/png'));
-    }
+  }
+  function drawCanvas(lay) {
+    var c = document.createElement('canvas'); c.width = lay.w || W; c.height = H;
+    var x = c.getContext('2d'), out = [];
+    for (var k = 0; k < lay.steps; k++) { paint(x, lay, k); out.push(c.toDataURL('image/png')); }
     return { pngs: out, bounds: lay.items.map(boundsOf) };
+  }
+  // 0.63: a small picture of the slide on his canvas (the library's sheet), as wide as the canvas, cut off at its foot: the
+  // last step, or step k. Returns the count of steps. Drawn small, never encoded.
+  // A board on a canvas higher than wide (a card): its two columns one under the other, else no letter could be made out.
+  function thumb(canvas, slide, said, k, known) {
+    var x = canvas.getContext('2d'), a = known || about(slide, said), step = k == null ? a.steps - 1 : k, card = a.wide && canvas.height > canvas.width, s = canvas.width / (a.wide && !card ? BOARD_W : W);
+    if (card) {
+      var h = canvas.height / 2, mid = a.lay.items.reduce(function (m, it) { return [Math.min(m[0], it.y), Math.max(m[1], it.y + it.h)]; }, [H, 0]);
+      [0, 1].forEach(function (n) {
+        x.save(); x.beginPath(); x.rect(0, n * h, canvas.width, h); x.clip();
+        x.setTransform(s, 0, 0, s, -n * W * s, n * h + h / 2 - (mid[0] + mid[1]) / 2 * s); paint(x, a.lay, step); x.restore();
+      });
+      return a.steps;
+    }
+    x.setTransform(s, 0, 0, s, 0, 0);
+    if (a.scene) root.QFKit.draw(x, a.scene, step, 1); else paint(x, a.lay, step);
+    x.setTransform(1, 0, 0, 1, 0, 0);
+    return a.steps;
+  }
+  // What the library's sheet has to know of a slide: its steps, how low it reaches (px of 1920), whether it is a board of two
+  // columns, and his words before and after its move.
+  function about(slide, said, measure) {
+    if (slide.kind === 'scene') { var sc = root.QFScene.build(slide, measure || root.QFKit.canvasMeasure()); return { steps: sc.steps.length, foot: H * 0.75, wide: false, parts: [], scene: sc }; }
+    var lay = layout(slide, measure || canvasMeasure(), said);
+    return { steps: lay.steps, foot: Math.max.apply(null, lay.items.map(function (it) { return boundsOf(it)[3]; })), wide: !!lay.columns, parts: lay.parts || [], lay: lay };
   }
 
   // Draws the slide: {engine: 'canvas', kind, steps, texts, pngs: [data URL], bounds: [[left, top, right, bottom]] of every
@@ -389,7 +437,7 @@
   // opts.said: the section's words (a code slide's B appears where he says its cross word).
   async function render(slide, opts) {
     opts = opts || {};
-    if (slide && slide.kind === 'scene') return renderScene(slide);
+    if (slide && slide.kind === 'scene') return renderScene(slide, opts.said);
     var lay = layout(slide, canvasMeasure(), opts.said), d = drawCanvas(lay);
     var out = lay.columns ? (insideBoard(lay) ? [] : d.bounds) : d.bounds.filter(function (b) { return !inside(b); });
     if (out.length) throw new Error('slide text outside the frame: ' + JSON.stringify(out));
@@ -399,17 +447,19 @@
 
   // 0.40: a scene slide (☢️ Slides): the desktop's kit draws each step whole (way A's frames between steps come later);
   // a step's text is its cue word, so Maker puts the step on that word (Slides.starts). The picture is checked again
-  // here (frame, overlaps, at most 3 moving): a fault is not drawn.
-  function renderScene(slide) {
+  // here (frame, overlaps, at most 3 moving): a fault is not drawn. 0.63: a picture he filled himself has no cue words: its
+  // steps' texts are pieces of his own text, each from where he names that step (scene.js pieces).
+  function renderScene(slide, said) {
     var K = root.QFKit, Q = root.QFScene, measure = K.canvasMeasure(), bad = Q.check(slide, measure);
     if (bad.length) throw new Error(bad.join(' '));
     var scene = Q.build(slide, measure);
-    if (scene.steps.length !== slide.cues.length) throw new Error('the picture has ' + scene.steps.length + ' steps and ' + slide.cues.length + ' cue words');
+    var texts = slide.form ? Q.pieces(said, Q.stepWords(slide, scene)) : slide.cues.slice();
+    if (scene.steps.length !== texts.length) throw new Error('the picture has ' + scene.steps.length + ' steps and ' + texts.length + ' cue words');
     if (scene.steps.length > MAX_STEPS) throw new Error('more than ' + MAX_STEPS + ' steps');
     var c = document.createElement('canvas'); c.width = K.W; c.height = K.H;
     var g = c.getContext('2d'), pngs = [];
     for (var k = 0; k < scene.steps.length; k++) { K.draw(g, scene, k, 1); pngs.push(c.toDataURL('image/png')); }
-    return { engine: 'kit', why: '', kind: 'scene', steps: pngs.length, texts: slide.cues.slice(), pngs: pngs, bounds: [], cross: null, columns: false, parts: [] };
+    return { engine: 'kit', why: '', kind: 'scene', steps: pngs.length, texts: texts, pngs: pngs, bounds: [], cross: null, columns: false, parts: [] };
   }
 
   // ---- files on the phone: films/<film>/<key>/slide/stepN.png and slide.json (Slides.java) ----
@@ -433,6 +483,6 @@
 
   var api = { W: W, H: H, BOARD_W: BOARD_W, MARGIN: MARGIN, TOP: TOP, LH: LH, KINDS: KINDS, BG: BG, FG: FG, ACCENT: ACCENT, LINE: LINE, splitAt: splitAt, splitAtBlank: splitAtBlank, insideBoard: insideBoard, boundsOf: boundsOf,
     CODE_COLORS: CODE_COLORS, tokens: tokens, langOf: langOf, contrast: contrast,
-    wrap: wrap, fitBlock: fitBlock, layout: layout, inside: inside, render: render, save: save, remove: remove, folder: folder };
+    LANG_NAMES: LANG_NAMES, wrap: wrap, fitBlock: fitBlock, layout: layout, inside: inside, thumb: thumb, about: about, render: render, save: save, remove: remove, folder: folder };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.QFSlides = api;
 })(typeof window !== 'undefined' ? window : this);

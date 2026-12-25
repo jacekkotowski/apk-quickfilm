@@ -26,7 +26,7 @@
       var text = F.toJSON(film), where;
       if (android) {
         where = android.filmSave(film.id, text);
-        if (bridgeError(where)) throw new Error(where);
+        if (bridgeError(where)) throw new Error('Not saved: ' + where.slice(6));
       } else if (storage) { storage.setItem(key(film.id), text); where = 'localStorage'; }
       else throw new Error('nowhere to save: no bridge and no localStorage');
       emit('saved', { id: film.id, where: where });

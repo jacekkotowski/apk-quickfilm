@@ -218,5 +218,36 @@ for (let m; (m = re.exec(md));) {
 }
 check('the prompt shows a pattern of every recipe, and of none', Q.RECIPE_NAMES.concat('none').every(function (r) { return shown[r]; }), shown);
 
+// ---- 0.63: the library's pictures (js/core/library.js): four plots as recipes P01-P04, filled by hand, so without cue words ----
+const N63 = function (l, v) { return { label: l, value: v, text: String(v) }; };
+const bars63 = { kind: 'scene', recipe: 'P01', title: 'Points for a post', params: { rows: [N63('like', 1), N63('emoji', 5), N63('comment', 30)], mark: 2 }, cues: [], shows: [] };
+check('a plot of the library is built and checked like a recipe', Q.build(bars63, measure).steps.length === 3 && Q.check(bars63, measure).length === 0, Q.check(bars63, measure));
+check('a plot that cannot be drawn says why, in words', /Bars start at 0/.test(Q.check(Object.assign({}, bars63, { params: { rows: [N63('a', -1), N63('b', 2)], mark: 1 } }), measure).join()));
+check('Gemini cannot choose a plot of the library: it has no pattern for it yet', Q.RECIPE_NAMES.every(function (r) { return /^T/.test(r); }) && /not one of/.test(Q.proposal({ recipe: 'P01' }, 'x', measure).problems.join()));
+const long63 = { kind: 'scene', recipe: 'T02', title: 'How many of us have it now', params: { n: 1000, k: 20, label: '20 of 1,000\nwomen are ill' }, cues: ['x'], shows: [] };
+check('a title of two lines and a label of two lines leave room for the picture', Q.check(long63, measure).length === 0 && Q.build(long63, measure).background.length === 2, Q.check(long63, measure));
+
+// pieces: his text cut where each step's name or number is said; the pieces together are his text, in order
+const joined = function (p) { return p.join(' ').replace(/\s+/g, ' '); }, clean = function (t) { return t.replace(/\s+/g, ' ').trim(); };
+const said1 = 'A like gives you 1 point. An emoji gives 5, and a comment gives thirty points.';
+const p1 = Q.pieces(said1, [['like', '1'], ['emoji', '5'], ['comment', '30']]);
+check('each step waits for its name in his own words', p1.length === 3 && /^emoji/.test(p1[1]) && /^comment/.test(p1[2]) && joined(p1) === clean(said1), p1);
+const p2 = Q.pieces('You get 30 points for a comment and only 5 for an emoji.', [['comment', '30'], ['emoji', '5']]);
+check('a number said just before its name starts the step', /^5 for an emoji/.test(p2[1]), p2);
+const p3 = Q.pieces('Nothing here names them but there are many words to share out evenly.', [['aaa', '1'], ['bbb', '2'], ['ccc', '3']]);
+check('steps he does not name share his words evenly', p3.length === 3 && p3.every(function (x) { return x.split(' ').length >= 3; }) && joined(p3) === clean('Nothing here names them but there are many words to share out evenly.'), p3);
+const p4 = Q.pieces('In 2019 it was 12 percent, then came 2020 and 2021, and in 2024 it is 31 percent.', [['2019', '12%'], ['2024', '31%']]);
+check('a year is found as a number', /^2024 it is 31/.test(p4[1]), p4);
+check('fewer words than steps: the names themselves', JSON.stringify(Q.pieces('Look here', [['like', '1'], ['emoji', '5'], ['comment', '30']])) === '["like","emoji","comment"]');
+check('Polish words are found with their endings', /^kobiety|^kobiet/.test(Q.pieces('Mężczyźni chorują rzadko, a kobiety trzy razy częściej.', [['mężczyzna', '1'], ['kobieta', '3']])[1]), Q.pieces('Mężczyźni chorują rzadko, a kobiety trzy razy częściej.', [['mężczyzna', '1'], ['kobieta', '3']]));
+check('no piece is empty, whatever the order he says things in', Q.pieces('comment emoji like', [['like'], ['emoji'], ['comment']]).every(function (x) { return x; }) && Q.pieces('one two three four five', [['five'], ['four'], ['three'], ['two'], ['one']]).join('|') === 'one|two|three|four|five', Q.pieces('comment emoji like', [['like'], ['emoji'], ['comment']]));
+check('what a step says is told for the recipes too', JSON.stringify(Q.stepWords({ recipe: 'T08', params: { formula: '499 × 0.3%', result: '1.5' } })) === '[["499 × 0.3%"],["1.5"]]' && Q.stepWords({ recipe: 'T05', params: { a: { value: 95, words: ['test'] }, b: { value: 99, words: ['always healthy'] } } })[1].join() === 'always healthy,99');
+
+// ---- 0.63: a formula he types: a comma and three digits are thousands, as everywhere he types a number ----
+check('a typed formula has one result', Q.result('499 × 0.3%') === 1.497 && Q.result('1,200 / 4') === 300 && Q.result('(2 + 3) * 4') === 20 && Q.result('1 / 1,024') === 1 / 1024 && Q.result('0,5 * 3') === 1.5, [Q.result('499 × 0.3%'), Q.result('1,200 / 4'), Q.result('0,5 * 3')]);
+check('a formula with words has none', Q.result('speed × time') === null && Q.result('') === null && Q.result('5 /') === null);
+check('its result is written short, with ≈ when it is rounded', Q.writeResult(1.497) === '≈ 1.5' && Q.writeResult(300) === '300' && Q.writeResult(1 / 1024) === '≈ 0.000977' && Q.writeResult(1234567) === '1,234,567' && Q.writeResult(12.25) === '12.25' && Q.writeResult(-0.5) === '-0.5', [Q.writeResult(1.497), Q.writeResult(1 / 1024), Q.writeResult(1234567)]);
+[['499 × 0.3%'], ['1 / 1,024'], ['7 / 3'], ['2 ^ 40'], ['22 / 7 * 1000']].forEach(function (f) { const r = Q.writeResult(Q.result(f[0])); check('the app\'s own result of ' + f[0] + ' passes its own truth check', Q.untrue({ recipe: 'T08', params: { formula: f[0], result: r } }).length === 0, r); });
+
 console.log('scene_test: ' + (checks - fails) + ' of ' + checks + ' checks passed');
 if (fails) process.exit(1);

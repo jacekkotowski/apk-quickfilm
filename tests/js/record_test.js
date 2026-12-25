@@ -25,7 +25,7 @@ require('./browser.js').run('record_test', async function (p) {
   const saved = async function (id) { return JSON.parse(await js('sessionStorage.getItem("film.' + id + '")')).sections; };
   const state = function (s) { return until('window.QFRecordPage&&QFRecordPage.state()==="' + s + '"'); };
   // Reads the open section to its end; back on the Write page.
-  const read = async function () { await state('rec'); await p.sleep(20); await p.tap('Done'); await until('location.href.indexOf("write.html")>0&&document.getElementById("b-make")'); await p.sleep(80); };
+  const read = async function () { await state('rec'); await p.sleep(20); await p.tap('Done'); await p.arrived('write.html'); };
   const next = function () { return js('(function(){var b=document.getElementById("b-step");return b.hidden?"Make film":b.textContent})()'); };
   await p.go('films.html');
 
@@ -48,7 +48,7 @@ require('./browser.js').run('record_test', async function (p) {
   const pages = await js('history.length');
   await p.tap('Record 1'); await state('count');
   check('Record 1 opens the reading of that section by its key', /record\.html\?id=fb&key=sabc$/.test(await js('location.href')), await js('location.href'));
-  await js('document.getElementById("b-close").click()'); await until('location.href.indexOf("write.html?id=fb")>0&&document.getElementById("b-step")'); await p.sleep(80);
+  await js('document.getElementById("b-close").click()'); await p.arrived('write.html?id=fb');
   check('\u2715 goes back to the film\'s page and leaves no extra page behind', (await js('history.length')) === pages + 1 && (await next()) === '● Read it out loud', [pages, await js('history.length')]);
   await p.tap('Record 1'); await read();
   check('after a take the section says "\u2713 take" and the rest is the next step', /^\u2713 take \d$/.test(await txt('#takestat-1')) && (await next()) === '● Record the other 2' && (await txt('#recd')) === '1 of 3 recorded', [await txt('#takestat-1'), await next(), await txt('#recd')]);

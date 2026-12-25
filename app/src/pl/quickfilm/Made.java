@@ -68,7 +68,7 @@ final class Made {
     /** What went wrong, in words. */
     static String why(Exception e) {
         String m = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
-        return m.contains("ENOSPC") || m.contains("disk is full") ? "the phone is full" : m;
+        return m.contains("ENOSPC") || m.contains("No space left") || m.contains("disk is full") ? "the phone is full" : m;
     }
 
     /** made.json of a film whose file is still there, else "". A film made before 0.60 is taken over first (adopt). */

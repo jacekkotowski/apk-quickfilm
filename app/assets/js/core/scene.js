@@ -7,7 +7,7 @@
 (function (root) {
   'use strict';
   var node = typeof module !== 'undefined' && module.exports;
-  var K = node ? require('./kit.js') : root.QFKit, R = node ? require('./recipes.js') : root.QFRecipes;
+  var K = node ? require('./kit.js') : root.QFKit, R = node ? require('./recipes.js') : root.QFRecipes, P = node ? require('./plots.js') : root.QFPlots;
 
   var MAX_DOTS = 10000;   // T02: one dot a person; 10,000 is the desktop's largest population (scr-accuracy)
   var MAX_MOVING = 3;     // the desktop's rule: at most 3 things move in a step
@@ -98,13 +98,15 @@
   // An expression of numbers, + - × ÷ ^ ( ) and % ("5 % of 1,200", "1 in 1,024") -> every value it may have ("1,024" has
   // two readings); null when it holds anything else (words, units inside): then nothing is judged.
   var NUMAT = /^(?:\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)*)/;
-  function valuesOf(text) {
+  // read (0.63): his typed numbers have one reading each (plots.js digits), Gemini's and old ones every one.
+  function valuesOf(text, read) {
     var t = String(text).replace(/[€$£]|zł/g, ' ').replace(/[×·*]/g, '*').replace(/[÷:]/g, '/').replace(/[−–]/g, '-')
       .replace(/(\d|%|\))\s*x\s*(?=[\d(])/g, '$1*').replace(/([\d%)])\s*(?:of|z|ze)\s+(?=[\d(])/gi, '$1*').replace(/(\d)\s+(?:in|na)\s+(?=\d)/gi, '$1/');
     var toks = [], sets = [[]], m;
     while ((t = t.trim())) {
       if ((m = NUMAT.exec(t))) {
-        toks.push({ num: sets[0].length }); var rs = readings(m[0]), next = [];
+        toks.push({ num: sets[0].length }); var rs = read ? [{ value: read(m[0]) }] : readings(m[0]), next = [];
+        if (read && rs[0].value === null) return null;
         sets.forEach(function (s) { rs.forEach(function (r) { next.push(s.concat(r.value)); }); });
         if (next.length > 256) return null;
         sets = next; t = t.slice(m[0].length);
@@ -129,6 +131,15 @@
     function sum() { var v = product(), o; while ((o = op('+-'))) { var w = product(); v = o === '+' ? v + w : v - w; } return v; }
     var r = sum();
     return bad || i < toks.length || !isFinite(r) ? null : r;
+  }
+  // 0.63: the result of a formula he types himself (null: words in it, or it is not finished), and how the app writes it:
+  // whole numbers with commas, up to 2 decimals as they are, more as ≈ with 3 digits.
+  function result(text) { var v = valuesOf(text, P.digits); return v ? Math.round(v[0] * 1e12) / 1e12 : null; }
+  function writeResult(v) {
+    var two = Math.abs(v * 100 - Math.round(v * 100)) < 1e-9, big = Math.abs(v) >= 100, r = two ? Math.round(v * 100) / 100 : big ? Math.round(v) : Number(v.toPrecision(3));
+    var t = String(r); if (/e/.test(t)) t = r.toFixed(20).replace(/0+$/, '');
+    t = t.replace(/^(-?\d+)/, function (d) { return Math.abs(r) >= 1000 ? d.replace(/\B(?=(\d{3})+$)/g, ',') : d; });
+    return (Math.abs(r - v) > 1e-12 * Math.max(1, Math.abs(v)) ? '≈ ' : '') + t;
   }
   function isBare(t) { var m = NUMAT.exec(t = String(t).replace(/[€$£%]|zł/g, ' ').trim()); return !!m && m[0].length === t.length; }
   // Does this written result say one of these values? Its own rounding is allowed ("0.67" for 2 / 3; after ≈ the rounding
@@ -203,9 +214,12 @@
     T12: { name: 'a count becomes people', steps: function () { return 2; } },
     T10: { name: 'a sequence in time', steps: function (p) { return p.times.length; } }
   };
-  var RECIPE_NAMES = Object.keys(RECIPES);
-  // Under a title the picture starts lower; T02's grid leaves room for its label above the bottom quarter.
-  var PLACE = { gridTop: [6.8, 5.6], gridBottom: [-3.8, -2.8], label: -3.55, chainTop: [6.2, 4.9] };
+  var RECIPE_NAMES = Object.keys(RECIPES);   // Gemini's; the library's plots (0.63) are filled by hand and have no pattern in scene.md
+  var PLOTS = { P01: 'bars', P02: 'histogram', P03: 'bubbles', P04: 'curve' };
+  // Under a title (one line, or two) the picture starts lower; T02's grid leaves room for its label above the bottom quarter.
+  var PLACE = { gridTop: [6.8, 5.6, 5.2], gridBottom: [-3.8, -2.8, -1.95], label: -3.55, row: 0.85, chainTop: [6.2, 4.9, 4.6] };
+  function labelLines(t) { return String(t || '').split('\n').map(function (l) { return l.trim(); }).filter(function (l) { return l; }).slice(0, 2); }
+  function labelAt(lines, o) { return lines.map(function (l, i) { var t = K.text(l, 0, PLACE.label + PLACE.row * (lines.length - 1 - i), o); if (lines.length > 1) t.group = 'label'; return t; }); }
 
   // T02's cases spread among the n by a fixed seed (Park-Miller, seed 21, as the desktop's seed), so a kept slide
   // draws the same every time.
@@ -219,20 +233,24 @@
     return idx.slice(0, k);
   }
 
-  function peopleHeight(u, label) { return PLACE.gridTop[u] - PLACE.gridBottom[label ? 1 : 0]; }
+  function peopleHeight(u, label) { return PLACE.gridTop[u] - PLACE.gridBottom[labelLines(label).length]; }
   function build(slide, measure) {
-    var p = slide.params || {}, title = String(slide.title || '').trim(), bg = [], steps, u = title ? 1 : 0;
-    if (title) bg.push(K.title(title, measure));
+    var p = slide.params || {}, title = String(slide.title || '').trim(), bg = [], steps, u = 0;
+    if (PLOTS[slide.recipe]) {
+      var q = { title: title, measure: measure }; Object.keys(p).forEach(function (k) { q[k] = p[k]; });
+      return P[PLOTS[slide.recipe]](q);
+    }
+    if (title) { bg = K.titles(title, measure) || [K.title(title, measure)]; u = bg.length; }
     if (slide.recipe === 'T02') {
-      var label = String(p.label || '').trim(), top = PLACE.gridTop[u], height = top - PLACE.gridBottom[label ? 1 : 0];
+      var label = labelLines(p.label), top = PLACE.gridTop[u], height = peopleHeight(u, p.label);
       // Over 400 dots a case is drawn a pitch wide: the grid leaves half a pitch free at each side for it (0.45, it stuck out).
       var big = p.n > 400, g = K.pitchFor(p.n, 2 * K.SIDE, height), w = big ? 2 * K.SIDE - g.pitch : 2 * K.SIDE;
       if (big) g = K.pitchFor(p.n, w, height);
       steps = R.T02({ n: p.n, k: p.k, top: top, width: w, height: height, cases: p.spread ? spread(p.n, p.k) : null, caseDot: big ? g.pitch : null });
-      if (label) steps[0].push(K.text(label, 0, PLACE.label));
+      steps[0] = steps[0].concat(labelAt(label));
     } else if (slide.recipe === 'T05') {
       var dec = Number.isInteger(p.a.value) && Number.isInteger(p.b.value) ? 0 : 1;
-      steps = R.T05({ a: p.a, b: p.b, scale: p.scale, unit: p.unit || '', decimals: dec, measure: measure });
+      steps = R.T05({ a: p.a, b: p.b, scale: p.scale, unit: p.unit || '', decimals: dec, texts: p.a.text && p.b.text ? [p.a.text, p.b.text] : null, measure: measure });
     } else if (slide.recipe === 'T07') {
       steps = R.T07({ rows: p.rows, top: PLACE.chainTop[u] });
     } else if (slide.recipe === 'T08') {
@@ -241,13 +259,63 @@
       steps = R.T11({ said: p.said, saidBy: p.saidBy, truth: p.truth, truthBy: p.truthBy, top: PLACE.chainTop[u], measure: measure });
     } else if (slide.recipe === 'T12') {
       // as T02's grid: the people from gridTop, the label (ACCENT, with the recoloured ones) above the bottom quarter
-      var lab = String(p.label || '').trim(), t12 = R.T12({ n: p.n, k: p.k, places: spread(p.n, Math.ceil(p.k - 1e-9)), top: PLACE.gridTop[u], height: peopleHeight(u, lab) });
+      var lab = labelLines(p.label), t12 = R.T12({ n: p.n, k: p.k, places: spread(p.n, Math.ceil(p.k - 1e-9)), top: PLACE.gridTop[u], height: peopleHeight(u, p.label) });
       bg = bg.concat(t12.background); steps = t12.steps;
-      if (lab) steps[1].push(K.text(lab, 0, PLACE.label, { color: K.ACCENT }));
+      steps[1] = steps[1].concat(labelAt(lab, { color: K.ACCENT }));
     } else if (slide.recipe === 'T10') {
-      steps = R.T10({ times: p.times, labels: p.labels, top: PLACE.chainTop[u] + R.TIMELINE.below });   // the first label where T07's first row is
+      steps = R.T10({ times: p.times, labels: p.labels, per: p.per, top: PLACE.chainTop[u] + R.TIMELINE.below });   // the first label where T07's first row is
     } else throw new Error('no recipe ' + slide.recipe);
     return { background: bg, steps: steps };
+  }
+
+  // ---- 0.63: a picture he fills himself has no cue words. What he will probably say at each step: its name, its number ----
+  function stepWords(slide, scene) {
+    var p = slide.params || {}, s = function (x) { return String(x == null ? '' : x); };
+    if (scene && scene.says) return scene.says;
+    if (slide.recipe === 'T05') return [p.a, p.b].map(function (d) { return (d.words || []).concat([s(d.value)]); });
+    if (slide.recipe === 'T07') return p.rows.map(function (r) { return [r]; });
+    if (slide.recipe === 'T08') return [[s(p.formula)], [s(p.result)]];
+    if (slide.recipe === 'T10') return p.labels.map(function (l, i) { return [l, s(p.times[i])]; });
+    if (slide.recipe === 'T11') return [[s(p.said), s(p.saidBy)], [s(p.truth), s(p.truthBy)]];
+    if (slide.recipe === 'T12') return [[s(p.n)], [s(p.k), s(p.label)]];
+    return [[s(p.label), s(p.k), s(p.n)]];
+  }
+  var SPOKEN = {}, SMALL = /^(?:the|and|for|with|from|that|this|than|are|was|were|has|have|you|your|not|only|about|nie|jest|dla|oraz|lub)$/;
+  'zero one two three four five six seven eight nine ten eleven twelve'.split(' ').forEach(function (w, i) { SPOKEN[w] = i; });
+  'zero jeden dwa trzy cztery pięć sześć siedem osiem dziewięć dziesięć'.split(' ').forEach(function (w, i) { SPOKEN[w] = i; });
+  'twenty thirty forty fifty sixty seventy eighty ninety hundred'.split(' ').forEach(function (w, i) { SPOKEN[w] = 20 + 10 * i; });
+  'dwadzieścia trzydzieści czterdzieści pięćdziesiąt sześćdziesiąt siedemdziesiąt osiemdziesiąt dziewięćdziesiąt sto'.split(' ').forEach(function (w, i) { SPOKEN[w] = 20 + 10 * i; });
+  // His text cut into one piece a step, each beginning where that step's name is said (or its number, when it stands just
+  // before the name or there is no name); steps he does not name share the words between. The pieces together are his text, so
+  // Maker finds each step at its first words (Slides.starts), or by its letters. Fewer words than steps: the names.
+  function pieces(said, list) {
+    var text = String(said || ''), n = list.length, toks = [], m, re = /\S+/g, at = [], prev = -1, k, i;
+    while ((m = re.exec(text))) {
+      var w = words(m[0]), num = numbersOf(m[0]);
+      if (w.length) toks.push({ at: m.index, w: w[0], v: num.length ? num[0].readings.map(function (r) { return r.value; }) : SPOKEN[w[0]] !== undefined ? [SPOKEN[w[0]]] : [] });
+    }
+    if (toks.length < n) return list.map(function (c) { return c.filter(function (x) { return x; })[0] || ''; });
+    function find(ok) { for (var j = prev + 1; j < toks.length; j++) if (ok(toks[j])) return j; return -1; }
+    list.forEach(function (cands, step) {
+      var name = -1, number = -1;
+      cands.forEach(function (c) {
+        numbersOf(c).forEach(function (q) { var j = find(function (t) { return t.v.some(function (v) { return q.readings.some(function (r) { return near(v, r.value); }); }); }); if (j >= 0 && (number < 0 || j < number)) number = j; });
+        var w = words(c).filter(function (x) { return !/^\d/.test(x) && x.length > 1 && !SMALL.test(x); })[0]; if (!w) return;
+        var stem = w.slice(0, w.length > 4 ? Math.max(4, w.length - 2) : w.length), j2 = find(function (t) { return t.w.indexOf(stem) === 0; });
+        if (j2 >= 0 && (name < 0 || j2 < name)) name = j2;
+      });
+      var j = name < 0 ? number : number >= 0 && number < name && name - number <= 4 ? number : name;
+      if (j >= 0) prev = j;
+      at.push(step ? j : 0);
+    });
+    for (k = 1; k < n; k++) if (at[k] < 0) {
+      for (i = k; i < n && at[i] < 0; i++);
+      var from = at[k - 1], to = i < n ? at[i] : toks.length;
+      for (var q = k; q < i; q++) at[q] = Math.round(from + (to - from) * (q - k + 1) / (i - k + 1));
+    }
+    for (k = 1; k < n; k++) at[k] = Math.max(at[k], at[k - 1] + 1);
+    for (k = n - 1; k > 0; k--) at[k] = Math.min(at[k], toks.length - (n - k));
+    return at.map(function (a, k2) { return text.slice(k2 ? toks[a].at : 0, k2 + 1 < n ? toks[at[k2 + 1]].at : text.length).trim(); });
   }
 
   // ---- checks on the drawn picture ----
@@ -257,6 +325,7 @@
     for (var i = 0; i < all.length; i++) for (var j = i + 1; j < all.length; j++) {
       var a = all[i], b = all[j];
       if (a.t !== 'text' && b.t !== 'text') continue;
+      if ((a.over && b.t === 'dots') || (b.over && a.t === 'dots')) continue;   // 0.63: a bubble's name beside other bubbles (plots.js has looked for the freest place)
       var A = K.bounds(a, measure), B = K.bounds(b, measure);
       if (Math.min(A[2], B[2]) - Math.max(A[0], B[0]) > SLACK && Math.min(A[3], B[3]) - Math.max(A[1], B[1]) > SLACK) {
         var name = function (s) { return s.t === 'text' ? '"' + s.s + '"' : 'the ' + s.t; };
@@ -370,6 +439,6 @@
 
   var api = { MAX_DOTS: MAX_DOTS, MAX_MOVING: MAX_MOVING, FORMULAS: FORMULAS, RECIPES: RECIPES, RECIPE_NAMES: RECIPE_NAMES,
     readings: readings, numbersOf: numbersOf, compute: compute, cueProblems: cueProblems, untrue: untrue, build: build, overlaps: overlaps,
-    moving: moving, check: check, proposal: proposal, spread: spread };
+    moving: moving, check: check, proposal: proposal, spread: spread, PLOTS: PLOTS, stepWords: stepWords, pieces: pieces, result: result, writeResult: writeResult };
   if (node) module.exports = api; else root.QFScene = api;
 })(this);

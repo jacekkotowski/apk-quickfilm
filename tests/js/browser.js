@@ -47,6 +47,9 @@ async function start() {
     size: function (w, h) { return p.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: true }); },
     // Waits until the page's expression is true (at most 5 s); false when it never was. Between two pages it may fail.
     until: async function (expr) { for (let i = 0; i < 100; i++) { try { if (await p.js('!!(' + expr + ')')) return true; } catch (e) {} await sleep(50); } return false; },
+    // Waits until this page is there and has run its scripts. Going back, Chrome first shows the page as it was left, which then
+    // loads itself again (write.js, pageshow): on a busy machine a check could still meet the old one (0.63).
+    arrived: function (page) { return p.until('location.href.indexOf(' + JSON.stringify(page) + ')>0&&!window.__left&&document.readyState==="complete"'); },
     // Taps the button or link with exactly this text (there must be one that can be tapped).
     tap: async function (text) {
       const ok = await p.js('(function(){var l=[].filter.call(document.querySelectorAll("button,a"),function(b){return b.textContent===' + JSON.stringify(text) + '&&!b.disabled&&b.offsetParent});if(l.length!==1)return l.length+" of them";l[0].click();return "ok"})()');
@@ -66,6 +69,7 @@ async function start() {
     end: function () { ws.close(); proc.kill(); server.close(); try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) {} return [checks - fails, checks]; }
   };
   await p.send('Page.enable');
+  await p.before('addEventListener("pagehide",function(){window.__left=1})');
   return p;
 }
 
