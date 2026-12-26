@@ -50,7 +50,7 @@ B.run('pictures_test', async function (p) {
   await p.tap('Slide 1');
   const first = await js('(function(){var h=document.querySelector(".picsbody h2"),c=document.querySelector(".piccards .piccard");return [h.textContent,c.textContent,c.getBoundingClientRect().bottom<innerHeight/2]})()');
   check('what fits his text is at the top, without scrolling', JSON.stringify(first) === JSON.stringify(['Fits your text', 'Bars', true]), first);
-  check('five shelves, one open', JSON.stringify(await js('[].map.call(document.querySelectorAll(".shelves button"),function(b){return b.textContent})')) === JSON.stringify(['Plots', 'Numbers', 'Words', 'Code', 'Photo']) && (await js('document.querySelectorAll(".shelves button.on").length')) === 1);
+  check('seven shelves, one open', JSON.stringify(await js('[].map.call(document.querySelectorAll(".shelves button"),function(b){return b.textContent})')) === JSON.stringify(['Plots', 'Numbers', 'Tests', 'Map', 'Words', 'Code', 'Photo']) && (await js('document.querySelectorAll(".shelves button.on").length')) === 1);
   await js('document.querySelector(".piccards .piccard").click()'); await p.sleep(60);
   check('the card opens as a form filled with his own names and numbers', JSON.stringify(await vals()) === JSON.stringify(['like|1', 'emoji|5', 'comment|30', '|']) && (await head()) === 'Slide 1: Bars', await vals());
   check('nothing is changed yet, and the one button says "Use it"', (await main()) === 'Use it' && JSON.stringify(await saved()) === f0, await main());
@@ -181,17 +181,36 @@ B.run('pictures_test', async function (p) {
   await page(); await p.tap('Slide 3');
   check('"\u25b6 Play" is not there before the picture is whole, not even in the first moment', (await js('(function(){var b=function(t){return [].filter.call(document.querySelectorAll("#pics button"),function(x){return x.textContent===t})[0]};b("Plots").click();b("Curve").click();var q=b("\u25b6 Play");return !!q&&q.hidden})()')) === true);
 
+  // ---- 0.64: Tests and Map ----
+  await p.size(393, 800); await page(); await p.type('#sec-3', 'Of 10,000 women 20 are ill. The test finds 90 percent of them, and gives a false alarm to 5 percent of the healthy.');
+  await p.tap('Slide 3');
+  check('a test on a crowd in his words: four outcomes comes first', (await js('document.querySelector(".piccards .piccard").textContent')) === 'Four outcomes');
+  await js('document.querySelector(".piccards .piccard").click()'); await p.sleep(60);
+  check('whole with his numbers, and the note says how many alarms are true', (await main()) === 'Use it' && /^Of 517 alarms 18 are true: about 1 in 29\./.test(await p.txt('.picnote')), [await main(), await p.txt('.picnote')]);
+  await p.tap('Use it'); await saved(); await p.tap('Slide 3'); await p.tap('‹ All pictures');
+  await js('[].filter.call(document.querySelectorAll(".shelves button"),function(b){return b.textContent==="Tests"})[0].click()'); await card('Cut-off');
+  await press('.word.num', '5'); await press('.word.num', '90');
+  check('a tap on 5 of "5 percent" writes 5%, and an error of 90% is refused in plain words', (await js('document.getElementById("f-alarms").value+"|"+document.getElementById("f-missed").value')) === '5%|90%' && /under 50%/.test(await p.seen('.picsfoot .bad')), await p.txt('.picsfoot .bad'));
+  check('and the film keeps the four outcomes until then', (await saved()).sections[3].slide.recipe === 'P05');
+  await p.type('#f-missed', '10'); check('10 is a percent there: the cut-off is the slide', (await saved()).sections[3].slide.recipe === 'P06');
+  await p.tap('‹ All pictures'); await js('[].filter.call(document.querySelectorAll(".shelves button"),function(b){return b.textContent==="Map"})[0].click()'); await card('Way back');
+  await p.type('#f-there', '1200');
+  check('1200 degrees is refused and mils are offered', /Choose mils/.test(await p.seen('.picsfoot .bad')), await p.txt('.picsfoot .bad'));
+  await js('(function(){var f=document.getElementById("f-unit");f.value="mils";f.dispatchEvent(new Event("change"))})()'); await p.sleep(60);
+  f = await saved(); check('mils chosen: the way back is the slide', (await p.txt('.picsfoot .bad')) === '' && f.sections[3].slide.recipe === 'P08' && f.sections[3].slide.params.full === 6400, f.sections[3].slide);
+  await js('window.onBack()'); await js('window.onBack()');
+
   // ---- every picture, on a narrow phone too: nothing runs out of the screen, everything can be hit and read ----
   for (const w of [393, 360]) {
     await p.size(w, 800); await page(); await p.tap('Slide 3');
     const all = await js('(function(){var out=[],bad=[],small=[],B=document.querySelector(".picsbody");'
       + 'function look(what){if(B.scrollWidth>B.clientWidth||document.documentElement.scrollWidth>innerWidth)bad.push(what);'
       + ' [].forEach.call(document.querySelectorAll("#pics button,#pics .blank"),function(e){var r=e.getBoundingClientRect(),z=parseFloat(getComputedStyle(e).fontSize);if(!r.height)return;if(r.right>innerWidth+0.5||r.left<-0.5)bad.push(what+": "+(e.textContent||e.id));if(r.height<36||z<15)small.push(what+": "+(e.textContent||e.id)+" "+Math.round(r.height)+" px, letters "+z)})}'
-      + '["Plots","Numbers","Words","Code"].forEach(function(s){var tab=function(){[].filter.call(document.querySelectorAll(".shelves button"),function(b){return b.textContent===s})[0].click()},cards=function(){return [].slice.call(document.querySelectorAll(".shelves + div button"))};'
+      + '["Plots","Numbers","Tests","Map","Words","Code"].forEach(function(s){var tab=function(){[].filter.call(document.querySelectorAll(".shelves button"),function(b){return b.textContent===s})[0].click()},cards=function(){return [].slice.call(document.querySelectorAll(".shelves + div button"))};'
       + ' tab(); look(s); for(var k=0,n=cards().length;k<n;k++){tab(); var name=cards()[k].textContent; cards()[k].click(); look(name);'
       + ' var c=document.querySelector(".picshow canvas"),h=document.querySelector(".picshow").getBoundingClientRect(); out.push(name); document.querySelector(".picshead button").click();}});'
       + 'return {all:out.length,bad:bad,small:small}})()');
-    check('every picture\'s form fits a screen ' + w + ' wide', all.all === 28 - 1 && !all.bad.length, all);
+    check('every picture\'s form fits a screen ' + w + ' wide', all.all === 34 - 1 && !all.bad.length, all);
     check('every button and blank is at least 36 high with letters of 15 or more (' + w + ' wide)', !all.small.length, all.small);
   }
   check('looking at all of them changed nothing', (await saved()).sections[3].slide === undefined && !(await film()).sections[3].fill, (await film()).sections[3]);

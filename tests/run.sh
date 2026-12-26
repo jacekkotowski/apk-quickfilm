@@ -32,6 +32,8 @@ node tests/js/slides_test.js
 # 0.63: the library of pictures: the plots, the code templates (each one run for real by tests/codes/run.py; ran.json), what
 # fits his words and what a filled form draws, and the screen "Slide N" opens.
 node tests/js/plots_test.js
+# 0.64: the shelves Tests and Map: every number checked against his films' own, every drawing inside the frame.
+node tests/js/schemes_test.js
 node tests/js/codes_test.js
 node tests/js/library_test.js
 node tests/js/pictures_test.js

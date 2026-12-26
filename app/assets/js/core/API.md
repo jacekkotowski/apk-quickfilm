@@ -49,7 +49,7 @@ field of the wrong type; unfinished content is not an error (a draft must be sav
 | `code` | `a`, `b` (text, lines of at most 18 characters; 26 for a template of the library or its code changed by hand, 0.63), `cross` (the word where the view moves from A to B; empty: the empty line in his text), `langs` (0.63, `["r", "sql"]`: the language of each side, its name above the code; the view moves when he says the second one's name) |
 | `chart` | `rows`: [{`label`, `value`}] from lines `name: value` (`parseChart`) |
 | `diagram` | `edges`: [{`from`, `to`}] from lines `A -> B` (`parseDiagram`) |
-| `scene` (0.40) | `idea`, `recipe` (`T02` / `T05` / `T07`), `title`, `params` (resolved numbers: T02 `{n, k, label, spread}`, T05 `{a: {value, words}, b: {value, words}, scale, unit}`, T07 `{rows}`), `cues` (one cue word a step), `shows`; made by ☢️ Slides, and since 0.63 by the library (`P01` bars, `P02` many values, `P03` bubbles, `P04` curve, and the T recipes; then `cues` is empty and each step waits for the words it shows) |
+| `scene` (0.40) | `idea`, `recipe` (`T02` / `T05` / `T07`), `title`, `params` (resolved numbers: T02 `{n, k, label, spread}`, T05 `{a: {value, words}, b: {value, words}, scale, unit}`, T07 `{rows}`), `cues` (one cue word a step), `shows`; made by ☢️ Slides, and since 0.63 by the library (`P01` bars, `P02` many values, `P03` bubbles, `P04` curve, since 0.64 `P05` four outcomes, `P06` cut-off, `P07` how far off, `P08` way back, `P09` compass, `P10` from A to B, and the T recipes; then `cues` is empty and each step waits for the words it shows) |
 
 0.63: a slide made in the library also has `form: {pic, v}`, what he filled in, so it opens again; `section.fill = {pic, v}`
 (`setFill(film, i, form|null)`) is a picture he has not finished: it waits beside the slide the film still shows, and goes
@@ -118,7 +118,7 @@ pan centred on B's first words (`Slides.crossAt`: Whisper's time, else letters; 
 
 ## The library of pictures (0.63)
 
-Load `plots.js` before scene.js, then `codes.js` and `library.js` after slides.js (the order in write.html); the screen is
+Load `plots.js` and then `schemes.js` before scene.js, then `codes.js` and `library.js` after slides.js (the order in write.html); the screen is
 `js/screens/pictures.js`. All but the screen are plain JS without a DOM and run in node.
 
 - `QFLibrary` (library.js): `SHELVES`, `PICS` (one entry a picture: `id`, `shelf`, `name`, `when`, `parts`, `ask`, `eg`,
@@ -133,6 +133,8 @@ Load `plots.js` before scene.js, then `codes.js` and `library.js` after slides.j
   language wants them, `ideaOf(text)`, `langsIn(text)`. Every template but DAX has really run (`tests/codes/run.py`).
 - `QFPlots` (plots.js): `num("1,200")` -> `{value, text}` or null, `axis`, `bars`, `histogram`, `bubbles`, `curve` -> a kit scene
   `{background, steps, says}`; each throws one plain sentence when it cannot be drawn.
+- `QFSchemes` (schemes.js, 0.64): the sums `crowd`, `beyond`, `misses`, `back`, `toMap`, `way`, and the drawings `outcomes`,
+  `cutoff`, `faroff`, `wayback`, `compass`, `points` -> a kit scene as in plots.js. `full` = 360 or 6400, the whole circle.
 - `QFPictures.make(host)` (pictures.js) -> `{open(i, pic), onBack(), onPhoto(at, why), again(), at()}`; `host` is what the Write
   page lends (its film, photos, ☢️ Code). Nothing in it saves.
 

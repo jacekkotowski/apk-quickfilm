@@ -11,9 +11,9 @@ const measure = function (t, px) { return Array.from(t).length * px * 0.5; };
 const st = function (id, v) { return L.state(id, Object.assign(L.empty(id), v), measure); };
 
 // ---- the shelves ----
-check('the pictures stand on five shelves, each name used once', L.SHELVES.map(function (s) { return s.id; }).join() === 'plots,numbers,words,code,photo' && L.PICS.every(function (p) { return L.SHELVES.some(function (s) { return s.id === p.shelf; }); })
+check('the pictures stand on seven shelves, each name used once', L.SHELVES.map(function (s) { return s.id; }).join() === 'plots,numbers,tests,map,words,code,photo' && L.PICS.every(function (p) { return L.SHELVES.some(function (s) { return s.id === p.shelf; }); })
   && new Set(L.PICS.map(function (p) { return p.name; })).size === L.PICS.length, L.PICS.map(function (p) { return p.name; }));
-check('plots, numbers and words show 14 pictures; code has the 12 ideas and his own code', ['plots', 'numbers', 'words'].reduce(function (n, s) { return n + L.onShelf(s).length; }, 0) === 14 && L.onShelf('code').length === 13);
+check('plots, numbers and words show 14 pictures, tests and map three each; code has the 12 ideas and his own code', ['plots', 'numbers', 'words'].reduce(function (n, s) { return n + L.onShelf(s).length; }, 0) === 14 && L.onShelf('tests').length === 3 && L.onShelf('map').length === 3 && L.onShelf('code').length === 13);
 check('a name is short enough for a card, and every picture says when to use it', L.PICS.filter(function (p) { return p.shelf !== 'code'; }).every(function (p) { return p.name.length <= 13 && p.when && p.when.length <= 60; }), L.PICS.map(function (p) { return [p.name, (p.when || '').length]; }));
 L.PICS.forEach(function (p) {
   if (p.id === 'photo') return;
@@ -59,6 +59,29 @@ check('a formula in words needs his result', st('formula', { formula: 'speed × 
 check('a calculation line that is false is refused', /makes 1200/.test(st('sum', { rows: [['300 people'], ['300 × 4 = 1,300']] }).problem));
 check('one number is his number slide of before', JSON.stringify(st('number', { number: '1 in 20', caption: 'tests are right' }).slide) === '{"kind":"number","number":"1 in 20","caption":"tests are right"}');
 
+// ---- 0.64: tests ----
+const crowd = { n: '10,000', ill: '20', found: '90%', alarms: '5%' }, o1 = st('outcomes', crowd);
+check('four outcomes: from the crowd, the ill, 90% and 5% the picture is whole, and the note says how many alarms are true', o1.slide && o1.slide.recipe === 'P05' && o1.note === 'Of 517 alarms 18 are true: about 1 in 29. The dots of the ill are larger, so that they can be seen.', o1);
+check('a number without % is a count of people', st('outcomes', { n: '100', ill: '10', found: '8', alarms: '9' }).note === 'Of 17 alarms 8 are true: about 1 in 2.', st('outcomes', { n: '100', ill: '10', found: '8', alarms: '9' }));
+check('the note is right when no alarm is true, when every one is, and when there is none', /^None of the 9 alarms is true\./.test(st('outcomes', { n: '100', ill: '10', found: '0', alarms: '9' }).note) && /^Every alarm is true\./.test(st('outcomes', { n: '100', ill: '10', found: '8', alarms: '0' }).note) && /^There is no alarm at all\./.test(st('outcomes', { n: '100', ill: '10', found: '0', alarms: '0' }).note));
+check('90 found of 20 ill is refused, with the way to write a percent', !st('outcomes', Object.assign({}, crowd, { found: '90' })).slide && /For a percent write 90%\./.test(st('outcomes', Object.assign({}, crowd, { found: '90' })).problem), st('outcomes', Object.assign({}, crowd, { found: '90' })));
+const cu = st('cutoff', { alarms: '5%', missed: '10' });
+check('a cut-off needs the two errors only; without the sign they are percent too', cu.slide && cu.slide.recipe === 'P06' && cu.slide.params.missedText === '10%' && cu.missing.length === 0 && /drawn/.test(cu.note), cu);
+check('an error that counts people is refused: it must be a percent', /percent/.test(st('cutoff', { alarms: '5 people', missed: '10%' }).problem) && /never reaches 0%/.test(st('cutoff', { alarms: '0%', missed: '10%' }).problem), st('cutoff', { alarms: '5 people', missed: '10%' }));
+const fo = st('faroff', { rows: [['11', '10'], ['8', '10'], ['12', '10'], ['7', '10'], ['20', '10'], ['', '']] });
+check('how far off: each guess beside the truth; the note names the big miss', fo.slide && fo.slide.recipe === 'P07' && JSON.stringify(fo.slide.params.pairs[4]) === '[20,10]' && /big miss/.test(fo.note), fo);
+check('a guess without its truth is asked for', st('faroff', { rows: [['11', '10'], ['8', ''], ['12', '10']] }).missing.join() === 'rows.1.1');
+
+// ---- 0.64: map ----
+check('the way back needs one number; degrees unless he says mils', st('wayback', { there: '120' }).slide.params.full === 360 && st('wayback', { there: '1200', unit: 'mils' }).slide.params.full === 6400 && st('wayback', { there: '120°' }).slide.params.there === 120);
+check('1200 in degrees is refused and mils are offered', /Choose mils/.test(st('wayback', { there: '1200' }).problem), st('wayback', { there: '1200' }));
+const co = st('compass', { compass: '61', corr: '6' });
+check('a compass: 61° and 6° east, and where that number is found', co.slide && co.slide.recipe === 'P09' && co.slide.params.side === 'east' && /margin/.test(co.note), co);
+const ab = st('atob', { e1: '34500', n1: '21800', e2: '32100', n2: '20300' });
+check('from A to B: four numbers of the map\'s grid, metres and degrees unless he chooses others', ab.slide && ab.slide.recipe === 'P10' && ab.slide.params.unit === 1 && ab.slide.params.full === 360 && JSON.stringify(ab.slide.params.to) === '[32100,20300]' && !ab.slide.params.names, ab);
+check('his own names of the two points', st('atob', { e1: '1', n1: '2', e2: '30', n2: '40', from: 'camp', to: 'lake' }).slide.params.names.join() === 'camp,lake' && st('atob', { e1: '1', n1: '2', e2: '30', n2: '40', from: 'camp' }).slide.params.names.join() === 'camp,B');
+check('degrees of latitude are refused in words', /degrees/.test(st('atob', { e1: '21.01°', n1: '52.22°', e2: '21.05°', n2: '52.24°' }).problem) && /degrees/.test(st('atob', { e1: '21.01', n1: '52.22', e2: '21.05', n2: '52.24' }).problem), st('atob', { e1: '21.01°', n1: '52.22°', e2: '21.05°', n2: '52.24°' }));
+
 // ---- words ----
 check('title, points and arrows are his slides of before', st('title', { title: 'A' }).slide.kind === 'title' && st('points', { rows: [['a'], ['b'], ['']] }).slide.points.join() === 'a,b' && JSON.stringify(st('arrows', { rows: [['Idea', 'Text'], ['', 'Film'], ['', '']] }).slide.edges) === '[{"from":"Idea","to":"Text"},{"from":"Text","to":"Film"}]', st('arrows', { rows: [['Idea', 'Text'], ['', 'Film'], ['', '']] }));
 check('said and true needs both sides, the names are optional', st('said', { said: '9 in 10' }).missing.join() === 'truth' && st('said', { said: '9 in 10', truth: '1 in 10' }).slide.recipe === 'T11');
@@ -97,6 +120,31 @@ check('plain sentences without a number or a list fit nothing', fit('It rained a
 check('the picture the app would choose itself is among them', fit('First\nSecond\nThird').some(function (x) { return x.pic === 'points'; }) && fit('A -> B\nB -> C')[0].pic === 'arrows');
 check('at most three, every one of them can be drawn, none twice', ['Of 100 people 20 are ill, 30 percent of 50 is 15, in 2019 it was 5 and in 2020 7.', 'A 5, B 6, C 7 and 8 of 10.', '95 percent and 99 percent: 95 of 100.'].every(function (t) { const r = fit(t); return r.length <= 3 && r.every(function (x) { return !!L.state(x.pic, x.v, measure).slide; }) && new Set(r.map(function (x) { return x.pic; })).size === r.length; }));
 check('numbers that count different things make no bars', !fit('We walked 8 kilometres, slept 6 hours and met 3 people.').some(function (x) { return x.pic === 'bars'; }), fit('We walked 8 kilometres, slept 6 hours and met 3 people.'));
+
+// ---- 0.64: what fits his text, tests and map ----
+const seen = function (t, id) { const r = fit(t)[0]; return r && r.pic === id ? r.v : null; };
+let sv = seen('Of 10,000 women 20 are ill. The test finds 90 percent of them, but it also gives a false alarm to 5 percent of the healthy ones.', 'outcomes');
+check('a crowd, its ill, what the test finds and its false alarms: four outcomes first', sv && [sv.n, sv.ill, sv.found, sv.alarms].join('|') === '10,000|20|90%|5%', fit('Of 10,000 women 20 are ill. The test finds 90 percent of them, but it also gives a false alarm to 5 percent of the healthy ones.'));
+sv = seen('20 of 1,000 people have it. The test catches 18 of them and raises 49 false alarms.', 'outcomes');
+check('counts instead of percents', sv && [sv.n, sv.ill, sv.found, sv.alarms].join('|') === '1,000|20|18|49', fit('20 of 1,000 people have it. The test catches 18 of them and raises 49 false alarms.'));
+sv = seen('Move the line and you get 5 percent false alarms, but 10 percent of the ill are missed.', 'cutoff');
+check('two errors and no crowd: a cut-off', sv && sv.alarms === '5%' && sv.missed === '10%', fit('Move the line and you get 5 percent false alarms, but 10 percent of the ill are missed.'));
+sv = seen('I guessed 11, it was 10. I guessed 8, it was 10. Then I guessed 20 and it was 10.', 'faroff');
+check('guesses, each with what it really was: how far off', sv && JSON.stringify(sv.rows.slice(0, 3)) === '[["11","10"],["8","10"],["20","10"]]', fit('I guessed 11, it was 10. I guessed 8, it was 10. Then I guessed 20 and it was 10.'));
+sv = seen('We walked on a bearing of 120 degrees. How do we get back?', 'wayback');
+check('a bearing and "back": the way back', sv && sv.there === '120' && sv.unit === 'degrees', fit('We walked on a bearing of 120 degrees. How do we get back?'));
+sv = seen('A full circle is 6400 mils. From A we walk to B on a bearing of 1200 mils. To come back, add half the circle.', 'wayback');
+check('in mils, the full circle is not the bearing', sv && sv.there === '1200' && sv.unit === 'mils', fit('A full circle is 6400 mils. From A we walk to B on a bearing of 1200 mils. To come back, add half the circle.'));
+sv = seen('The compass says 61 degrees. Magnetic north is 6 degrees west of the north on the map.', 'compass');
+check('a compass and its correction, with the side', sv && sv.compass === '61' && sv.corr === '6' && sv.side === 'west', fit('The compass says 61 degrees. Magnetic north is 6 degrees west of the north on the map.'));
+sv = seen('The camp is at E 34500 N 21800, the lake at E 32100 N 20300.', 'atob');
+check('two places by east and north: from A to B', sv && [sv.e1, sv.n1, sv.e2, sv.n2].join() === '34500,21800,32100,20300', fit('The camp is at E 34500 N 21800, the lake at E 32100 N 20300.'));
+check('north first in his text is north in the form', (function (v) { return v && [v.e1, v.n1, v.e2, v.n2].join() === '34500,21800,32100,20300'; })(seen('From north 21800, east 34500 to north 20300, east 32100.', 'atob')));
+check('a test at school, a map of sales and coming back by train bring none of them', ['The test had 20 questions and 90 percent of the class passed.', 'We came back after 120 days.', 'Sales in the north grew by 5 percent and in the east by 10 percent.', 'She guessed right 3 times.'].every(function (t) { return fit(t).every(function (r) { return ['tests', 'map'].indexOf(L.pic(r.pic).shelf) < 0; }); }), ['The test had 20 questions and 90 percent of the class passed.', 'We came back after 120 days.', 'Sales in the north grew by 5 percent and in the east by 10 percent.', 'She guessed right 3 times.'].map(function (t) { return fit(t).map(function (r) { return r.pic; }); }));
+
+// ---- 0.64: "90 percent" in his text is 90% in a blank that may be a percent or a count ----
+const tp = L.tokens('It finds 90 percent of the 20 ill.'), wp = tp.map(function (x) { return x.w; });
+check('a tap on 90 of "90 percent" writes 90%, a tap on 20 writes 20', L.put('outcomes', L.empty('outcomes'), 'found', tp, wp.indexOf('90'), null, true).v.found === '90%' && L.put('outcomes', L.empty('outcomes'), 'found', tp, wp.indexOf('20'), null, true).v.found === '20' && L.put('many', L.empty('many'), 'values', tp, wp.indexOf('90'), null).v.values === '90');
 
 // ---- a tap on one of his words ----
 const said = 'A like is 1 point, an emoji 5 and a long comment 30 points in the United States.', tk = L.tokens(said), at = function (w) { return tk.map(function (x) { return x.w; }).indexOf(w); };

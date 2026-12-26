@@ -229,6 +229,7 @@
     return { background: bg, steps: steps, says: says };
   }
 
-  var api = { num: num, digits: digits, axis: axis, tick: tick, bars: bars, histogram: histogram, bubbles: bubbles, curve: curve };
+  var api = { num: num, digits: digits, nice: nice, axis: axis, tick: tick, head: head, topOf: topOf, group: group, beside: beside,   // 0.64: also for schemes.js
+    bars: bars, histogram: histogram, bubbles: bubbles, curve: curve };
   if (node) module.exports = api; else root.QFPlots = api;
 })(this);

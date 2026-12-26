@@ -8,15 +8,22 @@
   'use strict';
   var node = typeof module !== 'undefined' && module.exports;
   var F = node ? require('./film.js') : root.QFFilm, N = node ? require('./counted.js') : root.QFCounted, K = node ? require('./kit.js') : root.QFKit;
-  var P = node ? require('./plots.js') : root.QFPlots, Q = node ? require('./scene.js') : root.QFScene, C = node ? require('./codes.js') : root.QFCodes;
+  var P = node ? require('./plots.js') : root.QFPlots, Q = node ? require('./scene.js') : root.QFScene, X = node ? require('./schemes.js') : root.QFSchemes, C = node ? require('./codes.js') : root.QFCodes;
 
-  var SHELVES = [{ id: 'plots', name: 'Plots' }, { id: 'numbers', name: 'Numbers' }, { id: 'words', name: 'Words' }, { id: 'code', name: 'Code' }, { id: 'photo', name: 'Photo' }];
+  var SHELVES = [{ id: 'plots', name: 'Plots' }, { id: 'numbers', name: 'Numbers' }, { id: 'tests', name: 'Tests' }, { id: 'map', name: 'Map' }, { id: 'words', name: 'Words' }, { id: 'code', name: 'Code' }, { id: 'photo', name: 'Photo' }];
 
   function s(x) { return String(x == null ? '' : x).trim(); }
   function clone(v) { return JSON.parse(JSON.stringify(v || {})); }
   function need(t, what) { var n = P.num(t); if (!n) throw new Error('"' + s(t) + '" is not a number' + (what ? ' (' + what + ')' : '') + '.'); return n; }
   function scene(recipe, title, params) { return { kind: 'scene', idea: '', recipe: recipe, title: s(title), params: params, cues: [], shows: [] }; }
+  function many(n) { return String(n).replace(/\B(?=(\d{3})+$)/g, ','); }
   function most(a) { return a.reduce(function (m, x, i) { return x > a[m] ? i : m; }, 0); }
+
+  // 0.64: "90%" is a percent, "18" a count of people.
+  function share(t, what) { var n = need(t, what); return { value: n.value, percent: /%$/.test(n.text) || /per ?cent|procent/i.test(n.text) }; }
+  // An error of a cut-off, always a percent: "5", "5%", "5 percent" -> 5.
+  function percent(t) { var n = need(t); if (!/^[\d.,\s]+(?:%|per ?cent|procent)?$/i.test(n.text)) throw new Error('"' + n.text + '" must be a percent, like 5%.'); return n.value; }
+  function circle(v) { return v.unit === 'mils' ? 6400 : 360; }
 
   // ---- the pictures. parts = what he sees, in order: {say: "text with {blanks}"}, {rows: columns, min, max, star}, {area}.
   // ask: a blank's kind: text, num (one number), count (a number with its words), pick (one of `of`), list (many numbers),
@@ -101,6 +108,53 @@
     { id: 'sum', shelf: 'numbers', name: 'Calculation', when: 'Line after line, an arrow between them.',
       parts: [{ rows: [['line', 'text']], min: 2, max: 7 }, TITLE], ask: { title: { opt: true } }, eg: { rows: [['499 × 0.3% ≈ 1.5'], ['healthy babies lost'], ['for 10,000 tests']], title: '' },
       slide: function (v) { return scene('T07', v.title, { rows: full(v).map(function (x) { return s(x.c[0]); }) }); } },
+
+    // ---- 0.64: Tests and Map (js/core/schemes.js draws them; what he does not give is worked out there) ----
+    { id: 'outcomes', shelf: 'tests', name: 'Four outcomes', when: 'A test on a crowd: who is found, who is alarmed.',
+      parts: [{ say: 'Of {n} people {ill} are ill.' }, { say: 'The test finds {found} of the ill.' }, { say: 'False alarm: {alarms} of the healthy.' }, TITLE, { say: 'Not ill? Write {illName} and {wellName}', opt: true, late: true }],
+      ask: { n: { kind: 'num' }, ill: { kind: 'num', share: true }, found: { kind: 'num', share: true }, alarms: { kind: 'num', share: true }, title: { opt: true }, illName: { opt: true }, wellName: { opt: true } },
+      eg: { n: '10,000', ill: '20', found: '90%', alarms: '5%', title: 'Four outcomes', illName: 'ill', wellName: 'healthy' },
+      slide: function (v, m) {
+        var p = { n: need(v.n).value, ill: share(v.ill), found: share(v.found), alarms: share(v.alarms), foundText: s(v.found), alarmsText: s(v.alarms), illName: s(v.illName), wellName: s(v.wellName) };
+        X.crowd(p); return scene('P05', v.title, p);
+      },
+      note: function (v, sl, m) {
+        var c = X.crowd(sl.params), all = c.tp + c.fp, big = X.outcomes(Object.assign({ title: sl.title, measure: m }, sl.params)).larger;
+        var t = !all ? 'There is no alarm at all.' : !c.tp ? 'None of the ' + many(all) + ' alarms is true.' : !c.fp ? 'Every alarm is true.' : 'Of ' + many(all) + ' alarms ' + many(c.tp) + ' are true: about 1 in ' + many(Math.round(all / c.tp)) + '.';
+        return t + (big ? ' The dots of the ' + (s(v.illName) || 'ill') + ' are larger, so that they can be seen.' : '');
+      } },
+    { id: 'cutoff', shelf: 'tests', name: 'Cut-off', when: 'A line between two groups, and its two errors.',
+      parts: [{ say: 'False alarms: {alarms} of the healthy' }, { say: 'Missed: {missed} of the ill' }, { say: 'The line is at {cut}', opt: true, late: true }, TITLE, { say: 'Not ill? Write {illName} and {wellName}', opt: true, late: true }],
+      ask: { alarms: { kind: 'num', share: true }, missed: { kind: 'num', share: true }, cut: { opt: true }, title: { opt: true }, illName: { opt: true }, wellName: { opt: true } },
+      eg: { alarms: '5%', missed: '10%', cut: '37.5 °C', title: 'One line, two errors', illName: 'ill', wellName: 'healthy' },
+      slide: function (v) {
+        var a = percent(v.alarms), b = percent(v.missed), t = function (x) { return s(x).replace(/\s*(?:%|per ?cent|procent)$/i, '') + '%'; };
+        return scene('P06', v.title, { alarms: a, missed: b, alarmsText: t(v.alarms), missedText: t(v.missed), cut: s(v.cut), illName: s(v.illName), wellName: s(v.wellName) });
+      },
+      note: function () { return 'The two shares are yours. The shape of the two curves is only drawn, as two equal bells.'; } },
+    { id: 'faroff', shelf: 'tests', name: 'How far off', when: 'Guesses and the truth: the mean miss and the RMSE.',
+      parts: [{ rows: [['guess', 'num'], ['truth', 'num']], min: 3, max: 8 }, TITLE], ask: { title: { opt: true } },
+      eg: { title: 'One big miss', rows: [['11', '10'], ['8', '10'], ['12', '10'], ['7', '10'], ['20', '10']] },
+      slide: function (v) { var p = full(v).map(function (x) { return [need(x.c[0], 'guess').value, need(x.c[1], 'truth').value]; }); X.misses(p); return scene('P07', v.title, { pairs: p }); },
+      note: function (v, sl, m) { return X.faroff({ title: sl.title, pairs: sl.params.pairs, measure: m }).big ? 'The big miss comes last, so one sees what it does. The RMSE squares each miss, so a big one weighs more.' : 'The RMSE squares each miss, so a big one weighs more.'; } },
+    { id: 'wayback', shelf: 'map', name: 'Way back', when: 'A bearing there, and the bearing back.',
+      parts: [{ say: 'The way there: {there} {unit}' }, TITLE], ask: { there: { kind: 'num', keys: [] }, unit: { kind: 'pick', of: ['degrees', 'mils'] }, title: { opt: true } }, eg: { there: '120', unit: 'degrees', title: 'There and back' },
+      slide: function (v) { var b = need(v.there).value; X.back(b, circle(v)); return scene('P08', v.title, { there: b, full: circle(v) }); } },
+    { id: 'compass', shelf: 'map', name: 'Compass', when: 'A compass bearing, corrected to the map\'s north.',
+      parts: [{ say: 'The compass says {compass} {unit}' }, { say: 'Its north is {corr} {side} of the map\'s' }, TITLE],
+      ask: { compass: { kind: 'num', keys: [] }, unit: { kind: 'pick', of: ['degrees', 'mils'] }, corr: { kind: 'num', keys: [] }, side: { kind: 'pick', of: ['east', 'west'] }, title: { opt: true } }, eg: { compass: '61', unit: 'degrees', corr: '6', side: 'east', title: 'Compass and map' },
+      slide: function (v) { var a = need(v.compass).value, b = need(v.corr).value; X.toMap(a, b, v.side, circle(v)); return scene('P09', v.title, { compass: a, corr: b, side: v.side, full: circle(v) }); },
+      note: function () { return 'The correction, and whether it is east or west, stand in the margin of the map.'; } },
+    { id: 'atob', shelf: 'map', name: 'From A to B', when: 'How far and which way, from the map\'s numbers.',
+      parts: [{ say: 'A: east {e1} north {n1}' }, { say: 'B: east {e2} north {n2}' }, { say: 'The map is in {in}' }, { say: 'The bearing in {unit}' }, { say: 'Call them {from} and {to}', opt: true, late: true }, TITLE],
+      ask: { e1: { kind: 'num', keys: [] }, n1: { kind: 'num', keys: [] }, e2: { kind: 'num', keys: [] }, n2: { kind: 'num', keys: [] }, in: { kind: 'pick', of: ['metres', 'kilometres'] }, unit: { kind: 'pick', of: ['degrees', 'mils'] }, from: { opt: true }, to: { opt: true }, title: { opt: true } },
+      eg: { e1: '34500', n1: '21800', e2: '32100', n2: '20300', in: 'metres', unit: 'degrees', from: 'camp', to: 'lake', title: 'How far?' },
+      slide: function (v) {
+        var q = ['e1', 'n1', 'e2', 'n2'].map(function (k) { if (/°/.test(v[k])) throw new Error('"' + s(v[k]) + '" is in degrees. This picture takes the map\'s grid, in metres or kilometres.'); return need(v[k]).value; });
+        var p = { from: [q[0], q[1]], to: [q[2], q[3]], unit: v.in === 'kilometres' ? 1000 : 1, full: circle(v) };
+        X.way(p.from, p.to, p.unit, p.full); if (s(v.from) || s(v.to)) p.names = [s(v.from) || 'A', s(v.to) || 'B'];
+        return scene('P10', v.title, p);
+      } },
 
     { id: 'title', shelf: 'words', name: 'Title', when: 'A few large words.', plain: true,
       parts: [{ say: '{title}' }, { say: '{subtitle}', opt: true }], ask: { title: {}, subtitle: { opt: true } }, eg: { title: 'Who reads the score?', subtitle: 'A film about points' },
@@ -199,7 +253,7 @@
     p.parts.forEach(function (part) {
       if (part.rows) (v.rows || []).forEach(function (c, i) { part.rows.forEach(function (col, j) { out.push({ id: 'rows.' + i + '.' + j, kind: col[1], opt: !!col[2], eg: ((p.eg.rows || [])[i] || [])[j] || '', keys: keysOf({ kind: col[1] }) }); }); });
       else (part.area ? [part.area] : (part.say.match(/\{(\w+)\}/g) || []).map(function (x) { return x.slice(1, -1); })).forEach(function (k) {
-        if (p.ask[k].kind !== 'pick') out.push({ id: k, kind: p.ask[k].kind, opt: !!p.ask[k].opt, eg: p.eg[k] || '', keys: keysOf(p.ask[k]) });
+        if (p.ask[k].kind !== 'pick') out.push({ id: k, kind: p.ask[k].kind, opt: !!p.ask[k].opt, share: !!p.ask[k].share, eg: p.eg[k] || '', keys: keysOf(p.ask[k]) });
       });
     });
     return out;
@@ -241,7 +295,7 @@
       var bad = sl.kind === 'scene' ? Q.check(sl, m) : [];
       if (!p.plain) sl.form = { pic: id, v: kept(id, v) };
       if (sl.kind !== 'scene') bad = F.slideProblems(sl);
-      if (bad.length) out.problem = plainly(bad[0].replace(/^(?:step \d+|background): /, '')); else { out.slide = sl; out.note = p.note ? p.note(v, sl) : ''; }
+      if (bad.length) out.problem = plainly(bad[0].replace(/^(?:step \d+|background): /, '')); else { out.slide = sl; out.note = p.note ? p.note(v, sl, m) : ''; }
     } catch (e) { out.problem = plainly(String(e && e.message || e)); }
     return out;
   }
@@ -308,6 +362,35 @@
     });
     return out;
   }
+  // 0.64: what fits the shelves Tests and Map, only when the text has their words: [{pic, v}], each value as he wrote it.
+  function schemesIn(t, k) {
+    var out = [], parts = t.split(/[.!?](?=\s|$)|\n|;|,(?!\d)|\s(?:and|but|while)\s/i), it = function (id, v) { out.push({ pic: id, v: v }); };
+    var N1 = '(\\d[\\d.,]*\\d|\\d)', pct = function (x) { return s(x).replace(/\s*(?:per ?cent|procent)\w*/i, '%').replace(/\s+%/, '%'); };
+    // The number of the piece that has this word: "finds 90 percent", "49 false alarms".
+    var by = function (re) { for (var i = 0; i < parts.length; i++) if (re.test(parts[i])) { var l = parts[i].match(new RegExp(N1 + '(?:\\s*%|\\s*per ?cent)?', 'gi')); if (l) return pct(re.exec(parts[i]).index > parts[i].indexOf(l[0]) && l.length > 1 ? l[l.length - 1] : l[0]); } return ''; };
+    var alarms = by(/false (?:alarm|positive)/i), missed = by(/\bmiss(?:es|ed)?\b|overlook/i), found = by(/\b(?:finds?|found|catch(?:es)?|caught|detects?|detected)\b/i), x;
+    if (alarms && found && /\btest|screening|scan|detector|filter|model/i.test(t)) {
+      x = new RegExp('\\b(?:of|out of|among)\\s+(?:every\\s+)?' + N1 + '\\s+[^\\d.!?]*?' + N1 + '(?:\\s*%|\\s*per ?cent)?\\s+(?:\\S+\\s+)?(?:is|are|have|has)\\b', 'i').exec(t);
+      if (x && P.num(x[1])) it('outcomes', { n: x[1], ill: pct(x[2]), found: found, alarms: alarms }); else if (k) it('outcomes', { n: k.n, ill: k.k, found: found, alarms: alarms });
+    }
+    if (/%$/.test(alarms) && /%$/.test(missed)) it('cutoff', { alarms: alarms, missed: missed });
+    if (/\bguess|predict|forecast|estimat/i.test(t)) {
+      x = t.split(/[.!?](?=\s|$)|\n|;/).map(function (q) { return (q.match(/(?:^|\s)\d+(?:[.,]\d+)*(?=[\s,]|$)/g) || []).map(s); }).filter(function (q) { return q.length; });
+      if (x.length >= 3 && x.length <= 8 && x.every(function (q) { return q.length === 2; })) it('faroff', { rows: x });
+    }
+    var e = [], n = [], re = new RegExp('(?:^|[\\s(,])(E|N|east|north)(?:ing)?[\\s:=]*' + N1 + '(?![\\d%])', 'gi');
+    while ((x = re.exec(t))) (/^e/i.test(x[1]) ? e : n).push(x[2]);
+    if (e.length === 2 && n.length === 2) it('atob', { e1: e[0], n1: n[0], e2: e[1], n2: n[1] });
+    if (/\bbearing|azimuth|compass|heading\b/i.test(t)) {
+      var turns = [], r2 = new RegExp(N1 + '\\s*(°|degrees?\\b|mils?\\b)', 'gi');
+      while ((x = r2.exec(t))) turns.push({ v: x[1], full: /^m/i.test(x[2]) ? 'mils' : 'degrees' });
+      turns = turns.filter(function (q) { var a = (P.num(q.v) || {}).value; return a !== 360 && a !== 6400; });
+      x = /\b(east|west)\b/i.exec(t);
+      if (turns.length === 2 && x && /north|correct|declination/i.test(t) && turns[0].full === turns[1].full) it('compass', { compass: turns[0].v, corr: turns[1].v, side: x[1].toLowerCase(), unit: turns[0].full });
+      else if (turns.length && /\bback\b|return/i.test(t)) it('wayback', { there: turns[0].v, unit: turns[0].full });
+    }
+    return out;
+  }
   function fits(text, o) {
     o = o || {}; text = s(text);
     var out = [], m = o.measure, t1 = text.replace(/\u00a0/g, ' '), nums = N.counted(t1), pct = nums.filter(function (x) { return /%$/.test(x.num) || /per ?cent|procent/i.test(x.unit); }), ps = text ? pairs(t1) : [], x, l;
@@ -315,6 +398,8 @@
     if (!text) return [];
     var spoken = C.langsIn(t1), idea = spoken.length ? C.ideaOf(t1) : null, auto = F.autoSlide(text, { first: o.first });
     if (idea) add('code:' + idea, { langs: langs('code:' + idea, spoken) });
+    var crowd = /(?:^|[^\p{L}\p{N}.,])(\d[\d.,]*)\s+(?:of|out of|in)\s+(?:every\s+)?(\d{1,3}(?:[ ,.]\d{3})+|\d+)(?![\d%]|[.,]\d)/iu.exec(t1);
+    schemesIn(t1, crowd && { k: crowd[1], n: crowd[2] }).forEach(function (q) { add(q.pic, q.v); });
     var lines = text.split('\n').map(s).filter(function (q) { return q; });
     l = lines.map(function (q) { return /^(\S*\d\S*?)\s*(?::|\s[–-])\s*(.+)$/.exec(q); });          // lines "1969: the Moon"
     if (lines.length >= 2 && l.every(function (q) { return q && !P.num(q[2]); })) add('dates', { rows: l.map(function (q) { return [q[1], q[2]]; }) });
@@ -369,7 +454,8 @@
     else to = free[0] || (takes(b[here]) ? b[here] : null);
     if (!to) return { v: v, ring: ring, last: null };
     if (to.kind === 'list' && has(to)) side = 1;
-    set(v, to.id, side > 0 ? get(v, to.id) + ' ' + tk.w : side < 0 ? tk.w + ' ' + get(v, to.id) : tk.w);
+    var word = to.share && tk.num && !/%$/.test(tk.w) && toks[i + 1] && /^(?:per ?cent|procent)/i.test(toks[i + 1].w) ? tk.w + '%' : tk.w;   // 0.64: "90 percent"
+    set(v, to.id, side > 0 ? get(v, to.id) + ' ' + word : side < 0 ? word + ' ' + get(v, to.id) : word);
     var ti = tidy(id, v, to.id), b2 = blanks(id, ti.v), p2 = b2.map(function (q) { return q.id; }).indexOf(ti.ring), open = function (q) { return !get(ti.v, q.id); }, must = missing(id, ti.v);
     var after = b2.slice(p2 + 1).concat(b2.slice(0, p2)), ringed = after.filter(function (q) { return must.indexOf(q.id) >= 0; })[0] || after.filter(open)[0], stay = b[here].id !== to.id && !get(ti.v, ring) ? ring : null;
     return { v: ti.v, ring: stay || (ringed ? ringed.id : ti.ring), last: { id: ti.ring, lo: side > 0 && last ? last.lo : i, hi: side < 0 ? last.hi : i } };

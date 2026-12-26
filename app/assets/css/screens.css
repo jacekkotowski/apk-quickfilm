@@ -131,8 +131,8 @@ html.picsopen { overflow: hidden; }
 .piccard.on canvas { border-color: #7fb8a4; }
 .piccard.on span { color: #7fb8a4; }
 .piccard span { display: block; padding: 4px 0 2px; }
-.shelves { display: flex; gap: 6px; margin: 14px 0 10px; }
-.shelves button { flex: 1 1 auto; min-height: 40px; padding: 0 4px; border-radius: 10px; font-size: 15px; }
+.shelves { display: flex; flex-wrap: wrap; gap: 6px; margin: 14px 0 10px; }
+.shelves button { flex: 1 1 22%; min-height: 40px; padding: 0 4px; border-radius: 10px; font-size: 15px; }
 .quiet { display: flex; flex-direction: column; gap: 6px; margin-top: 14px; }
 .names { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .names button { min-height: 52px; padding: 4px 10px; border-radius: 10px; font-size: 15px; line-height: 1.25; font-weight: normal; text-align: left; justify-content: flex-start; }
@@ -150,6 +150,7 @@ html.picsopen { overflow: hidden; }
 .sentence.area { line-height: 1.3; }
 .pics .blank { width: auto; max-width: 100%; min-height: 40px; font: 17px/1.3 sans-serif; padding: 6px 8px; border: 1px solid #4a5868; border-radius: 8px; background: #0d1621; color: #e8edf3; scroll-margin: 8px; }
 .pics .sentence.area .blank { display: block; width: 100%; }
+.sentence .blank + .blank { margin-left: 6px; }
 .pics .blank.mono { font-family: monospace; font-size: 15px; white-space: pre; overflow-x: auto; }
 .pics textarea.blank { resize: none; }
 .picshow .small, .picform .bad { font-size: 16px; }

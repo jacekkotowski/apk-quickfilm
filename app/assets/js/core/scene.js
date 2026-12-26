@@ -7,7 +7,7 @@
 (function (root) {
   'use strict';
   var node = typeof module !== 'undefined' && module.exports;
-  var K = node ? require('./kit.js') : root.QFKit, R = node ? require('./recipes.js') : root.QFRecipes, P = node ? require('./plots.js') : root.QFPlots;
+  var K = node ? require('./kit.js') : root.QFKit, R = node ? require('./recipes.js') : root.QFRecipes, P = node ? require('./plots.js') : root.QFPlots, X = node ? require('./schemes.js') : root.QFSchemes;
 
   var MAX_DOTS = 10000;   // T02: one dot a person; 10,000 is the desktop's largest population (scr-accuracy)
   var MAX_MOVING = 3;     // the desktop's rule: at most 3 things move in a step
@@ -216,6 +216,7 @@
   };
   var RECIPE_NAMES = Object.keys(RECIPES);   // Gemini's; the library's plots (0.63) are filled by hand and have no pattern in scene.md
   var PLOTS = { P01: 'bars', P02: 'histogram', P03: 'bubbles', P04: 'curve' };
+  var SCHEMES = { P05: 'outcomes', P06: 'cutoff', P07: 'faroff', P08: 'wayback', P09: 'compass', P10: 'points' };   // 0.64: schemes.js
   // Under a title (one line, or two) the picture starts lower; T02's grid leaves room for its label above the bottom quarter.
   var PLACE = { gridTop: [6.8, 5.6, 5.2], gridBottom: [-3.8, -2.8, -1.95], label: -3.55, row: 0.85, chainTop: [6.2, 4.9, 4.6] };
   function labelLines(t) { return String(t || '').split('\n').map(function (l) { return l.trim(); }).filter(function (l) { return l; }).slice(0, 2); }
@@ -236,9 +237,9 @@
   function peopleHeight(u, label) { return PLACE.gridTop[u] - PLACE.gridBottom[labelLines(label).length]; }
   function build(slide, measure) {
     var p = slide.params || {}, title = String(slide.title || '').trim(), bg = [], steps, u = 0;
-    if (PLOTS[slide.recipe]) {
+    if (PLOTS[slide.recipe] || SCHEMES[slide.recipe]) {
       var q = { title: title, measure: measure }; Object.keys(p).forEach(function (k) { q[k] = p[k]; });
-      return P[PLOTS[slide.recipe]](q);
+      return PLOTS[slide.recipe] ? P[PLOTS[slide.recipe]](q) : X[SCHEMES[slide.recipe]](q);
     }
     if (title) { bg = K.titles(title, measure) || [K.title(title, measure)]; u = bg.length; }
     if (slide.recipe === 'T02') {
@@ -439,6 +440,6 @@
 
   var api = { MAX_DOTS: MAX_DOTS, MAX_MOVING: MAX_MOVING, FORMULAS: FORMULAS, RECIPES: RECIPES, RECIPE_NAMES: RECIPE_NAMES,
     readings: readings, numbersOf: numbersOf, compute: compute, cueProblems: cueProblems, untrue: untrue, build: build, overlaps: overlaps,
-    moving: moving, check: check, proposal: proposal, spread: spread, PLOTS: PLOTS, stepWords: stepWords, pieces: pieces, result: result, writeResult: writeResult };
+    moving: moving, check: check, proposal: proposal, spread: spread, PLOTS: PLOTS, SCHEMES: SCHEMES, stepWords: stepWords, pieces: pieces, result: result, writeResult: writeResult };
   if (node) module.exports = api; else root.QFScene = api;
 })(this);
