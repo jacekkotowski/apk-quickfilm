@@ -319,6 +319,27 @@ public class MixT {
         Films.remove(r60, "f4");
         ok("the only film with that title gets it, and it is not kept twice", Json.str(Json.obj(Json.parse(Made.get(r60, "f3"))), "where").equals("Movies/QuickFilm/Chleb.mp4") && Made.file(r60, "f3").length() == 2
             && !new File(r60, "made/Chleb.mp4").exists(), Made.get(r60, "f3"));
+        // ---------------------------------------------------------------- 0.66: a deleted film leaves nothing in the app
+        File r66 = Files.createTempDirectory("qf-delete").toFile(); new File(r66, "made").mkdirs();
+        for (String f66 : new String[] { "a1", "a2" }) {
+            Films.save(r66, f66, "{\"title\":\"" + f66 + "\",\"cover\":true}");
+            for (String n66 : new String[] { "intro/take1.wav", "intro/take1.raw.wav", "s1/take2.mp4", "s1/slide/step0.png", "s1/depth.png", "music/sound.wav", "music/track", "cover/photo.jpg" }) {
+                File t66 = new File(r66, "films/" + f66 + "/" + n66); t66.getParentFile().mkdirs(); Files.write(t66.toPath(), f66.getBytes());
+            }
+            Films.musicSetName(r66, f66, f66 + ".mp3"); Files.write(Made.file(r66, f66).toPath(), new byte[] { 1 });
+        }
+        Films.setLast(r66, Films.MUSIC, "a1"); Films.setLast(r66, Films.COVER, "a1");
+        String gone66 = Films.remove(r66, "a1");
+        ok("deleting a film deletes its takes, slides, music and the app's copy of the finished film", gone66.equals("ok") && !new File(r66, "films/a1").exists() && !Made.file(r66, "a1").exists() && Films.load(r66, "a1").isEmpty(), gone66);
+        ok("the other film keeps everything", new File(r66, "films/a2/intro/take1.wav").length() == 2 && new File(r66, "films/a2/s1/slide/step0.png").isFile() && Films.musicName(r66, "a2").equals("a2.mp3") && Made.file(r66, "a2").isFile(), Films.list(r66));
+        ok("the music and cover he chose last still come to a new film after their film was deleted", Films.inherit(r66, "a3").equals("music cover") && Films.musicName(r66, "a3").equals("a1.mp3")
+            && new String(Files.readAllBytes(Cover.file(r66, "a3").toPath())).equals("a1") && Films.list(r66).equals("[\"a2\"]"), Films.musicName(r66, "a3") + " " + Films.list(r66));
+        Films.setLast(r66, Films.MUSIC, "a2");
+        ok("music he chose later takes its place, and the old one is not kept", Films.musicName(r66, Films.KEPT).isEmpty() && !Films.musicFile(r66, Films.KEPT).exists() && Films.inherit(r66, "a4").equals("music cover") && Films.musicName(r66, "a4").equals("a2.mp3"), Films.musicName(r66, "a4"));
+        Films.save(r66, "b1", "{\"title\":\"Zur\",\"created\":\"2023-11-01T00:00:00.000Z\"}"); Files.write(new File(r66, "made/Zur.mp4").toPath(), new byte[] { 5 }); Films.remove(r66, "b1");
+        ok("a finished film from before 0.60 goes with its film too", !new File(r66, "made/Zur.mp4").exists() && !Made.file(r66, "b1").exists() && !new File(r66, "films/b1").exists(), Films.list(r66));
+        ok("deleting with a bad id touches nothing", Films.remove(r66, "../made").startsWith("error:") && Films.remove(r66, "").startsWith("error:") && Films.remove(r66, null).startsWith("error:") && Made.file(r66, "a2").isFile(), Films.list(r66));
+
         // ---------------------------------------------------------------- 0.62: a finished film is finished, whatever the gallery says
         class Shelf implements Made.Gallery {
             final java.util.List<String> asked = new java.util.ArrayList<>(); int refuse; String full;

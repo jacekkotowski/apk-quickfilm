@@ -213,7 +213,7 @@ Events (`fn(data)`): `saved` {id, where}; `removed` {id}; `exported` {id, folder
 ## Bridge (MainActivity → Films.java), all return String
 
 `filmSave(id, json)` → path · `filmLoad(id)` → json or `""` · `filmList()` → JSON array of ids ·
-`filmRemove(id)` → `"ok"` · `exportFile(folder, name, text)` → folder path (`""` text deletes the
+`filmRemove(id)` → `"ok"` (0.66: with all the film has in the app; `error:` while it is being made) · `exportFile(folder, name, text)` → folder path (`""` text deletes the
 file; only the three names are allowed). Errors start with `error:`. Files: `<filesDir>/films/<id>.json`,
 `<filesDir>/export/<folder>/`.
 

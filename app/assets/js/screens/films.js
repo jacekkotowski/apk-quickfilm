@@ -33,7 +33,7 @@
       var bar = el('div', 'bar');
       if (confirming === it.id) {
         card.classList.add('swipe');
-        bar.appendChild(el('span', 'red', 'Delete this film for good?'));
+        bar.appendChild(el('span', 'red', 'Delete this film for good? Its recordings and pictures go too. A film in your gallery stays.'));
         bar.appendChild(btn('Yes, delete ' + n, 'danger', function (e) {
           e.stopPropagation();
           try { store.remove(it.id); log('QF film deleted'); } catch (x) { $('err').textContent = 'Cannot delete: ' + x.message; }

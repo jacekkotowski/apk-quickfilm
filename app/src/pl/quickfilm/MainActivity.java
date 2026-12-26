@@ -510,7 +510,10 @@ public class MainActivity extends Activity {
         @JavascriptInterface public String filmSave(String id, String json) { return Films.save(getFilesDir(), id, json); }
         @JavascriptInterface public String filmLoad(String id) { return Films.load(getFilesDir(), id); }
         @JavascriptInterface public String filmList() { return Films.list(getFilesDir()); }
-        @JavascriptInterface public String filmRemove(String id) { return Films.remove(getFilesDir(), id); }
+        @JavascriptInterface public String filmRemove(String id) {
+            if (making != null && makingId.equals(id)) return "error:This film is being made. Wait until it is ready.";   // 0.66: its files are in use
+            return Films.remove(getFilesDir(), id);
+        }
         @JavascriptInterface public String exportFile(String folder, String name, String text) { return Films.exportFile(getFilesDir(), folder, name, text); }
 
         // 0.60: what the page is doing that holds it ("words s1a", "depth s1a", "slides"), "" when it is done: the screen stays

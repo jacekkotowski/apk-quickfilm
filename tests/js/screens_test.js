@@ -255,7 +255,7 @@ async function main() {
   check('a short swipe right on a film springs back and asks nothing', (await texts()).indexOf('Yes, delete 1') < 0 && /films\.html/.test(await js('location.href')), await js('location.href'));
   const fred = await finger('#list .card', 200, 0, function () { return js('getComputedStyle(document.querySelector("#list .card")).boxShadow'); });
   check('swiping a film right makes it glow red', /rgba?\(255, 4\d, 9\d/.test(fred), fred);
-  check('a long swipe right on a film asks before deleting it', (await texts()).indexOf('Yes, delete 1') >= 0 && /Delete this film for good/.test(await txt('#list')) && /films\.html/.test(await js('location.href')));
+  check('a long swipe right on a film asks before deleting it', (await texts()).indexOf('Yes, delete 1') >= 0 && /Delete this film for good\? Its recordings and pictures go too\. A film in your gallery stays\./.test(await txt('#list')) && /films\.html/.test(await js('location.href')));
   await tap('Keep 1');
   check('still there after Keep', /Zażółć film/.test(await txt('#list')) && (await texts()).indexOf('Yes, delete 1') < 0);
   await finger('#list .card', 200, 0);

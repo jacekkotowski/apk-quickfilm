@@ -448,6 +448,22 @@ if [ -n "$WPID" ] && adb forward tcp:9333 localabstract:webview_devtools_remote_
   timeout 600 python3 tests/kit_frames.py 9333 || echo "kit_frames: no measurement"
   adb forward --remove tcp:9333 > /dev/null 2>&1
 else echo "kit_frames: the WebView's DevTools socket was not forwarded (pid ${WPID:-none})"; fi
+# 0.66: a film deleted by finger takes its takes, slides and the app's finished copy with it; the gallery keeps its film.
+F=/data/data/pl.quickfilm/files
+no_leftovers() {
+  local p n before after left
+  before=$(adb shell "ls $F/films/*.json | wc -l" | tr -d '\r'); n=$(adb shell "ls /sdcard/Movies/QuickFilm | wc -l" | tr -d '\r')
+  echo "Before the delete: $before films, $(adb shell "du -sk $F/films $F/made" | tr -d '\r' | awk '{ s += $1 } END { print s }') kB"
+  p=$(find_text "Untitled film"); [ -n "$p" ] || { echo "No film's card to delete on the screen"; return 1; }
+  adb shell input swipe $(( W / 8 )) ${p#* } $(( W * 7 / 8 )) ${p#* } 500; sleep 2
+  tap_text "Yes, delete 1" || return 1
+  wait_log "QF film deleted" 20 || { echo "The film was not deleted"; return 1; }
+  after=$(adb shell "ls $F/films/*.json 2> /dev/null | wc -l" | tr -d '\r')
+  left=$(adb shell "cd $F; for d in films/*/ made/*.mp4; do [ -e \$d ] || continue; b=\$(basename \$d .mp4); [ \$b = kept ] || [ -f films/\$b.json ] || echo \$d; done" | tr -d '\r')
+  echo "After it: $after films, $(adb shell "du -sk $F/films $F/made" | tr -d '\r' | awk '{ s += $1 } END { print s }') kB; left behind: ${left:-nothing}"
+  [ "$after" = $(( before - 1 )) ] && [ -z "$left" ] && [ "$(adb shell "ls /sdcard/Movies/QuickFilm | wc -l" | tr -d '\r')" = "$n" ]
+}
+no_leftovers || { echo "Deleting a film: not as it should be"; rc=1; }
 adb logcat -d > logcat.txt
 grep "QF " logcat.txt | head -60
 # Only the app's own crash counts (Android writes "Process: pl.quickfilm" under it). 0.39's run, both tries: the

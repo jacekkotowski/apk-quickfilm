@@ -61,7 +61,7 @@
     }
 
     function remove(id) {
-      if (android) { var r = android.filmRemove(id); if (bridgeError(r)) throw new Error(r); }
+      if (android) { var r = android.filmRemove(id); if (bridgeError(r)) throw new Error(r.slice(6)); }
       else if (storage) storage.removeItem(key(id));
       emit('removed', { id: id });
     }

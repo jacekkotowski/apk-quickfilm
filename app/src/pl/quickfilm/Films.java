@@ -139,10 +139,13 @@ public final class Films {
     // last-music.txt / last-cover.txt hold that film's id; "-" when his last word was No music / No cover. ----
 
     static final String MUSIC = "music", COVER = "cover";
+    /** 0.66: films/kept/ holds the last music and cover of a film that was deleted; no kept.json, so it is no film. */
+    static final String KEPT = "kept";
 
     /** Remembers his choice: this film's music or cover (id), or none (id null). */
     public static void setLast(File root, String what, String id) throws IOException {
         write(new File(root, "last-" + what + ".txt"), safeId(id) == null ? "-" : id);
+        if (!KEPT.equals(id)) erase(kept(root, what, KEPT).getParentFile());   // 0.66: chosen anew, the kept one is not needed
     }
 
     private static File kept(File root, String what, String id) {
@@ -192,12 +195,34 @@ public final class Films {
         return got.toString();
     }
 
-    /** Deletes films/<id>.json. "ok" also when it was not there. */
+    /** Deletes a file, or a folder with all in it. False when something of it stays. */
+    private static boolean erase(File f) {
+        File[] in = f.listFiles();
+        if (in != null) for (File x : in) erase(x);
+        return !f.exists() || f.delete();
+    }
+
+    /**
+     * Deletes a film with all it has in the app (0.66; before, only its text went): films/<id>/ (takes, slides, photos, music),
+     * the app's copy of the finished film, and films/<id>.json last, so that a delete that fails leaves the film in the list
+     * to be deleted again. The film in the gallery is his and stays. The last music and cover he chose move to films/kept/,
+     * for the next new film. "ok" also when there was no film.
+     */
     public static String remove(File root, String id) {
         String n = safeId(id);
         if (n == null) return "error:bad id";
-        File f = new File(new File(root, "films"), n + ".json");
-        if (f.exists() && !f.delete()) return "error:cannot delete";
+        File films = new File(root, "films"), f = new File(films, n + ".json");
+        if (f.isFile()) Made.get(root, n);   // a finished film from before 0.60 still has its title's name: it becomes this film's
+        for (String what : new String[] { MUSIC, COVER }) {
+            if (!n.equals(last(root, what))) continue;
+            // moved, not copied: he deletes a film when the phone is full. If it fails the next film starts without it, no more.
+            File to = kept(root, what, KEPT), dir = to.getParentFile();
+            String name = musicName(root, n);
+            erase(dir);
+            if (!dir.mkdirs() || !kept(root, what, n).renameTo(to)) continue;
+            try { if (MUSIC.equals(what)) musicSetName(root, KEPT, name); setLast(root, what, KEPT); } catch (IOException ignored) {}
+        }
+        if (!erase(new File(films, n)) || !erase(Made.file(root, n)) || !erase(f)) return "error:cannot delete all of it";
         return "ok";
     }
 
