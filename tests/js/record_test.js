@@ -10,8 +10,13 @@ require('./browser.js').run('record_test', async function (p) {
   check('at 105 words a minute, 105 words 1000 px high scroll 1000 px in 60 s', Math.abs(P.scrollSpeed(new Array(106).join('w '), 105, 1000) - 1000 / 60) < 1e-9);
   check('the speed counts words in any alphabet (Zażółć gęślą jaźń is 3 words)', Math.abs(P.scrollSpeed('Zażółć gęślą jaźń', 60, 300) - 100) < 1e-9);
   check('slower and faster move in steps of 10 and stay between 40 and 260', P.nudge(105, -10) === 95 && P.nudge(45, -10) === 40 && P.nudge(255, 10) === 260);
-  check('the intro and the outro are filmed with the front camera', P.cameraFor('intro', 'none') === 'front' && P.cameraFor('outro', 'back') === 'front');
-  check('a middle section is voice only unless a camera is chosen', P.cameraFor('middle', undefined) === 'none' && P.cameraFor('middle', 'back') === 'back' && P.cameraFor('middle', 'front') === 'front');
+  const bare = { kind: 'middle' }, pic = { kind: 'middle', slide: { kind: 'title' } }, voice = { camera: 'none', counts: true };
+  check('a section without a picture he chose is filmed with the front camera, whatever its place', ['intro', 'middle', 'outro'].every(function (k) { return P.cameraOf({ kind: k }, null, null) === 'front'; }) && P.cameraOf({ kind: 'middle', fill: {} }, null, null) === 'front');
+  check('a slide or photo he chose is shown over his voice, also when the take was filmed', P.cameraOf(pic, null, null) === 'none' && P.cameraOf({ photo: {} }, null, { camera: 'front', counts: true }) === 'none');
+  check('a section already recorded stays as it was recorded', P.cameraOf(bare, null, voice) === 'none' && P.cameraOf(bare, null, { camera: 'back', counts: true }) === 'back');
+  check('a voice take that no longer counts does not keep him out of the picture', P.cameraOf(bare, null, { camera: 'none', counts: false }) === 'front');
+  check('a voice take is no take for a section that shows him; a filmed one is for a picture', P.noPicture('front', voice) && !P.noPicture('none', voice) && !P.noPicture('none', { camera: 'front' }) && !P.noPicture('front', { camera: 'back' }) && !P.noPicture('front', null));
+  check('his own choice of the camera comes before all that', P.cameraOf(bare, 'none', null) === 'none' && P.cameraOf(pic, 'back', voice) === 'back' && P.cameraOf(bare, 'nonsense', null) === 'front');
 
   await p.before(require('./phone.js'));
   const put = function (id, sections) {

@@ -85,11 +85,11 @@
   });
   // ---- 0.59: "Section 1 split. Undo" for UNDO_MS, gone with the next change ----
   var UNDO_MS = 10000, undoing = false, toastTimer = null;
-  function toast(text, before, act) {
+  function toast(text, before, act, back) {
     var box = $('toast'); clearTimeout(toastTimer); box.textContent = ''; box.hidden = !text;
     if (!text) return;
     box.appendChild(el('span', '', text));
-    if (before) box.appendChild(btn('Undo', '', function () { try { film = F.fromJSON(before); toast(); touchDirty(); renderSections(); ok(); log('QF undo'); } catch (e) { fail(e); } }));
+    if (before) box.appendChild(btn('Undo', '', function () { try { film = F.fromJSON(before); if (back) back(); toast(); touchDirty(); renderSections(); ok(); log('QF undo'); } catch (e) { fail(e); } }));
     if (act) box.appendChild(btn(act.text, '', function () { toast(); act.fn(); }));
     toastTimer = setTimeout(function () { toast(); }, UNDO_MS);
   }
@@ -112,7 +112,7 @@
       try {
         var before = F.toJSON(film), name = F.label(film, i), s = film.sections[i], at = F.splitSection(film, i, ta.selectionStart, newestTake);
         if (at < 0) { hint.textContent = 'First tap in the text where the new section should begin.'; return; }
-        try { if (s.kind === 'middle') localStorage.setItem(P.cameraKey(film.id, film.sections[at].key), cameraOf(s)); } catch (x) {}
+        try { var c = localStorage.getItem(P.cameraKey(film.id, s.key)); if (c && !P.pictured(s)) localStorage.setItem(P.cameraKey(film.id, film.sections[at].key), c); } catch (x) {}
         log('QF split ' + i); changed((s.kind === 'middle' ? 'Section ' : '') + name + ' split in two.' + redoNote(s), before);
       } catch (e) { fail(e); }
     });
@@ -169,10 +169,8 @@
       bar.className = 'bar ctl';
       card.appendChild(bar);
       card.appendChild(staleRow(i));
-      if (i > 0 && i < n - 1) {
-        bar.appendChild(cameraOf(s) === 'none' ? slideHead(i) : el('span', 'slidekind', P.CAMERA_NAME[cameraOf(s)]));   // a camera section shows its own picture
-        fingers(card, head, i, bar);   // 0.32: move by the header, swipe right to remove
-      }
+      bar.appendChild(slideHead(i));   // 0.68: every section says what the film shows: his face, or its picture
+      fingers(card, head, i, bar);   // 0.32: move by the header, swipe right to remove
       box.appendChild(card);
       areas.push(ta); cards.push(card); counts.push(cnt); overs.push(ov);
       grow(ta); takeStat(i); slideStat(i);
@@ -213,35 +211,42 @@
   // A section's text box is as tall as its text (at least the stylesheet's 64 px), so short sections take little room.
   function grow(ta) { ta.style.height = 'auto'; if (ta.scrollHeight) ta.style.height = (ta.scrollHeight + 2) + 'px'; }
   // ---- record (step 2): one Record button per section, and its takes as the phone has them ----
+  var filmed = {};  // section key -> the camera of its take in use ("none" = his voice only)
   var picks = {};   // section key -> its take in use ("take2", '' none), read when the sections are drawn: typing asks the phone nothing
   function phoneTakes() { return !!(window.Android && window.Android.takeList); }
   function readTakes() {
-    picks = {};
+    picks = {}; filmed = {};
     if (phoneTakes()) film.sections.forEach(function (s) {
-      try { var t = JSON.parse(window.Android.takeList(film.id, s.key)); picks[s.key] = t.takes.length ? String(t.pick || t.takes[0].name) : ''; } catch (e) { picks[s.key] = ''; }
+      try { var t = JSON.parse(window.Android.takeList(film.id, s.key)); picks[s.key] = t.takes.length ? String(t.pick || t.takes[0].name) : '';
+        t.takes.forEach(function (k) { if (k.name === picks[s.key]) filmed[s.key] = (k.info || {}).camera; }); } catch (e) { picks[s.key] = ''; }
     });
   }
   function takeNo(s) { return Number((picks[s.key] || '').slice(4)) || 0; }
   // The take in use ("take2"), '' when the section has none, when it holds other words (0.60: his text changed after it; a
   // split or a join: 0.59), or without the phone.
-  function takesOf(s) { return takeNo(s) && !F.needsRedo(s, takeNo(s)) ? picks[s.key] : ''; }
+  function takesOf(s) { var t = used(s); return t && t.counts && !P.noPicture(cameraOf(s), t) ? picks[s.key] : ''; }
+  function used(s) { var n = takeNo(s); return n ? { camera: filmed[s.key], counts: !F.needsRedo(s, n) } : null; }
   // "✓ take 2", "not recorded", or, 0.60, the line under the row: "The text changed after take 2." and his way out: "Keep 3 as recorded".
   function takeStat(i) {
     var s = film.sections[i], st = $('takestat-' + i), row = $('stale-' + i), n = takeNo(s), good = !!takesOf(s);
     var off = !n || F.brokenOff(s, n);   // 0.61: no take that he ended himself
     if (st) { st.textContent = !phoneTakes() ? '' : good ? '✓ take ' + n : off ? 'not recorded' : ''; st.className = 'takestat' + (good ? ' done' : ''); st.disabled = !n; }
-    if (row) { row.hidden = off || good; row.firstChild.textContent = 'The text changed after take ' + n + '.'; }
+    if (row) { row.hidden = off || good; row.firstChild.textContent = !off && !F.needsRedo(s, n) ? 'Take ' + n + ' is only your voice.' : 'The text changed after take ' + n + '.'; }
   }
   function staleRow(i) {
     var row = el('div', 'bar stale'); row.id = 'stale-' + i; row.hidden = true;
     row.appendChild(el('span'));
     row.appendChild(btn('Keep ' + F.label(film, i) + ' as recorded', 'alt', function () {
-      var s = film.sections[i]; F.heard(s, takeNo(s)); touchDirty(); takeStat(i); log('QF take kept ' + s.key + ' ' + takeNo(s));
+      var s = film.sections[i]; F.heard(s, takeNo(s));
+      if (P.noPicture(cameraOf(s), used(s))) try { localStorage.setItem(P.cameraKey(film.id, s.key), 'none'); } catch (e) {}
+      touchDirty(); takeStat(i); slideStat(i); log('QF take kept ' + s.key + ' ' + takeNo(s));
     }));
     return row;
   }
-  // The camera of a middle section (the same stored choice as on the record page): None is voice only.
-  function cameraOf(s) { var c = 'none'; try { c = localStorage.getItem(P.cameraKey(film.id, s.key)) || 'none'; } catch (e) {} return P.cameraFor(s.kind, c); }
+  // The camera of a section, by the same rule as on the record page (prompter.js): 'none' = the film shows its picture.
+  function cameraOf(s) { var c = null; try { c = localStorage.getItem(P.cameraKey(film.id, s.key)); } catch (e) {} return P.cameraOf(s, c, used(s)); }
+  // 0.68: he has just chosen what the film shows here, so an older choice of a camera no longer holds.
+  function repictured(s) { try { localStorage.removeItem(P.cameraKey(film.id, s.key)); } catch (e) {} }
   // The reading screen (record.js): everything that still needs a take (&read=1), one section (&key=K), its takes (&takes=1).
   function openReading(what) {
     try {
@@ -267,18 +272,19 @@
     var s = film.sections[i], st = $('slidestat-' + i), th = $('slidethumb-' + i);
     if (!st || !s) return;
     var o = F.slideOf(s, film), w = s.fill ? L.read({ form: s.fill }) : null, n = w ? L.missing(w.pic, w.v).length : 0, r = previews[s.key];
-    st.textContent = w ? (n ? n + (n === 1 ? ' blank' : ' blanks') : 'not ready') : s.photo ? 'Photo' : o.slide ? L.nameOf(o.slide) : 'No slide';
+    var cam = cameraOf(s);
+    st.textContent = w ? (n ? n + (n === 1 ? ' blank' : ' blanks') : 'not ready') : cam !== 'none' ? (cam === 'front' ? 'Your face' : 'Back camera') : s.photo ? 'Photo' : o.slide ? L.nameOf(o.slide) : 'No slide';
     st.className = 'slidekind' + (w ? ' todo' : '');
     st.title = w ? L.pic(w.pic).name + ' is not filled in yet' : o.auto && o.slide ? 'Picked from your text' : '';
     th.textContent = '';
-    if (r && r.pngs.length) { var im = el('img', r.columns ? 'thumb board' : 'thumb'); im.src = r.pngs[r.pngs.length - 1]; im.alt = ''; th.appendChild(im); } else th.appendChild(el('span', 'none'));
+    if (cam === 'none' && r && r.pngs.length) { var im = el('img', r.columns ? 'thumb board' : 'thumb'); im.src = r.pngs[r.pngs.length - 1]; im.alt = ''; th.appendChild(im); } else if (cam === 'none') th.appendChild(el('span', 'none'));
   }
   function topBar() { var t = $('top'); return t ? Math.ceil(t.getBoundingClientRect().height) : 0; }
   function slideHead(i) {
     var head = el('span', 'slideopen'), stat = el('span', 'slidekind'), thumb = el('span', 'slidethumb');
     stat.id = 'slidestat-' + i; thumb.id = 'slidethumb-' + i;
-    head.appendChild(btn('Slide ' + F.label(film, i), 'alt', function () { pics.open(i); }));
-    [stat, thumb].forEach(function (e) { e.addEventListener('click', function () { pics.open(i); }); head.appendChild(e); });
+    head.appendChild(btn('Slide ' + F.label(film, i), 'alt', function () { openPics(i); }));
+    [stat, thumb].forEach(function (e) { e.addEventListener('click', function () { openPics(i); }); head.appendChild(e); });
     return head;
   }
   // ---- photo (0.21): a voice section may show a photo, moved as on the desktop (Moves.java). The phone copies the picked or
@@ -286,10 +292,14 @@
   // 0.63: the section shows it once the phone has it; choosing and the move are in the pictures. ----
   var MOVE_NAME = { auto: 'Auto', push_in: 'Push in', pull_out: 'Pull out', pan_left: 'Pan left', pan_right: 'Pan right', tilt_up: 'Tilt up',
     tilt_down: 'Tilt down', drift_left: 'Drift left', drift_right: 'Drift right', rise: 'Rise (a tall photo)', static: 'Static' };
+  var camWas = null;    // the camera he had chosen for the section when he opened its pictures (Undo puts it back)
+  function openPics(i, id) { try { camWas = localStorage.getItem(P.cameraKey(film.id, film.sections[i].key)); } catch (e) {} pics.open(i, id); }
   var photoSeen = {};   // key -> a number that changes when the phone kept a new photo (the picture is read again)
   var pics = window.QFPictures.make({
     box: $('pics'), behind: [document.querySelector('.wrap'), $('dock')], film: function () { return film; }, log: log,
-    changed: function () { touchDirty(); },
+    changed: function () { var s = film.sections[pics.at()]; if (s) repictured(s); touchDirty(); },
+    face: function (s) { return cameraOf(s) !== 'none'; },
+    filmAs: function (s, c) { try { localStorage.setItem(P.cameraKey(film.id, s.key), c); } catch (e) {} },   // 0.68: 'front' = him, 'none' = not him
     // 0.65: ☢️ Fill it for me; '' = asked, else why not. The answer goes to pics.onFill.
     ask: function (json) {
       if (!window.Android || !window.Android.geminiAsk) return 'AI help needs the phone.';
@@ -301,7 +311,8 @@
     toast: function (text, go) { toast(text, null, go ? { text: 'See it', fn: go } : undefined); },
     closed: function (i, text, before) {
       slideStat(i); placeholderOf(areas[i], i); refreshNumbers(); takeStat(i); tally();
-      if (text) toast(text, before);
+      var key = P.cameraKey(film.id, film.sections[i].key), c = camWas;
+      if (text) toast(text, before, undefined, function () { try { if (c) localStorage.setItem(key, c); else localStorage.removeItem(key); } catch (e) {} });
     },
     photo: {
       moves: MOVE_NAME,
@@ -352,7 +363,7 @@
     }
     if (i < 0) return;
     if (ev.t === 'set') {
-      photoSeen[ev.key] = (photoSeen[ev.key] || 0) + 1; F.setPhoto(film, i, film.sections[i].photo || { move: 'auto' }); touchDirty();
+      photoSeen[ev.key] = (photoSeen[ev.key] || 0) + 1; F.setPhoto(film, i, film.sections[i].photo || { move: 'auto' }); repictured(film.sections[i]); touchDirty();
       slideStat(i); pics.onPhoto(i, ''); log('QF photo kept ' + ev.key + ' ' + ev.w + 'x' + ev.h);
     } else if (ev.t === 'error') {
       var why = 'The photo was not kept: ' + (ev.message || 'unknown error');
@@ -367,7 +378,7 @@
   function drawOne(i) {
     var s = film.sections[i], o = F.slideOf(s, film), sl = o.slide, br = window.Android && window.Android.savePng ? window.Android : null;
     // 0.28: a picked slide (Auto) only for a voice section; a camera section shows his face.
-    if (o.auto && cameraOf(s) !== 'none') sl = null;
+    if (cameraOf(s) !== 'none') sl = null;
     // A code board's pan and the steps of a picture he filled are timed by his own words, so his text is part of what was drawn.
     var ready = !!sl && S.KINDS.indexOf(sl.kind) >= 0 && !F.slideProblems(sl).length, sig = ready ? JSON.stringify(sl) + (sl.kind === 'code' || sl.form ? '|' + s.text : '') : '';
     if (drawn[s.key] === sig) return Promise.resolve();
@@ -420,7 +431,7 @@
         if (clientY < EDGE) window.scrollBy(0, -12); else if (clientY > window.innerHeight - EDGE) window.scrollBy(0, 12);
         var dy = clientY - y0 + window.scrollY - s0, centre = mids[i] + dy, h = card.offsetHeight + gapPx;
         target = i;
-        for (var k = 1; k < cards.length - 1; k++) {
+        for (var k = 0; k < cards.length; k++) {   // 0.68: also before the intro and behind the outro
           if (k < i && centre < mids[k]) target = Math.min(target, k);
           if (k > i && centre > mids[k]) target = Math.max(target, k);
         }
@@ -442,7 +453,7 @@
         var dx = ev.clientX - x0, dy = ev.clientY - y0;
         if (!mode) {
           if (Math.abs(dx) < LOCK && Math.abs(dy) < LOCK) return;
-          mode = Math.abs(dy) >= Math.abs(dx) ? 'drag' : dx > 0 ? 'swipe' : 'none';
+          mode = Math.abs(dy) >= Math.abs(dx) ? 'drag' : dx > 0 && film.sections[i].kind === 'middle' ? 'swipe' : 'none';
           if (mode === 'drag') startDrag();
         }
         if (mode === 'drag') dragTo(ev.clientY);
@@ -453,7 +464,7 @@
         head.removeEventListener('pointermove', move); head.removeEventListener('pointerup', up); head.removeEventListener('pointercancel', up);
         if (mode === 'drag') {
           clear();
-          if (target !== i) { try { F.moveSection(film, i, target); touchDirty(); renderSections(); ok(); } catch (x) { fail(x); } }
+          if (target !== i) moveTo(i, target);
         } else if (mode === 'swipe') {
           if (dxNow < w * SWIPE_ASK) { card.classList.add('moving'); clear(); return; }
           if (film.sections.length - 2 < 2) { card.classList.add('moving'); clear(); fail('A film keeps at least one middle section, so this one cannot be removed.'); return; }
@@ -462,6 +473,18 @@
       }
       head.addEventListener('pointermove', move); head.addEventListener('pointerup', up); head.addEventListener('pointercancel', up);
     });
+  }
+  // 0.68: a new first section is the intro, a new last one the outro; the page says so, with Undo.
+  function moveTo(i, to) {
+    try {
+      var before = F.toJSON(film), n = film.sections.length - 1, a = film.sections[0], z = film.sections[n], was = {};
+      film.sections.forEach(function (s, k) { was[s.key] = s.kind === 'middle' ? 'Section ' + k : 'The old ' + s.kind; });
+      F.moveSection(film, i, to); log('QF move ' + i + ' ' + to);
+      var first = film.sections[0], end = film.sections[n], says = [];
+      if (first !== a) says.push(was[first.key] + ' is now the intro.');
+      if (end !== z) says.push(was[end.key] + ' is now the outro.');
+      if (says.length) changed(says.join(' '), before); else { touchDirty(); renderSections(); ok(); }
+    } catch (x) { fail(x); }
   }
   function doRemove(i) { try { F.removeSection(film, i); touchDirty(); renderSections(); ok(); } catch (e) { fail(e); } }
   function askRemove(i, bar) {
@@ -654,10 +677,10 @@
     // 0.56: a slide not drawn (a false one, say) shows the text card, as its message says; the film is made and names it.
     film.sections.forEach(function (s, i) {   // 0.63
       var w = s.fill ? L.read({ form: s.fill }) : null, o = F.slideOf(s, film).slide;
-      if (w && cameraOf(s) === 'none') depthNotes.push('Section ' + F.label(film, i) + ': ' + L.pic(w.pic).name + ' is not filled in yet, so the film shows ' + (s.photo ? 'your photo' : o ? L.nameOf(o) : 'only your words') + '.');
+      if (w) depthNotes.push('Section ' + F.label(film, i) + ': ' + L.pic(w.pic).name + ' is not filled in yet, so the film shows ' + (cameraOf(s) !== 'none' ? 'you' : s.photo ? 'your photo' : o ? L.nameOf(o) : 'only your words') + '.');
     });
     drawSlides().catch(function (e) { depthNotes.push(String(e && e.message || e)); }).then(depthPhotos).then(timeWords).then(function () {
-      var secs = film.sections.map(function (s, i) { return { kind: s.kind, key: s.key, label: F.label(film, i), text: F.spoken(s), photo: s.photo ? s.photo.move : '' }; });
+      var secs = film.sections.map(function (s, i) { return { kind: s.kind, key: s.key, label: F.label(film, i), text: F.spoken(s), photo: s.photo ? s.photo.move : '', voice: cameraOf(s) === 'none' }; });   // 0.68: voice = its picture over the voice, also of a filmed take
       if (film.cover) secs.unshift({ kind: 'cover', key: F.COVER_KEY, label: 'Cover', text: '', photo: '' });   // 0.25: the opening card
       // 0.60: the notes go with the film (made.json), so they are there when he opens it another day.
       var r = String(window.Android.filmMake(film.id, film.title, JSON.stringify(secs), JSON.stringify(depthNotes)));
@@ -804,7 +827,7 @@
     if (pics.at() !== i || !$('codeai-' + i)) {
       if (e.t === 'error') { toast('☢️ Code for slide ' + F.label(film, i) + ': ' + e.message); return; }
       codeCame = { key: film.sections[i].key, e: e };
-      toast('☢️ Code for slide ' + F.label(film, i) + ' is here.', null, { text: 'See it', fn: function () { pics.open(i, 'code'); } }); return;
+      toast('☢️ Code for slide ' + F.label(film, i) + ' is here.', null, { text: 'See it', fn: function () { openPics(i, 'code'); } }); return;
     }
     codeCame = null;
     if (e.t === 'error') { codeMsg(i, e.message, 'bad'); return; }
@@ -852,7 +875,7 @@
     if (prop.problems.length) out.appendChild(el('div', 'small bad', prop.problems.join(' ') + ' Not accepted as it is: Reject, or ask again.'));
     var bar = el('div', 'bar');
     var acc = btn('Accept code ' + name, '', function () {
-      try { F.setSlide(film, i, prop.slide); touchDirty(); pics.again(); ok(); log('QF gemini accepted columns'); } catch (e) { fail(e); }
+      try { F.setSlide(film, i, prop.slide); repictured(film.sections[i]); touchDirty(); pics.again(); ok(); log('QF gemini accepted columns'); } catch (e) { fail(e); }
     });
     acc.disabled = prop.problems.length > 0;
     bar.appendChild(acc);
@@ -896,7 +919,6 @@
       var i = Number(spec.id);
       if (!(i >= 1 && i <= film.sections.length - 2) || String(i) !== String(spec.id)) return;
       var s = film.sections[i], name = F.label(film, i), prop = Q.proposal(spec, s.text, measure, film.sections.map(function (x) { return x.text || ''; }).join('\n')), card = el('div', 'card');
-      if (cameraOf(s) !== 'none') { prop.problems.unshift('This section shows your camera, so it has no slide.'); }
       card.id = 'slideai-' + i; shown++;
       card.appendChild(el('b', '', 'Slide ' + name + (prop.slide ? ': ' + prop.slide.recipe + ', ' + Q.RECIPES[prop.slide.recipe].name : '')));
       if (spec.idea) card.appendChild(el('div', 'small', 'Idea: ' + oneLine(spec.idea)));
@@ -906,7 +928,7 @@
       var bar = el('div', 'bar');
       var acc = btn('Accept slide ' + name, '', function () {
         try {
-          F.setSlide(film, i, prop.slide); touchDirty(); renderSections(); ok();
+          F.setSlide(film, i, prop.slide); repictured(film.sections[i]); touchDirty(); renderSections(); ok();
           card.textContent = ''; card.appendChild(el('div', 'small', 'Accepted: slide ' + name + ' is now this picture.')); log('QF gemini accepted scene ' + name);
         } catch (e) { fail(e); }
       });

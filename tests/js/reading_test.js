@@ -23,7 +23,9 @@ require('./browser.js').run('reading_test', async function (p) {
   const film = function (id, texts, more) {
     const f = { version: 1, id: id, title: 'Heads', length: 60, rate: 2.14, created: 'x', updated: 'x', sections: texts.map(function (t, i) {
       return Object.assign({ kind: i === 0 ? 'intro' : i === texts.length - 1 ? 'outro' : 'middle', key: i === 0 ? 'intro' : i === texts.length - 1 ? 'outro' : 's' + i, text: t }, (more || {})[i]); }) };
-    return js('sessionStorage.setItem("film.' + id + '",' + JSON.stringify(JSON.stringify(f)) + ')');
+    // Voice-only middle parts, by his choice: they are read on the same microphone. (d1, below, has the default: his face.)
+    return js('sessionStorage.setItem("film.' + id + '",' + JSON.stringify(JSON.stringify(f)) + ');' + JSON.stringify(id === 'd1' ? [] : f.sections.slice(1, -1).map(function (s) { return s.key; }))
+      + '.forEach(function(k){localStorage.setItem("qf.rec.cam.' + id + '."+k,"none")})');
   };
   const clean = function () { return js('["takes","picks","qf.read"].forEach(function(k){sessionStorage.removeItem(k)})'); };
   const calls = function () { return js('__calls.splice(0).join(",")'); };
@@ -167,6 +169,31 @@ require('./browser.js').run('reading_test', async function (p) {
   check('the last sound of one part does not move the words of the next', (await p.txt('#words')).indexOf('word word') === 0 && (await js('QFRecordPage.y()')) === w3, [w3, await js('QFRecordPage.y()')]);
   await level({ seconds: 0.4 }); await p.sleep(300);
   check('they move with his first word of it', (await js('QFRecordPage.y()')) < w3 - 3, [w3, await js('QFRecordPage.y()')]);
+
+  // ---- 0.68: his face unless he chose a picture ----
+  await clean(); await js('window.__saveMs=30');
+  await film('d1', ['One.', 'Two.', 'Three.', 'Four.', 'Five.'], [{}, {}, { slide: { kind: 'points', points: ['a', 'b'] } }, {}, {}]);
+  await p.go('write.html?id=d1');
+  const says = function () { return js('[0,1,2,3,4].map(function(i){return document.getElementById("slidestat-"+i).textContent}).join()'); };
+  check('before anything is recorded the page says what each section will show', (await says()) === 'Your face,Your face,Points,Your face,Your face', await says());
+  await p.tap('● Read it out loud'); await until('window.QFRecordPage'); await state('rec');
+  const cams = [await js('QFRecordPage.cam()')];
+  for (let k = 0; k < 4; k++) { await p.sleep(650); await p.tap('Next part ›'); await p.sleep(80); await state('rec'); cams.push(await js('QFRecordPage.cam()')); }
+  check('read in one go, every part films him but the one with his slide', cams.join() === 'front,front,none,front,front', cams);
+  await p.sleep(650); await p.tap('Done'); await p.arrived('write.html'); await until('document.getElementById("recd").textContent==="5 of 5 recorded"');
+  check('all five count', (await p.txt('#recd')) === '5 of 5 recorded', await p.txt('#recd'));
+  await js('window.Android.filmMake=function(id,t,s){window.__secs=JSON.parse(s);return "started"};document.getElementById("b-make").click()'); await until('window.__secs');
+  check('the film is told which section shows its picture and not him', (await js('__secs.map(function(s){return s.voice}).join()')) === 'false,false,true,false,false', await js('__secs'));
+  await p.go('write.html?id=d1'); await p.tap('Slide 1'); await js('[].filter.call(document.querySelectorAll(".quiet button"),function(b){return /^No picture/.test(b.textContent)})[0].click()'); await p.sleep(80);
+  check('"No picture, only my words" is his word against his face, and the filmed take still counts for its voice', (await p.txt('#slidestat-1')) === 'No slide' && (await p.txt('#recd')) === '5 of 5 recorded', await p.txt('#slidestat-1'));
+  await p.tap('Undo');
+  check('Undo brings his face back', (await p.txt('#slidestat-1')) === 'Your face', await p.txt('#slidestat-1'));
+  // The fault of 0.67: recorded as voice only, then set to the front camera, it still said "✓ take 1".
+  await js('sessionStorage.setItem("takes",JSON.stringify({s1:[{name:"take1",files:["take1.wav"],info:{camera:"none",seconds:2}}]}));sessionStorage.setItem("picks","{}");localStorage.setItem("qf.rec.cam.d1.s1","front")');
+  await p.go('write.html?id=d1');
+  check('a voice take does not count for a section that shows him, and the page says why', (await p.txt('#takestat-1')) === '' && /^Take 1 is only your voice\./.test(await p.seen('#stale-1')), [await p.txt('#takestat-1'), await p.seen('#stale-1')]);
+  await p.tap('Keep 1 as recorded');
+  check('kept as recorded, it counts and no longer says his face', (await p.txt('#takestat-1')) === '✓ take 1' && !/face/.test(await p.txt('#slidestat-1')), await p.txt('#slidestat-1'));
 
   // ---- the phone closed the page; small screens ----
   await js('sessionStorage.setItem("lost",JSON.stringify({crash:false,doing:""}))'); await p.go('record.html?id=f3&key=s2'); await p.sleep(100);

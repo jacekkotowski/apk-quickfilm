@@ -99,7 +99,7 @@ test('a film length is 60 s, 180 s or none', function () {
   assert.strictEqual(F.newFilm('a', 'none').length, null);
   assert.throws(function () { F.newFilm('a', 90); });
 });
-test('sections are added, moved and removed only between the intro and the outro', function () {
+test('sections are added and removed only between the intro and the outro, and move to any place', function () {
   var f = F.fromText('t', 60, 'A\n\nB');
   F.addSection(f, null, 'C');
   assert.deepStrictEqual(f.sections.map(function (s) { return s.text; }), ['', 'A', 'B', 'C', '']);
@@ -108,12 +108,29 @@ test('sections are added, moved and removed only between the intro and the outro
   F.removeSection(f, 2);
   assert.deepStrictEqual(f.sections.map(function (s) { return s.text; }), ['', 'C', 'B', '']);
   assert.throws(function () { F.removeSection(f, 0); });
-  assert.throws(function () { F.moveSection(f, 1, 3); });
+  assert.throws(function () { F.moveSection(f, 1, 4); }, /no such place/);
   assert.throws(function () { F.addSection(f, 0); });
   F.removeSection(f, 1);
   assert.throws(function () { F.removeSection(f, 1); }, /at least one/);
 });
 const said = function (f) { return f.sections.map(function (s) { return s.text; }); };
+test('a section moved behind the outro is the new outro, one moved before the intro the new intro; takes, words and pictures stay theirs', function () {
+  var f = F.fromText('t', 60, 'I\n\nA\n\nB\n\nO', { intro: true, outro: true }), kinds = function (x) { return x.sections.map(function (s) { return s.kind; }).join(); };
+  var a = f.sections[1].key, b = f.sections[2].key;
+  F.setPhoto(f, 2, { move: 'auto' });
+  F.moveSection(f, 2, 3);
+  assert.deepStrictEqual(said(f), ['I', 'A', 'O', 'B']);
+  F.moveSection(f, 1, 0);
+  assert.deepStrictEqual(said(f), ['A', 'I', 'O', 'B']);
+  assert.strictEqual(kinds(f), 'intro,middle,middle,outro');
+  var g = F.fromJSON(F.toJSON(f));
+  assert.deepStrictEqual(g.sections.map(function (s) { return s.key; }), [a, 'intro', 'outro', b]);
+  assert.strictEqual(kinds(g), 'intro,middle,middle,outro');
+  assert.deepStrictEqual(g.sections[3].photo, { move: 'auto' });
+  assert.strictEqual(g.keysAdded, undefined);
+  F.moveSection(g, 3, 2);
+  assert.deepStrictEqual(said(g), ['A', 'I', 'B', 'O']);
+});
 test('a section is split at a place in its text, before the word the cursor is in, and no word is lost', function () {
   assert.deepStrictEqual(F.splitText('Ala ma kota. Kot ma Alę.', 15), ['Ala ma kota.', 'Kot ma Alę.']);
   assert.deepStrictEqual(F.splitText('Ala ma kota. Kot ma Alę.', 13), ['Ala ma kota.', 'Kot ma Alę.']);
@@ -407,11 +424,12 @@ test('a half-written slide is saved and loaded, and slideProblems says what is m
   F.setSlide(f, 1, { kind: 'points', points: ['1', '2', '3', '4', '5', '6'] });
   assert.strictEqual(F.slideProblems(f.sections[1].slide).length, 1);
 });
-test('setSlide with null removes the slide, and the intro and outro cannot have one', function () {
+test('setSlide with null removes the slide, and the intro may have one (it was a section before he moved it)', function () {
   var f = F.fromJSON(slideFilm({ kind: 'title', title: 'x', subtitle: '' }));
   F.setSlide(f, 1, null);
   assert.strictEqual('slide' in f.sections[1], false);
-  assert.throws(function () { F.setSlide(f, 0, { kind: 'title', title: 'x', subtitle: '' }); }, /only a middle/);
+  F.setSlide(f, 0, { kind: 'title', title: 'x', subtitle: '' });
+  assert.strictEqual(F.fromJSON(F.toJSON(f)).sections[0].slide.title, 'x');
 });
 test('code lines over 18 characters are flagged, with side, line and length', function () {
   var sl = { kind: 'code', a: 'x <- 1\nabcdefghijklmnopqrs', b: 'ok\n\nżółćżółćżółćżółćżółć', cross: '' };
@@ -539,12 +557,12 @@ test('a photo takes the place of "no picture" and of a picture that waits for it
   F.setPhoto(f, 1, { move: 'auto' });
   assert.deepStrictEqual([f.sections[1].noSlide, f.sections[1].fill, f.sections[1].photo], [undefined, undefined, { move: 'auto' }]);
 });
-test('setPhoto with null removes the photo, and the intro and outro cannot have one', function () {
+test('setPhoto with null removes the photo, and there is none for a section that is not there', function () {
   var f = F.fromJSON(slideFilm(undefined));
   F.setPhoto(f, 1, { move: 'auto' });
   F.setPhoto(f, 1, null);
   assert.strictEqual('photo' in f.sections[1], false);
-  assert.throws(function () { F.setPhoto(f, 0, { move: 'auto' }); }, /only a middle/);
+  assert.throws(function () { F.setPhoto(f, 9, { move: 'auto' }); }, /no section/);
 });
 test('a film without photos loads as before', function () {
   assert.strictEqual(F.fromJSON(slideFilm(undefined)).sections[1].photo, undefined);
@@ -711,11 +729,10 @@ test('setSlide none keeps "no slide" in the film, null goes back to Auto', funct
   F.setSlide(f, 1, { kind: 'none' }); F.setSlide(f, 1, { kind: 'number', number: '5', caption: '' });
   assert.strictEqual(f.sections[1].noSlide, undefined);
 });
-test('noSlide that is not true, or on the intro, is dropped on load', function () {
-  var o = slideFilm(undefined); o.sections[1].noSlide = 'yes'; o.sections[0].noSlide = true;
+test('noSlide that is not true is dropped on load', function () {
+  var o = slideFilm(undefined); o.sections[1].noSlide = 'yes';
   var g = F.fromJSON(o);
   assert.strictEqual(g.sections[1].noSlide, undefined);
-  assert.strictEqual(g.sections[0].noSlide, undefined);
 });
 
 // ---- 0.31.1: what he says in a section: his text, or, when it is empty, the words of his own slide ----
@@ -761,10 +778,9 @@ test('a picture that is not filled in yet is kept beside the slide the film show
   assert.strictEqual('fill' in g.sections[1], false);
 });
 test('a fill that is no form is dropped on load, the film still opens', function () {
-  var o = JSON.parse(F.toJSON(F.fromJSON(slideFilm(undefined)))); o.sections[1].fill = 'bars'; o.sections[0].fill = barsForm;
+  var o = JSON.parse(F.toJSON(F.fromJSON(slideFilm(undefined)))); o.sections[1].fill = 'bars';
   var g = F.fromJSON(JSON.stringify(o));
   assert.strictEqual('fill' in g.sections[1], false);
-  assert.strictEqual('fill' in g.sections[0], false);
 });
 test('a code picture of the library may have lines of 26 characters, his own code 18', function () {
   var line = new Array(27).join('x'), own = { kind: 'code', a: line, b: 'y', cross: '' }, lib = { kind: 'code', a: line, b: 'y', cross: '', langs: ['r', 'sql'], form: { pic: 'total', v: {} } };

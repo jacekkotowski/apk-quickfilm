@@ -13,12 +13,19 @@
   }
   function nudge(wpm, delta) { return Math.max(WPM_MIN, Math.min(WPM_MAX, wpm + delta)); }
 
-  // Which camera a section is filmed with: intro and outro face him (front, text near the lens);
-  // a middle section is his voice over a picture ('none') unless he chooses the front or the back camera.
-  function cameraFor(kind, choice) {
-    if (kind === 'intro' || kind === 'outro') return 'front';
-    return choice === 'back' || choice === 'front' ? choice : 'none';
+  // 0.68, his words: "it is very seldom or never that I use nothing, just voice". Which camera a section is filmed with:
+  // the one he chose for it (choice); else none when it has a picture he chose; else as its take in use was filmed; else the
+  // front camera (his face, the text near the lens). A slide the app would pick from the text alone is no picture he chose.
+  // take = {camera, counts} of the take in use, or null.
+  function pictured(s) { return !!(s && (s.slide || s.photo)); }
+  function cameraOf(s, choice, take) {
+    if (CAMERA_NAME[choice]) return choice;
+    if (pictured(s)) return 'none';
+    if (take && (take.camera === 'front' || take.camera === 'back')) return take.camera;
+    return take && take.counts && take.camera === 'none' ? 'none' : 'front';
   }
+  // A take that is only his voice cannot be the take of a section that shows him. (A filmed one does for a picture: its voice.)
+  function noPicture(camera, take) { return camera !== 'none' && !!take && take.camera === 'none'; }
   // The choice is kept per film and section (localStorage 'qf.rec.cam.<film>.<key>', 'none' | 'back' | 'front'); a film
   // without a choice is 'none'.
   function cameraKey(filmId, key) { return 'qf.rec.cam.' + filmId + '.' + key; }
@@ -51,7 +58,7 @@
     };
   }
 
-  var api = { WPM: WPM, WPM_STEP: WPM_STEP, WPM_MIN: WPM_MIN, WPM_MAX: WPM_MAX, scrollSpeed: scrollSpeed, nudge: nudge, cameraFor: cameraFor,
+  var api = { WPM: WPM, WPM_STEP: WPM_STEP, WPM_MIN: WPM_MIN, WPM_MAX: WPM_MAX, scrollSpeed: scrollSpeed, nudge: nudge, cameraOf: cameraOf, pictured: pictured, noPicture: noPicture,
     cameraKey: cameraKey, CAMERA_NAME: CAMERA_NAME, COUNT: COUNT, COUNT_MS: COUNT_MS, firstWords: firstWords, listener: listener };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.QFPrompter = api;
 })(this);

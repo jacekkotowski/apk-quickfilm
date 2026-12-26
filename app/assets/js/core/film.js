@@ -56,11 +56,15 @@
   function newKey() { return 's' + Date.now().toString(36).slice(-4) + Math.floor(Math.random() * 1e9).toString(36); }
   function section(kind, text) { return { kind: kind, text: clean(text), key: kind === 'middle' ? newKey() : kind }; }
   // Gives a key to every section that has none (films saved before step 2) or shares one; returns the film.
+  // 0.68: the first section is the intro and the last one the outro, whichever they are, so a key says nothing about the place:
+  // the section that began as "outro" keeps that key, and its takes, when another one is moved behind it.
   function ensureKeys(film) {
-    var seen = {}, added = false;
+    var seen = {}, added = false, uses = {};
+    film.sections.forEach(function (s) { uses[s.key] = (uses[s.key] || 0) + 1; });
     film.sections.forEach(function (s) {
-      var want = s.kind === 'middle' ? s.key : s.kind;
-      if (typeof want !== 'string' || !/^[a-z0-9-]{1,64}$/.test(want) || seen[want] || (s.kind === 'middle' && (want === 'intro' || want === 'outro' || want === COVER_KEY))) want = s.kind === 'middle' ? newKey() : s.kind;
+      var want = s.key, end = s.kind !== 'middle';
+      if (typeof want !== 'string' || !/^[a-z0-9-]{1,64}$/.test(want) || seen[want] || want === COVER_KEY
+        || (!end && (want === 'intro' || want === 'outro') && uses[want] > 1)) want = end && !seen[s.kind] && !uses[s.kind] ? s.kind : newKey();
       if (s.key !== want) added = true;
       s.key = want; seen[want] = true;
     });
@@ -163,12 +167,14 @@
     film.sections.splice(i, 1);
     return touch(film);
   }
-  // Moves a middle section from one place to another; intro and outro stay where they are.
+  // Moves a section to any place. 0.68, his ask: also before the intro and behind the outro. The first is then the intro and the
+  // last the outro; every section keeps its key, so its takes and its picture go with it.
   function moveSection(film, from, to) {
-    var r = middleRange(film);
-    if (from < r[0] || from > r[1] || to < r[0] || to > r[1]) throw new Error('only middle sections move, and only among themselves');
+    var last = film.sections.length - 1;
+    if (!(from >= 0 && from <= last && to >= 0 && to <= last)) throw new Error('no such place in the film');
     var s = film.sections.splice(from, 1)[0];
     film.sections.splice(to, 0, s);
+    film.sections.forEach(function (x, i) { x.kind = i === 0 ? 'intro' : i === last ? 'outro' : 'middle'; });
     return touch(film);
   }
 
@@ -285,10 +291,10 @@
     if (s.length < 3 || s[0].kind !== 'intro' || s[s.length - 1].kind !== 'outro') throw new Error('a film is intro, sections, outro');
     for (var i = 1; i < s.length - 1; i++) if (s[i].kind !== 'middle') throw new Error('section ' + i + ' is not a middle section');
     for (var j = 0; j < s.length; j++) if (typeof s[j].text !== 'string') throw new Error('section ' + j + ' has no text');
-    for (var k = 1; k < s.length - 1; k++) if (s[k].slide != null) s[k].slide = checkSlide(s[k].slide, 'section ' + k);
-    for (var q = 1; q < s.length - 1; q++) if (s[q].photo != null) s[q].photo = checkPhoto(s[q].photo, 'section ' + q);
-    for (var z = 0; z < s.length; z++) if (s[z].noSlide !== true || z === 0 || z === s.length - 1) delete s[z].noSlide;   // 0.28: only true means "no slide"
-    for (var w = 0; w < s.length; w++) { var fl = w > 0 && w < s.length - 1 ? formOf(s[w].fill) : null; if (fl) s[w].fill = fl; else delete s[w].fill; }   // 0.63
+    for (var k = 0; k < s.length; k++) if (s[k].slide != null) s[k].slide = checkSlide(s[k].slide, 'section ' + k);
+    for (var q = 0; q < s.length; q++) if (s[q].photo != null) s[q].photo = checkPhoto(s[q].photo, 'section ' + q);
+    for (var z = 0; z < s.length; z++) if (s[z].noSlide !== true) delete s[z].noSlide;   // 0.28: only true means "no slide"
+    for (var w = 0; w < s.length; w++) { var fl = formOf(s[w].fill); if (fl) s[w].fill = fl; else delete s[w].fill; }   // 0.63
     for (var y = 0; y < s.length; y++) if (!(s[y].redo > 0 && s[y].redo === Math.floor(s[y].redo))) delete s[y].redo;   // 0.59
     if (o.cover !== true) delete o.cover;   // 0.25: only true means a cover
     o.length = checkLength(o.length);
@@ -416,8 +422,7 @@
   // Sets the slide of a middle section. A slide replaces a photo (0.21). 0.28: null = Auto (the slide is picked from his
   // text, autoSlide); kind "none" = no slide on his word (section.noSlide, the film shows the text card).
   function setSlide(film, i, slide) {
-    if (i < 1 || i > film.sections.length - 2) throw new Error('only a middle section has a slide');
-    var s = film.sections[i];
+    var s = film.sections[i]; if (!s) throw new Error('no section ' + i);
     delete s.fill;
     if (!slide) { delete s.slide; delete s.noSlide; }
     else if (slide.kind === 'none') { delete s.slide; s.noSlide = true; }
@@ -427,7 +432,7 @@
 
   // 0.63: a picture he began to fill in and left: kept beside the slide the film shows until it is whole (setSlide) or gone.
   function setFill(film, i, form) {
-    if (i < 1 || i > film.sections.length - 2) throw new Error('only a middle section has a slide');
+    if (!film.sections[i]) throw new Error('no section ' + i);
     var f = formOf(form); if (f) film.sections[i].fill = f; else delete film.sections[i].fill;
     return touch(film);
   }
@@ -458,11 +463,11 @@
   var TITLE_WORDS = 8;   // 0.34: a heading, not a sentence (reasoned; the slide shrinks the type to fit anyway)
   // The film's title words, for "is this line the title the cover already shows": lower case, letters and digits only.
   function titleKey(t) { return String(t || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim(); }
-  // What a middle section shows: {slide, auto}. A photo or "none" on his word -> no slide; his own slide -> it;
+  // What a section shows when it does not show him (prompter.js cameraOf): {slide, auto}. A photo or "none" on his word -> no slide; his own slide -> it;
   // otherwise the slide picked from his text (auto true), or null.
   // film (0.34, optional): to know the first middle section (a title there) and the cover (its title not shown twice).
   function slideOf(s, film) {
-    if (!s || s.kind !== 'middle' || s.photo || s.noSlide) return { slide: null, auto: false };
+    if (!s || s.photo || s.noSlide) return { slide: null, auto: false };
     if (s.slide) return { slide: s.slide, auto: false };
     var first = false;
     if (film && film.sections) { for (var k = 0; k < film.sections.length; k++) if (film.sections[k].kind === 'middle') { first = film.sections[k] === s; break; } }
@@ -501,8 +506,7 @@
   }
   // Sets (or with null removes) the photo of a middle section. A photo replaces a slide: a section shows one picture.
   function setPhoto(film, i, photo) {
-    if (i < 1 || i > film.sections.length - 2) throw new Error('only a middle section has a photo');
-    var s = film.sections[i];
+    var s = film.sections[i]; if (!s) throw new Error('no section ' + i);
     if (!photo) delete s.photo; else { s.photo = checkPhoto(photo, 'section ' + i); delete s.slide; delete s.noSlide; delete s.fill; }
     return touch(film);
   }

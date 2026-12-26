@@ -41,11 +41,12 @@
     }
     // The picture the film shows now, {pic, v, own}, or null: only his words.
     function present() {
+      if (host.face(sec())) return null;   // 0.68: it shows him
       var s = sec(), r = s.photo ? { pic: 'photo', v: {} } : s.slide ? L.read(s.slide) : s.noSlide ? null : auto();
       if (r) r.own = !!(s.photo || s.slide);
       return r;
     }
-    function shown() { var p = present(); return p ? L.pic(p.pic).name : 'only your words'; }
+    function shown() { var p = present(); return p ? L.pic(p.pic).name : host.face(sec()) ? 'you' : 'only your words'; }
     function waiting() { var s = sec(); return s.fill ? L.read({ form: s.fill }) : null; }
 
     // ---- opening and closing ----
@@ -67,7 +68,7 @@
       if (JSON.stringify(a.slice(0, 3)) !== JSON.stringify(b.slice(0, 3))) {
         undo = before;
         text = 'Slide ' + lab() + (s.photo ? (a[2] ? ' changed.' : ' is now your photo.') : s.slide ? (a[0] && L.nameOf(a[0]) === shown() ? ' changed.' : ' is now ' + shown() + '.')
-          : s.noSlide ? ' is off: the film shows only your words.' : ' is left to the app: ' + shown() + '.');
+          : s.noSlide ? ' is off: the film shows only your words.' : host.face(s) ? ' is off: the film shows you.' : ' is left to the app: ' + shown() + '.');
       } else if (w && snap(s) !== first) text = L.pic(w.pic).name + (n ? ' still needs ' + count(n, 'blank') + '.' : ' is not ready.') + ' Until then the film shows ' + shown() + '.';
       i = -1; view = ''; cur = null; [show, body, foot].forEach(function (e) { e.textContent = ''; });
       box.hidden = true; host.behind.forEach(function (e) { e.inert = false; }); document.documentElement.classList.remove('picsopen');
@@ -100,12 +101,14 @@
       });
       body.appendChild(bar); body.appendChild(place); shelf(at);
       var a = auto(), quiet = el('div', 'quiet');
-      quiet.appendChild(choice('Let the app choose from my text', a ? L.pic(a.pic).name : 'no picture', !s.slide && !s.noSlide && !s.photo, null));
-      quiet.appendChild(choice('No picture, only my words', '', !!s.noSlide, { kind: 'none' }));
+      var me = host.face(s);
+      quiet.appendChild(choice('Me, on the front camera', '', me, null, 'front'));
+      quiet.appendChild(choice('Let the app choose from my text', a ? L.pic(a.pic).name : 'no picture', !me && !s.slide && !s.noSlide && !s.photo, null, 'none'));
+      quiet.appendChild(choice('No picture, only my words', '', !me && !!s.noSlide, { kind: 'none' }, 'none'));
       body.appendChild(quiet);
     }
-    function choice(text, sub, on, slide) {
-      var b = btn('', on ? 'on' : 'alt', function () { F.setPhoto(host.film(), i, null); F.setSlide(host.film(), i, slide); host.changed(); close(); });
+    function choice(text, sub, on, slide, cam) {
+      var b = btn('', on ? 'on' : 'alt', function () { F.setPhoto(host.film(), i, null); F.setSlide(host.film(), i, slide); host.changed(); host.filmAs(sec(), cam); close(); });
       b.appendChild(el('span', '', (on ? '✓ ' : '') + text)); if (sub) b.appendChild(el('span', 'small', sub));
       return b;
     }

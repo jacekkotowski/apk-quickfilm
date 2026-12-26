@@ -32,14 +32,21 @@
   // ---- the parts read here ----
   function takesOf(s) { try { return JSON.parse(A.takeList(film.id, s.key)); } catch (e) { return { pick: '', takes: [] }; } }
   // The number of the take the film would use, 0 when there is none that counts.
-  function inUse(s) { var n = A && A.takeList ? numberOf(takesOf(s).pick) : 0; return n && !F.needsRedo(s, n) ? n : 0; }
+  // 0.68: a take of his voice only does not count for a section that shows him.
+  function inUse(s) { var t = used(s); return t && t.counts && !P.noPicture(camOf(s), t) ? t.n : 0; }
+  function used(s) {
+    if (!A || !A.takeList) return null;
+    var t = takesOf(s), n = numberOf(t.pick), k = t.takes.filter(function (x) { return numberOf(x.name) === n; })[0];
+    return n ? { n: n, camera: (k && k.info || {}).camera, counts: !F.needsRedo(s, n) } : null;
+  }
   var done = film ? film.sections.map(function (s) { return inUse(s) > 0; }) : [], parts = [], at = 0;
   if (film) film.sections.forEach(function (s, i) { if (q.read ? !done[i] && F.countWords(F.spoken(s)) : s.key === q.key) parts.push(i); });
   if (film && q.read && !parts.length) { toWrite(); return; }
   if (!parts.length) { fail('This section is not in the film any more. Go back with ✕.'); $('b-go').disabled = true; $('b-dots').disabled = true; return; }
   function sec() { return film.sections[parts[at]]; }
   function nameOf(s) { var l = F.label(film, film.sections.indexOf(s)); return s.kind === 'middle' ? 'Section ' + l : l; }
-  function camOf(s) { var c = 'none'; try { c = localStorage.getItem(P.cameraKey(film.id, s.key)) || 'none'; } catch (e) {} return P.cameraFor(s.kind, c); }
+  function camOf(s) { var c = null; try { c = localStorage.getItem(P.cameraKey(film.id, s.key)); } catch (e) {} return P.cameraOf(s, c, used(s)); }
+  function choose(s, c) { try { localStorage.setItem(P.cameraKey(film.id, s.key), c); } catch (e) {} done[film.sections.indexOf(s)] = inUse(s) > 0; }
   function save() { try { store.save(film); } catch (e) { fail(e); } }
 
   // ---- the words ----
@@ -163,7 +170,7 @@
   // ---- what Java says ----
   window.onRecPermission = function (granted) {
     if (granted) { begin(); return; }
-    set('idle'); fail('Without the microphone (and the camera for the intro and the outro) nothing can be recorded. Allow them for QuickFilm in the phone\'s settings, then come back.');
+    set('idle'); fail('Without the microphone (and the camera, where the film shows you) nothing can be recorded. Allow them for QuickFilm in the phone\'s settings, then come back.');
   };
   window.onRec = function (e) {
     if (!e || !e.t) return;
@@ -196,13 +203,11 @@
   function sheet() {
     var box = $('sheet'), s = sec(), name = nameOf(s);
     box.textContent = ''; box.setAttribute('aria-label', name); box.appendChild(el('b', 't', name));
-    if (s.kind === 'middle') {   // the intro and the outro are always the front camera
-      var trio = el('div', 'trio');
-      ['none', 'front', 'back'].forEach(function (c) {
-        trio.appendChild(btn(P.CAMERA_NAME[c], camOf(s) === c ? 'on' : '', function () { try { localStorage.setItem(P.cameraKey(film.id, s.key), c); } catch (e) {} show(); sheet(); }));
-      });
-      box.appendChild(trio);
-    }
+    var trio = el('div', 'trio');
+    ['none', 'front', 'back'].forEach(function (c) {
+      trio.appendChild(btn(P.CAMERA_NAME[c], camOf(s) === c ? 'on' : '', function () { choose(s, c); show(); sheet(); }));
+    });
+    box.appendChild(trio);
     var pair = el('div', 'pair'), nudge = function (d) { return function () { wpm = P.nudge(wpm, d); try { localStorage.setItem('qf.rec.wpm', String(wpm)); } catch (e) {} sheet(); }; };
     pair.appendChild(btn('Slower', '', nudge(-P.WPM_STEP))); pair.appendChild(el('span', '', wpm + ' words a minute')); pair.appendChild(btn('Faster', '', nudge(P.WPM_STEP)));
     box.appendChild(pair);
@@ -213,7 +218,8 @@
   function takeRows(box, s) {
     var t = takesOf(s), pick = numberOf(t.pick), none = !pick || F.brokenOff(s, pick);
     box.appendChild(el('div', 'small', !t.takes.length ? 'No takes yet.' : t.takes.length + (t.takes.length === 1 ? ' take, ' : ' takes, ') + (none ? 'none in use' : 'take' + pick + ' in use')));
-    if (!none && F.needsRedo(s, pick)) box.appendChild(el('div', 'small bad', 'The text changed after this take. Record it again, or tap Use to keep it.'));
+    if (!none && P.noPicture(camOf(s), used(s))) box.appendChild(el('div', 'small bad', 'take' + pick + ' is only your voice. Record it again to be seen, or tap Use to keep it.'));
+    else if (!none && F.needsRedo(s, pick)) box.appendChild(el('div', 'small bad', 'The text changed after this take. Record it again, or tap Use to keep it.'));
     t.takes.forEach(function (k) {
       var info = k.info || {}, n = numberOf(k.name), used = n === pick && !none, video = k.files.indexOf(k.name + '.mp4') >= 0;
       box.appendChild(el('div', 'what', k.name + (used ? ' (in use)' : '') + ': ' + (info.seconds != null ? info.seconds + ' s' : '?') + ', ' + (video ? (info.camera || '') + ' camera' : 'voice only')
@@ -222,7 +228,10 @@
       row.appendChild(btn('Use ' + k.name, used ? 'on' : '', function () {   // his word: this take is good for the text as it is now
         var r = A.takePick(film.id, s.key, k.name);
         if (isError(r)) { fail(String(r).slice(6)); return; }
-        F.heard(s, n); done[parts[at]] = true; save(); sheet();
+        F.heard(s, n);
+        // 0.68: the film shows what this take has. Only a picture he chose stays over a filmed take.
+        if (info.camera === 'none' || !(P.pictured(s) && camOf(s) === 'none')) choose(s, info.camera || (video ? 'front' : 'none'));
+        done[parts[at]] = true; save(); show(); sheet();
       }));
       row.appendChild(btn('Play ' + k.name, '', function () { play(s, k.name + (video ? '.mp4' : '.wav'), video); }));
       box.appendChild(row);

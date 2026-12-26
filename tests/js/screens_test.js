@@ -127,7 +127,15 @@ async function main() {
   check('a section lifts (floats) while its header is held and moved', /lifted/.test(lifted), lifted);
   check('dragging a section\'s header up past the one above swaps them', (await val('#sec-1')) === 'druga' && (await val('#sec-2')) === long, [await val('#sec-1'), (await val('#sec-2')).slice(0, 20)]);
   await finger(nth(1) + ' .head', 0, 200);
-  check('the intro does not move when its header is dragged', (await js('document.querySelector("' + nth(1) + ' .head b").textContent')) === 'Intro' && (await val('#sec-1')) === 'druga');
+  check('the intro dragged down changes places: section 1 is now the intro, and the page says so', (await js('document.querySelector("' + nth(1) + ' .head b").textContent')) === 'Intro' && (await val('#sec-0')) === 'druga' && /^Section 1 is now the intro\./.test(await txt('#toast')), [await val('#sec-0'), await txt('#toast')]);
+  await tap('Undo');
+  check('Undo puts the intro back', (await val('#sec-1')) === 'druga');
+  const end = await js('(function(){var a=document.querySelector("' + nth(3) + '").getBoundingClientRect(),b=document.querySelector("' + nth(4) + '").getBoundingClientRect();return b.top+b.height/2-(a.top+a.height/2)})()'), lastWords = await val('#sec-3');
+  await finger(nth(3) + ' .head', 0, end + 10);
+  check('a section dragged behind the outro is the new outro, and the old one a section', (await val('#sec-3')) === long && (await val('#sec-2')) === lastWords && (await js('document.querySelector("' + nth(4) + ' .head b").textContent')) === 'Outro' && /^Section 2 is now the outro\./.test(await txt('#toast')), [(await val('#sec-3')).slice(0, 20), await txt('#toast')]);
+  await tap('Undo');
+  await finger(nth(4) + ' .head', 180, 0);
+  check('the outro cannot be swiped away', !/Remove/.test(await txt(nth(4))) && (await val('#sec-2')) === long);
   await finger(nth(2) + ' .head', 60, 0);
   check('a short swipe right springs back and asks nothing', !/Remove/.test(await txt(nth(2))) && !/swipe/.test(await js('document.querySelector("' + nth(2) + '").className')), await txt(nth(2)));
   const red = await finger(nth(2) + ' .head', 180, 0, function () { return js('getComputedStyle(document.querySelector("' + nth(2) + '")).boxShadow'); });
@@ -471,7 +479,7 @@ async function main() {
   const savedSlide = async function () { return (await stored(id2)).sections[1].slide; };
   const red = function () { return txt('.picsfoot .bad'); };
   await tap('Slide 1');
-  check('a voice section offers the pictures, starting with the app\'s own choice', /^✓ Let the app choose from my text/.test(await txt('.quiet button')) && (await savedSlide()) === undefined, await txt('.quiet button'));
+  check('a section recorded as voice only offers his face, the app\'s own choice (as it is now) and only his words', await js('[].map.call(document.querySelectorAll(".quiet button"),function(b){return b.textContent}).join("|")').then(function (x) { return /^Me, on the front camera\|✓ Let the app choose from my text.*\|No picture, only my words$/.test(x); }) && (await savedSlide()) === undefined, await txt('.quiet'));
   await card('Code', 'Your own code');
   await type('#f-a', 'x <- 1\nabcdefghijklmnopqrs');
   await type('#f-b', 'x + 1');
@@ -626,9 +634,9 @@ async function main() {
   check('"No picture, only my words" removes the photo', (await savedPhoto()) === undefined);
   check('the Write screen has no camera button: the camera is chosen on the Record screen', !(await texts()).some(function (t) { return /^Camera/.test(t); }), await texts());
   await js('localStorage.setItem("qf.rec.cam.' + id2 + '.' + key1 + '", "back")'); await go('write.html?id=' + id2);
-  check('a section filmed with the back camera has no "Slide 1" and says "Back camera"', (await js('!!document.getElementById("slidestat-1")')) === false && (await texts()).indexOf('Slide 1') < 0 && /Back camera/.test(await txt(nth(2) + ' .ctl')), await txt(nth(2) + ' .ctl'));
+  check('a section filmed with the back camera says "Back camera" beside "Slide 1"', (await texts()).indexOf('Slide 1') >= 0 && /Back camera/.test(await txt(nth(2) + ' .ctl')), await txt(nth(2) + ' .ctl'));
   await js('localStorage.setItem("qf.rec.cam.' + id2 + '.' + key1 + '", "none")'); await go('write.html?id=' + id2);
-  check('back to voice only, "Slide 1" returns', (await js('!!document.getElementById("slidestat-1")')) === true && (await texts()).indexOf('Slide 1') >= 0);
+  check('back to voice only, it no longer says a camera', !/camera|face/.test(await txt('#slidestat-1')));
   await go('films.html'); await finger('#list .card', 200, 0); await tap('Yes, delete 1');
 
   // ---- 0.56: a false slide he accepted before 0.56 is not drawn; the slides after it are, and the film is still made ----

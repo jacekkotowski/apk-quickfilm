@@ -60,7 +60,7 @@ B.run('pictures_test', async function (p) {
   check('the film has the picture and the form it was filled in', f.sections[1].slide.recipe === 'P01' && f.sections[1].slide.form.pic === 'bars' && f.sections[1].slide.form.v.rows.length === 3 && !f.sections[1].fill, f.sections[1]);
   check('its last step is drawn small beside "Slide 1"', await p.until('document.querySelector("#slidethumb-1 img")'));
   await p.tap('Undo');
-  check('Undo takes the picture away again', (await saved()).sections[1].slide === undefined && (await stat(1)) === 'No slide', await stat(1));
+  check('Undo takes the picture away again', (await saved()).sections[1].slide === undefined && (await stat(1)) === 'Your face', await stat(1));
 
   // ---- typing: a whole picture is the slide at once, a broken one never is ----
   await p.tap('Slide 1'); await js('document.querySelector(".piccards .piccard").click()'); await p.sleep(60);
@@ -175,7 +175,7 @@ B.run('pictures_test', async function (p) {
   await p.tap('Slide 3'); await js('[].filter.call(document.querySelectorAll(".shelves button"),function(b){return b.textContent==="Plots"})[0].click()'); await card('Bars'); await word('women'); await js('window.onBack()'); await js('window.onBack()');
   await js('(function(){var A=window.Android=window.Android||{};A.filmMake=function(id,t,s,n){window.__notes=JSON.parse(n);return "started"};A.filmMade=function(){return ""}})()');
   await js('document.getElementById("b-make").click()'); await p.until('window.__notes');
-  check('Make film says which picture is not filled in and what the film shows', (await js('window.__notes')).indexOf('Section 3: Bars is not filled in yet, so the film shows only your words.') >= 0, await js('window.__notes'));
+  check('Make film says which picture is not filled in and what the film shows', (await js('window.__notes')).indexOf('Section 3: Bars is not filled in yet, so the film shows you.') >= 0, await js('window.__notes'));
 
   // ---- a tap in the very first moment, before the form is drawn (a random-tapping test found it) ----
   await page(); await p.tap('Slide 3');

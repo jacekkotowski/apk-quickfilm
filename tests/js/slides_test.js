@@ -359,6 +359,7 @@ async function main() {
   const film = { version: 1, id: 'fsl1', title: 'Slajdy', length: 60, rate: 1.47, created: 'x', updated: 'x',
     sections: [{ kind: 'intro', text: 'Dzień dobry.', key: 'intro' }, { kind: 'middle', text: 'Trzy rzeczy.', key: 'sabc' }, { kind: 'outro', text: 'Do widzenia.', key: 'outro' }] };
   await js('sessionStorage.setItem("film.fsl1", ' + JSON.stringify(JSON.stringify(film)) + ')');
+  await js('localStorage.setItem("qf.rec.cam.fsl1.sabc", "none")');   // 0.68: voice only by his choice, so the app may pick a slide from his text
   await go('write.html?id=fsl1');
   // 0.63: "Slide 1" opens the pictures over the page (js/screens/pictures.js; pictures_test.js): a shelf, a picture, its blanks.
   const shelf = function (name) { return js('[].filter.call(document.querySelectorAll(".shelves button"),function(b){return b.textContent===' + JSON.stringify(name) + '})[0].click()'); };

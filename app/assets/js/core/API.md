@@ -152,7 +152,7 @@ Load `plots.js` and then `schemes.js` before scene.js, then `codes.js` and `libr
 | `setTitle(film, t)`, `setLength(film, l)`, `setRate(film, r)` | | the film. `r` = his measured words/s (0.3–5) |
 | `addSection(film, at?, text?)` | index 1..sections.length-1; default: before the outro | the new section's index |
 | `removeSection(film, i)` | a middle index | the film; throws for intro/outro or the last middle |
-| `moveSection(film, from, to)` | middle indexes | the film (drag to reorder) |
+| `moveSection(film, from, to)` | any indexes | the film (drag to reorder); the first is then the intro, the last the outro, keys stay with their sections (0.68) |
 | `label(film, i)` | | `"Intro"`, `"1"`, `"2"`, …, `"Outro"` |
 | `countWords(text)` | | number of words (a run of non-space with a letter or digit, any alphabet: `się`, `e-mail` = 1; a lone `-` = 0) |
 | `wordsOf(text)` | | `[{word, start, end}]` (offsets into the cleaned text) |

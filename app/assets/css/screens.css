@@ -71,6 +71,7 @@ input.titlein:focus { background: #0d1621; }
 .bar.stale { margin: 0 0 2px; font-size: 15px; color: #f5c26b; }
 #more > summary { font-weight: normal; font-size: 15px; color: #e8edf3; }
 .card .ctl { justify-content: flex-start; flex-wrap: nowrap; }
+@media (max-width: 380px) { .card .ctl { flex-wrap: wrap; } }   /* 0.68: the intro's and the outro's rows are longer */
 .card .ctl button { flex: none; }
 .card .ctl .grow { flex: 1 1 auto; }
 .takestat { font-size: 14px; color: #9fb0c3; white-space: nowrap; }

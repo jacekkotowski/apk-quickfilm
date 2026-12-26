@@ -549,6 +549,7 @@ public class MainActivity extends Activity {
                     kinds[i] = o.optString("kind"); keys[i] = o.optString("key"); labels[i] = o.optString("label"); texts[i] = o.optString("text");
                 }
                 parts = Cut.plan(getFilesDir(), filmId, kinds, keys, labels, texts);
+                for (int i = 0; i < a.length(); i++) if (a.getJSONObject(i).optBoolean("voice")) parts.get(i).mp4 = null; // 0.68: his picture over the voice of a filmed take
                 String[] photos = new String[a.length()];
                 for (int i = 0; i < a.length(); i++) photos[i] = a.getJSONObject(i).optString("photo");
                 Log.i("QuickFilm", "QF photos in the film: " + Photos.attach(parts, getFilesDir(), filmId, photos));
