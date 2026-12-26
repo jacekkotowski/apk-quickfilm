@@ -473,8 +473,14 @@ old_leftovers() {
   adb shell am force-stop pl.quickfilm; sleep 1; adb shell am start -n pl.quickfilm/.MainActivity > /dev/null
   wait_log "QF cleaned" 30 || { echo "The app did not clean up"; return 1; }
   adb logcat -d | grep "QF cleaned" | sed 's/.*QF cleaned/QF cleaned/'
-  sleep 4; adb exec-out screencap -p > smoke_cleaned.png
-  adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1; adb shell cat /sdcard/ui.xml | grep -o "Removed what a deleted film had left on the phone: [0-9]* MB\." | head -1 | grep . || { echo "The Films page does not say it"; return 1; }
+  # looked for again and again, with the time it took: one look 4 s after the start found nothing in run 51927150541, try 1
+  local t0=$SECONDS said=
+  while [ -z "$said" ] && [ $(( SECONDS - t0 )) -lt 40 ]; do
+    sleep 2; adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+    said=$(adb shell cat /sdcard/ui.xml | grep -o "Removed what a deleted film had left on the phone: [0-9]* MB\." | head -1)
+  done
+  echo "The Films page after $(( SECONDS - t0 )) s: ${said:-does not say it}"
+  if [ -z "$said" ]; then adb shell cat /sdcard/ui.xml | grep -o 'text="[^"]\+"' | head -20; adb logcat -d | grep "QF page\|Displayed pl.quickfilm\|QF cleaned" | tail -8; return 1; fi
   [ "$(adb shell "cd $F; ls -d films/fold* made/fold* 2> /dev/null | wc -l; ls films/*.json | wc -l" | tr -d '\r' | tr '\n' ' ')" = "0 1 " ] || { adb shell "ls $F/films $F/made"; return 1; }
 }
 old_leftovers || { echo "What was left by a film deleted earlier: not as it should be"; rc=1; }
