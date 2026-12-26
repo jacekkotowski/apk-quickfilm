@@ -451,6 +451,8 @@ else echo "kit_frames: the WebView's DevTools socket was not forwarded (pid ${WP
 # 0.66: a film deleted by finger takes its takes, slides and the app's finished copy with it; the gallery keeps its film.
 F=/data/data/pl.quickfilm/files
 no_leftovers() {
+  # a copy of the film's files without its text, put aside: what a delete before 0.66 left behind (old_leftovers, below)
+  adb shell "cd $F; i=\$(basename \$(ls films/*.json | head -1) .json); mkdir aside && cp -a films/\$i aside/fold0000000001 && cp -a made/\$i.mp4 aside/ && mv aside/\$i.mp4 aside/fold0000000001.mp4"
   local p n before after left
   before=$(adb shell "ls $F/films/*.json | wc -l" | tr -d '\r'); n=$(adb shell "ls /sdcard/Movies/QuickFilm | wc -l" | tr -d '\r')
   echo "Before the delete: $before films, $(adb shell "du -sk $F/films $F/made" | tr -d '\r' | awk '{ s += $1 } END { print s }') kB"
@@ -464,6 +466,18 @@ no_leftovers() {
   [ "$after" = $(( before - 1 )) ] && [ -z "$left" ] && [ "$(adb shell "ls /sdcard/Movies/QuickFilm | wc -l" | tr -d '\r')" = "$n" ]
 }
 no_leftovers || { echo "Deleting a film: not as it should be"; rc=1; }
+# 0.67: the app opened for the first time after the update removes what was left, says so, and leaves the new film alone.
+old_leftovers() {
+  adb shell "cd $F; mv aside/fold0000000001 films/ && mv aside/fold0000000001.mp4 made/ && rmdir aside; rm -f cleaned.txt; ls -d films/fold0000000001/* made/*" | tr -d '\r'
+  tap_text "New film" || return 1; sleep 4
+  adb shell am force-stop pl.quickfilm; sleep 1; adb shell am start -n pl.quickfilm/.MainActivity > /dev/null
+  wait_log "QF cleaned" 30 || { echo "The app did not clean up"; return 1; }
+  adb logcat -d | grep "QF cleaned" | sed 's/.*QF cleaned/QF cleaned/'
+  sleep 4; adb exec-out screencap -p > smoke_cleaned.png
+  adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1; adb shell cat /sdcard/ui.xml | grep -o "Removed what a deleted film had left on the phone: [0-9]* MB\." | head -1 | grep . || { echo "The Films page does not say it"; return 1; }
+  [ "$(adb shell "cd $F; ls -d films/fold* made/fold* 2> /dev/null | wc -l; ls films/*.json | wc -l" | tr -d '\r' | tr '\n' ' ')" = "0 1 " ] || { adb shell "ls $F/films $F/made"; return 1; }
+}
+old_leftovers || { echo "What was left by a film deleted earlier: not as it should be"; rc=1; }
 adb logcat -d > logcat.txt
 grep "QF " logcat.txt | head -60
 # Only the app's own crash counts (Android writes "Process: pl.quickfilm" under it). 0.39's run, both tries: the

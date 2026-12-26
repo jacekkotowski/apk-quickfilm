@@ -311,6 +311,13 @@ test('without the bridge films are kept in localStorage', function () {
   assert.strictEqual(st.load(f.id), null);
   assert.strictEqual(st.exportFilm(f).where, null);
 });
+test('what films deleted earlier had left is said once, in megabytes; nothing is said when nothing was removed', function () {
+  function say(r) { return S.makeStore({ android: { cleaned: function () { return r; } }, storage: null }).cleaned(); }
+  assert.strictEqual(say('{"films":4,"bytes":310400000}'), 'Removed what 4 deleted films had left on the phone: 310 MB.');
+  assert.strictEqual(say('{"films":1,"bytes":20}'), 'Removed what a deleted film had left on the phone: less than 1 MB.');
+  assert.strictEqual(say(''), '');
+  assert.strictEqual(S.makeStore({ android: {}, storage: null }).cleaned(), '');
+});
 test('with the bridge films and the export go through Android', function () {
   var a = fakeAndroid(), st = S.makeStore({ android: a, storage: null }), seen = [];
   st.on('saved', function (e) { seen.push('saved ' + e.where); });

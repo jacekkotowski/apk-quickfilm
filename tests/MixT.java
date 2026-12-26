@@ -340,6 +340,41 @@ public class MixT {
         ok("a finished film from before 0.60 goes with its film too", !new File(r66, "made/Zur.mp4").exists() && !Made.file(r66, "b1").exists() && !new File(r66, "films/b1").exists(), Films.list(r66));
         ok("deleting with a bad id touches nothing", Films.remove(r66, "../made").startsWith("error:") && Films.remove(r66, "").startsWith("error:") && Films.remove(r66, null).startsWith("error:") && Made.file(r66, "a2").isFile(), Films.list(r66));
 
+        // ---------------------------------------------------------------- 0.67: what films deleted before 0.66 left behind
+        File r67 = Files.createTempDirectory("qf-clean").toFile(); new File(r67, "made").mkdirs();
+        ok("with nothing left behind the clean-up says nothing", Films.clean(new File(r67, "empty")).isEmpty(), "");
+        String[] all67 = { "here", "dead1", "dead2", "half", "bad" };
+        for (String f67 : all67) {
+            for (String n67 : new String[] { "intro/take1.wav", "s1/slide/step0.png", "music/track" }) {
+                File t67 = new File(r67, "films/" + f67 + "/" + n67); t67.getParentFile().mkdirs(); Files.write(t67.toPath(), new byte[1000]);
+            }
+            Films.musicSetName(r67, f67, f67);
+        }
+        Films.save(r67, "here", "{\"title\":\"Here\",\"created\":\"2023-11-10T00:00:00.000Z\"}");
+        Films.write(new File(r67, "films/bad.json"), "not a film");                      // a film that cannot be read is still in the list
+        Files.write(new File(r67, "films/half.json.part").toPath(), new byte[] { '{' });  // a save that was cut off: the film is not deleted
+        Files.write(Made.file(r67, "here").toPath(), new byte[7]); Files.write(Made.file(r67, "dead2").toPath(), new byte[5000]); Files.write(Made.file(r67, "fmabc12345xyz").toPath(), new byte[5000]);
+        Films.setLast(r67, Films.MUSIC, "dead1");
+        String c67 = Films.clean(r67); java.util.Map<String, Object> m67 = Json.obj(Json.parse(c67));
+        ok("films that are no longer in the list lose what they left, and it is counted", !new File(r67, "films/dead1").exists() && !new File(r67, "films/dead2").exists() && !Made.file(r67, "dead2").exists() && !Made.file(r67, "fmabc12345xyz").exists()
+            && Json.str(m67, "films").equals("3") && Json.str(m67, "bytes").equals("15005"), c67);
+        ok("a film in the list, one that cannot be read and one whose save was cut off keep everything", new File(r67, "films/here/intro/take1.wav").length() == 1000 && Made.file(r67, "here").length() == 7
+            && new File(r67, "films/bad/s1/slide/step0.png").isFile() && new File(r67, "films/half/intro/take1.wav").isFile() && Films.list(r67).equals("[\"bad\",\"here\"]"), Films.list(r67));
+        ok("the music he chose last is kept from a film deleted before too", Films.inherit(r67, "n1").contains("music") && Films.musicName(r67, "n1").equals("dead1"), Films.musicName(r67, "n1"));
+        new File(r67, "films/dead9/intro").mkdirs();
+        ok("it is done once: later starts delete nothing", Films.clean(r67).isEmpty() && new File(r67, "films/dead9").exists(), "");
+        // finished films from before 0.60 are named by a title, which he may have changed since
+        File r68 = Files.createTempDirectory("qf-old").toFile(); new File(r68, "made").mkdirs();
+        File o68 = new File(r68, "made/Stary film.mp4"), y68 = new File(r68, "made/Nowszy.mp4");
+        Files.write(o68.toPath(), new byte[10]); o68.setLastModified(1690000000000L); Files.write(y68.toPath(), new byte[20]); y68.setLastModified(1700000000000L);
+        Films.save(r68, "here", "{\"title\":\"Here\",\"created\":\"2023-11-10T00:00:00.000Z\"}");
+        String c68 = Films.clean(r68);
+        ok("an older finished film goes only when it is older than every film in the list: a newer one may belong to a film he has renamed", !o68.exists() && y68.isFile() && c68.contains("\"bytes\":10"), c68);
+        File r69 = Files.createTempDirectory("qf-noread").toFile(); new File(r69, "films/x1/intro").mkdirs(); new File(r69, "made").mkdirs();
+        File o69 = new File(r69, "made/Stary film.mp4"); Files.write(o69.toPath(), new byte[10]); o69.setLastModified(1L); Films.save(r69, "here", "not a film");
+        Films.clean(r69);
+        ok("nor when a film in the list cannot be read", o69.isFile() && !new File(r69, "films/x1").exists(), "");
+
         // ---------------------------------------------------------------- 0.62: a finished film is finished, whatever the gallery says
         class Shelf implements Made.Gallery {
             final java.util.List<String> asked = new java.util.ArrayList<>(); int refuse; String full;

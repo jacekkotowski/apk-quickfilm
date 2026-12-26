@@ -1,12 +1,10 @@
-## QuickFilm 0.66: a deleted film leaves nothing behind
+## QuickFilm 0.67: the files of films you deleted earlier go too
 
-Until now, deleting a film removed only its text. Its recordings, photos, slides, music and the app's copy of the finished film stayed on the phone and took up space.
+Since 0.66 a deleted film leaves nothing behind. This version removes what films deleted **before** 0.66 had left on the phone: recordings, photos, slides, music and the app's copies of finished films.
 
-- **Deleting a film now deletes all of it in the app.** The question before it says so.
-- **The film in your gallery stays.** Delete it there if you do not want it.
-- **The last music and cover you chose are kept** for your next new film, even when the film they were in is deleted.
-- A film that is being made cannot be deleted until it is ready.
-
-Films you deleted before this version left their files on the phone; this version does not remove those.
+- It happens **once**, the first time you open this version. The Films page then says how much space it freed.
+- **Films in your list keep everything,** also one that cannot be read. **Films in your gallery stay.**
+- The last music and cover you chose are kept for your next new film.
+- A finished film from before 0.60 is left alone when the app cannot tell whose it is.
 
 Not tested on a phone.

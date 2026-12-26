@@ -53,6 +53,7 @@ public class MainActivity extends Activity {
     private FrameLayout root;
     private final ExecutorService downloads = Executors.newFixedThreadPool(2);
     private volatile Thread making;      // step 3: the film being made
+    private volatile String cleaned = "";                     // 0.67: what films deleted earlier had left (Films.clean), told once
     private volatile String makingId = "";                    // 0.60: whose film it is
     private final Map<String, String> makeErrors = new java.util.concurrent.ConcurrentHashMap<>(); // film id -> why its last film was not made
     private volatile Thread asking;       // step 4: the Gemini call in flight
@@ -86,6 +87,8 @@ public class MainActivity extends Activity {
             v.setPadding(p.left, p.top, p.right, p.bottom);
             return WindowInsets.CONSUMED;
         });
+        String left = Films.clean(getFilesDir());   // 0.67: once, before a page can save a film
+        if (!left.isEmpty()) { cleaned = left; Log.i("QuickFilm", "QF cleaned " + left); }
         openWeb(HOME);
         setContentView(root);
     }
@@ -520,6 +523,7 @@ public class MainActivity extends Activity {
         // on, and if the page is lost meanwhile, the one opened again is told (pageLost, once) and can count it (lostTimes).
         @JavascriptInterface public String busy(String what) { busy = what == null ? "" : what; awake("page", !busy.isEmpty()); return "ok"; }
         @JavascriptInterface public String pageLost() { String n = lostNews; lostNews = ""; return n; }
+        @JavascriptInterface public String cleaned() { String n = cleaned; cleaned = ""; return n; }
         @JavascriptInterface public int lostTimes(String what) {
             int n = 0;
             synchronized (lost) { for (String l : lost) if (l.equals(what) || l.startsWith(what + " ")) n++; }

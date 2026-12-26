@@ -226,6 +226,50 @@ public final class Films {
         return "ok";
     }
 
+    private static long size(File f) {
+        File[] in = f.listFiles();
+        if (in == null) return f.length();
+        long n = 0; for (File x : in) n += size(x);
+        return n;
+    }
+
+    /** No such film: neither its text nor a save that was cut off. */
+    private static boolean noFilm(File films, String id) { return !new File(films, id + ".json").exists() && !new File(films, id + ".json.part").exists(); }
+
+    /**
+     * 0.67 (his "Yes"): once, at the app's start, before a page can save: removes what films deleted before 0.66 left behind:
+     * films/<id>/ and made/<id>.mp4 of an id that is no film any more. A finished film from before 0.60 carries a title, not an
+     * id, and he may have renamed its film: it goes only when it is older than every film there is. Returns "" or, when
+     * something went, {"films": how many, "bytes": how much}.
+     */
+    public static String clean(File root) {
+        File films = new File(root, "films"), did = new File(root, "cleaned.txt");
+        if (did.exists()) return "";
+        java.util.Set<String> gone = new java.util.TreeSet<>();
+        List<File> old = new ArrayList<>();
+        File[] ds = films.listFiles(), ms = new File(root, "made").listFiles();
+        if (ds != null) for (File d : ds) if (d.isDirectory() && !d.getName().equals(KEPT) && safeId(d.getName()) != null && noFilm(films, d.getName())) gone.add(d.getName());
+        long first = Long.MAX_VALUE;   // when the oldest film in the list was begun; 0 when one of them does not say
+        for (Object o : Json.list(Json.parse(list(root)))) {
+            long at = 0;
+            try { at = java.time.Instant.parse(Json.str(Json.obj(Json.parse(load(root, Json.str(o)))), "created")).toEpochMilli(); } catch (RuntimeException ignored) {}
+            first = Math.min(first, at);
+        }
+        if (ms != null) for (File m : ms) {
+            String n = m.getName(), id = n.endsWith(".mp4") ? n.substring(0, n.length() - 4) : null;
+            if (id == null || !m.isFile()) continue;
+            if (safeId(id) != null && !noFilm(films, id)) continue;                           // a film's own
+            if (gone.contains(id) || id.matches("f[a-z0-9]{9,}")) gone.add(id);
+            else if (m.lastModified() < first) old.add(m);
+        }
+        int n = 0; long bytes = size(films) + size(new File(root, "made"));
+        for (String id : gone) if ("ok".equals(remove(root, id))) n++;
+        for (File m : old) if (m.delete()) n++;
+        bytes -= size(films) + size(new File(root, "made"));   // really freed: a last music moved to films/kept/ is still there
+        try { write(did, n + " films, " + bytes + " B"); } catch (IOException ignored) {}
+        return n == 0 ? "" : "{\"films\":" + n + ",\"bytes\":" + bytes + "}";
+    }
+
     /**
      * Writes one of the desktop's files into export/<folder>/. Empty text removes that file instead
      * (an intro taken out of the film must not leave its old script_intro.txt behind). Returns the folder's path.

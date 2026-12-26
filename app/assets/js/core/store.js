@@ -93,7 +93,16 @@
       return 'The phone closed this page' + (what ? ' while it was ' + what : '') + ' and it was opened again. What you wrote and recorded is kept.' + (what ? ' Tap Make film to go on.' : '');
     }
 
-    return { hasBridge: !!android, save: save, load: load, list: list, remove: remove, exportFilm: exportFilm, lost: lost, on: on, off: off };
+    // 0.67: the app removed, once, what films deleted before 0.66 had left on the phone (Films.java clean); '' when nothing.
+    function cleaned() {
+      var r = android && android.cleaned ? String(android.cleaned()) : '', c, mb;
+      if (!r) return '';
+      try { c = JSON.parse(r); } catch (e) { return ''; }
+      mb = c.bytes / 1e6;
+      return 'Removed what ' + (c.films === 1 ? 'a deleted film' : c.films + ' deleted films') + ' had left on the phone: ' + (mb < 1 ? 'less than 1' : Math.round(mb)) + ' MB.';
+    }
+
+    return { cleaned: cleaned, hasBridge: !!android, save: save, load: load, list: list, remove: remove, exportFilm: exportFilm, lost: lost, on: on, off: off };
   }
 
   var api = { makeStore: makeStore };
