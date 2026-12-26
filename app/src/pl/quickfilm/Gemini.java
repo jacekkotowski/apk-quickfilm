@@ -216,6 +216,26 @@ final class Gemini {
         return "{\"changed\":[" + changes(o) + "],\"a\":\"" + esc(a) + "\",\"b\":\"" + esc(b) + "\",\"cross\":\"" + esc(Json.str(o, "cross_word").trim()) + "\"}";
     }
 
+    // ---- 0.65: "Fill it for me" (prompts/fill.md): the empty blanks of one picture. The page sends the picture's blanks with
+    // his text, and the answer's shape (js/core/filling.js); it reads the answer by rules, so only its shape is checked here. ----
+
+    /** The request; ask = {"input": the blanks and his text, "schema": the answer's shape in Gemini's dialect, as text}. */
+    static String fillRequest(String promptText, String ask) {
+        Map<String, Object> o = Json.obj(parseOrNull(ask == null ? "" : ask));
+        String in = o == null ? "" : Json.str(o, "input"), schema = o == null ? "" : Json.str(o, "schema");
+        if (in.isEmpty() || Json.obj(parseOrNull(schema)) == null) throw new IllegalArgumentException("no blanks to fill");
+        String t = withoutInputTemplate(promptText).trim() + "\n\n## Now this one\n\n" + in;
+        if (t.length() > MAX_TEXT) throw new IllegalArgumentException("too long");
+        return "{\"contents\":[{\"parts\":[{\"text\":\"" + esc(t) + "\"}]}],\"generationConfig\":{\"responseMimeType\":\"application/json\",\"responseSchema\":" + schema + "}}";
+    }
+
+    /** The answer as the page reads it: the object itself. */
+    static String fillAnswer(String text) throws GeminiException {
+        String s = stripFences(text == null ? "" : text);
+        if (Json.obj(parseOrNull(s)) == null) throw new GeminiException("Gemini's answer could not be read");
+        return s;
+    }
+
     // ---- 0.40: the Slides button (prompts/scene.md). One request for the film: for each middle section a scene spec in a
     // closed vocabulary (recipe, its params, numbers as formulas, one cue word a step). Nothing is checked here but its
     // shape: the page checks every number and cue word against his text (js/core/scene.js) before he may accept. ----
@@ -497,18 +517,28 @@ final class Gemini {
     }
 
     static Reply askEither(String base, String key, String model, String requestJson, String agent, Notice notice) throws IOException, GeminiException {
-        final String first = cleanModel(model), why;
+        return askBoth(base, key, model, LITE, requestJson, agent, notice);
+    }
+
+    /** 0.65, "Fill it for me": Lite first (2 s against 28-117 s of Flash on 2026-12-26, every number right), then his model. */
+    static Reply askLite(String key, String model, String requestJson, String agent, Notice notice) throws IOException, GeminiException {
+        return askBoth(BASE, key, LITE, model, requestJson, agent, notice);
+    }
+
+    /** The first model once; busy, silent or at its free limit: the second one once. */
+    static Reply askBoth(String base, String key, String one, String two, String requestJson, String agent, Notice notice) throws IOException, GeminiException {
+        final String first = cleanModel(one), second = cleanModel(two), why;
         boolean limit = false, late = false;
         try { return reply(base, key, first, requestJson, agent, ""); }
-        catch (Limit e) { if (first.equals(LITE)) throw e; limit = true; why = first + "'s free limit is reached"; }
-        catch (Busy e) { if (first.equals(LITE)) throw e; why = first + " was busy"; }
-        catch (java.net.SocketTimeoutException e) { late = true; why = first + " gave no answer in time"; if (first.equals(LITE)) throw new Busy(why + ". Try again later."); }
-        if (notice != null) notice.say(why + ". Asking " + LITE + "...");
-        try { return reply(base, key, LITE, requestJson, agent, why + ". "); }
-        catch (Limit e) { throw new Limit(limit ? "The free limit is reached for " + first + " and " + LITE + ". Try again later." : why + " and the free limit of " + LITE + " is reached. Try again later."); }
-        catch (Busy e) { throw new Busy(why + " and " + LITE + " is busy" + (limit || late ? "" : " too") + ". Try again later."); }
-        catch (java.net.SocketTimeoutException e) { throw new Busy(why + " and " + LITE + (late ? " gave none either" : " gave no answer in time") + ". Try again later."); }
-        catch (GeminiException e) { throw new GeminiException(why + ". " + LITE + ": " + e.getMessage()); }
+        catch (Limit e) { if (first.equals(second)) throw e; limit = true; why = first + "'s free limit is reached"; }
+        catch (Busy e) { if (first.equals(second)) throw e; why = first + " was busy"; }
+        catch (java.net.SocketTimeoutException e) { late = true; why = first + " gave no answer in time"; if (first.equals(second)) throw new Busy(why + ". Try again later."); }
+        if (notice != null) notice.say(why + ". Asking " + second + "...");
+        try { return reply(base, key, second, requestJson, agent, why + ". "); }
+        catch (Limit e) { throw new Limit(limit ? "The free limit is reached for " + first + " and " + second + ". Try again later." : why + " and the free limit of " + second + " is reached. Try again later."); }
+        catch (Busy e) { throw new Busy(why + " and " + second + " is busy" + (limit || late ? "" : " too") + ". Try again later."); }
+        catch (java.net.SocketTimeoutException e) { throw new Busy(why + " and " + second + (late ? " gave none either" : " gave no answer in time") + ". Try again later."); }
+        catch (GeminiException e) { throw new GeminiException(why + ". " + second + ": " + e.getMessage()); }
     }
 
     /** One request; the raw answer is put in body[0]. */

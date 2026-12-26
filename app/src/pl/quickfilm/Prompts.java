@@ -13,7 +13,7 @@ import java.nio.file.StandardCopyOption;
 final class Prompts {
     private Prompts() {}
 
-    static final String[] NAMES = {"write.md", "cut.md", "evidence.md", "columns.md", "youtube.md", "scene.md"};   // 0.40: scene.md, the Slides button
+    static final String[] NAMES = {"write.md", "cut.md", "evidence.md", "columns.md", "youtube.md", "scene.md", "fill.md"};   // 0.40: scene.md, the Slides button; 0.65: fill.md, "Fill it for me"
     static final String SCHEMA = "answer.schema.json";
 
     /** Reads a file of the APK's prompts folder. */

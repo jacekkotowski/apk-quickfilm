@@ -141,6 +141,11 @@ html.picsopen { overflow: hidden; }
 .quiet button .small { margin: 0; text-align: right; }
 .quiet button.on, .quiet button.on .small { background: #22344a; color: #7fb8a4; }
 /* fill */
+.pichelp { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 2px 0 4px; }
+.pichelp button { min-height: 40px; padding: 0 14px; border-radius: 10px; font-size: 16px; }
+.pichelp .small { flex: 1 1 200px; margin: 0; }
+.pichelp .small:empty { display: none; }
+.pichelp button[hidden] { display: none; }
 .picform { margin: 6px 0 4px; }
 .picform.late { margin-top: 12px; }
 .sentence { font-size: 17px; line-height: 2.7; }

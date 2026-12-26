@@ -1,19 +1,14 @@
-## QuickFilm 0.64: medical tests, error measures and the compass
+## QuickFilm 0.65: "☢️ Fill it for me"
 
-Two more shelves in the pictures that "Slide 1" (or the slide of any other section) opens. As before, you only fill the blanks.
+Choose a picture for a slide and tap **☢️ Fill it for me**: Gemini reads that section's text and fills the empty blanks.
 
-**Tests**
-- **Four outcomes.** Write how many people, how many are ill, what the test finds and its false alarms. The app counts the four groups and draws a dot for each person: of 10,000 people with 20 ill, 18 found, 2 missed, 499 false alarms. Up to 10,000 people.
-- **Cut-off.** Two groups, one line between them, and its two errors in color. The two groups are drawn as equal bell curves; it is a drawing of your two percents, not of your data.
-- **How far off.** Your guesses and the truth. The app works out the mean miss and the RMSE, and when one miss is much bigger than the others, what they are without it.
+- **Only what you said.** A number or a word that is not in your text does not get in. What your text does not say stays empty, and the main button asks you for it. It cannot see a number of yours in the wrong blank, so read the blanks once.
+- **East or west, degrees or mils:** when your text does not say which, the app asks you to check it.
+- **What you filled stays.** Only empty blanks are filled, and "Undo filling" takes it back.
+- **You need not wait.** Go on by hand, or leave: the page tells you when the answer is here.
+- **Quick:** it asks Gemini Flash-Lite first and your own model only when Lite does not answer.
+- Its prompt is in Settings with the others ("☢️ Fill it for me") and can be changed.
 
-**Map**
-- **Way back.** The bearing there, and the bearing back.
-- **Compass.** What the compass says, corrected to the map's north, east or west.
-- **From A to B.** Two points by their coordinates: how far, and on which bearing.
-
-Bearings are in degrees or in mils (6400 in a circle). A wrong number is refused in one plain sentence, and "Fits your text" offers the new pictures first when your text speaks of them.
-
-Also: "Play" stays away until a picture is drawn whole.
+It needs your Gemini key and the internet, and sends the text of that one section. The prompt was tried with five real requests on made-up texts: every number was right. Code pictures were not tried with the real Gemini.
 
 Not tested on a phone.

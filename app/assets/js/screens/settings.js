@@ -4,7 +4,7 @@
   var $ = function (id) { return document.getElementById(id); };
   var A = window.Android, current = null, info = null, loaded = '';
   // 0.55: a prompt goes by the ☢️ button that uses it; evidence.md and youtube.md have no button and come last by file name.
-  var USED = { 'write.md': '☢️ Write', 'cut.md': '☢️ Cut', 'scene.md': '☢️ Slides', 'columns.md': '☢️ Code' }, ORDER = Object.keys(USED);
+  var USED = { 'write.md': '☢️ Write', 'cut.md': '☢️ Cut', 'scene.md': '☢️ Slides', 'columns.md': '☢️ Code', 'fill.md': '☢️ Fill it for me' }, ORDER = Object.keys(USED);
   function nameOf(n) { return USED[n] || n; }
   function place(n) { var i = ORDER.indexOf(n); return i < 0 ? ORDER.length : i; }
   function log(t) { try { if (A) A.log(String(t)); } catch (e) {} try { console.log(String(t)); } catch (e) {} }

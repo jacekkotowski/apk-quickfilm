@@ -6,7 +6,7 @@
 // The Write page lends its film, his photos and ☢️ Code (host, below); nothing here saves. Tests: tests/js/pictures_test.js.
 (function () {
   'use strict';
-  var F = window.QFFilm, L = window.QFLibrary, S = window.QFSlides, C = window.QFCodes, KIT = window.QFKit;
+  var F = window.QFFilm, L = window.QFLibrary, S = window.QFSlides, C = window.QFCodes, G = window.QFFilling, KIT = window.QFKit;
   var STEP_MS = 700;   // how long a step stays when he plays the picture
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
   function btn(text, cls, fn) { var b = el('button', cls, text); b.type = 'button'; b.addEventListener('click', fn); return b; }
@@ -16,7 +16,7 @@
   function count(n, word) { return n + ' ' + word + (n === 1 ? '' : 's'); }
   function dpr() { return Math.min(3, window.devicePixelRatio || 1); }
 
-  // host: {box, behind: [elements], film(), changed(), closed(i, text, before), photo: {url(s), ask(how, s), moves}, code(i, box, mine), log(text)}
+  // host: {box, behind: [elements], film(), changed(), closed(i, text, before), photo: {url(s), ask(how, s), moves}, code(i, box, mine), ask(json) -> why not or '', toast(text, go), log(text)}
   function make(host) {
     var box = host.box, measure = KIT.canvasMeasure();
     var i = -1, view = '', direct = false, scroll = 0;   // the section, 'pictures' or 'fill', opened straight on its slide
@@ -56,7 +56,7 @@
       host.behind.forEach(function (e) { e.inert = true; }); document.documentElement.classList.add('picsopen');
       box.hidden = false; box.setAttribute('aria-label', 'Slide ' + lab());
       w = waiting(); p = present();
-      if (id && !(w && w.pic === id) && !(p && p.pic === id)) fill(id, L.empty(id), false);
+      if (id && !(w && w.pic === id) && !(p && p.own && p.pic === id)) fill(id, L.empty(id), false);
       else if (w) fill(w.pic, w.v, true); else if (p && p.own) fill(p.pic, p.v, true); else pictures();
       direct = view === 'fill';
       host.log('QF pictures ' + s.key + ' ' + (view === 'fill' ? cur.pic : view));
@@ -136,7 +136,7 @@
     }
 
     // ---- 2: fill its blanks ----
-    var inputs = {}, lines = null, canvas = null, tag = null, play = null, main = null, prob = null, note = null, keys = null, timer = null, frame = 0;
+    var inputs = {}, lines = null, canvas = null, tag = null, play = null, main = null, prob = null, note = null, help = null, keys = null, timer = null, frame = 0;
     function fill(id, v, mine) {
       stop(); view = 'fill'; was = snap(sec());
       cur = { pic: id, v: v, ring: null, chosen: false, last: null, touched: false, mine: mine, st: null, good: null };
@@ -153,11 +153,12 @@
       late.appendChild(el('div', 'small', 'You may add'));
       L.pic(id).parts.forEach(function (p) { (p.late ? late : form).appendChild(p.rows ? rows(p) : p.area ? area(p) : sentence(p)); });
       note = el('div', 'small picnote');
+      help = id === 'code' || !F.countWords(sec().text) ? null : helper(); if (help) body.appendChild(help.el);
       body.appendChild(form); if (L.pic(id).idea) body.appendChild(languages()); body.appendChild(note); words();
       if (late.children.length > 1) body.appendChild(late);
       if (id === 'code') host.code(i, body, function () { return cur.v; });
       cur.ring = L.missing(id, cur.v)[0] || null;
-      sync(); after();
+      sync(); after(); if (help) came();
     }
     // The section's slide follows the form, always from what the section had before it: a title that got a letter too long
     // never leaves its shorter beginning in the film.
@@ -173,7 +174,7 @@
       var st = cur.st = L.state(cur.pic, cur.v, measure), n = st.missing.length;
       if (st.slide) cur.good = st.slide;
       main.textContent = n ? 'Fill ' + count(n, 'blank') : cur.touched || cur.mine ? 'Done' : 'Use it';
-      main.className = n ? 'alt' : ''; main.disabled = !n && !st.slide; prob.textContent = st.problem; note.textContent = told(st); marks(st);
+      main.className = n ? 'alt' : ''; main.disabled = !n && !st.slide; prob.textContent = st.problem; note.textContent = told(st); marks(st); if (help) helped();
       cancelAnimationFrame(frame); frame = requestAnimationFrame(function () { draw(); });
     }
     // The main button: the first empty blank; or the picture is the slide, and back to the page.
@@ -321,6 +322,51 @@
       build(); return d;
     }
 
+    // ---- 0.65: ☢️ Fill it for me. Gemini fills the empty blanks from his text (js/core/filling.js: only what stands there);
+    // what he filled stays, one tap undoes it. He can go on while it is asked; an answer that comes after he left waits here. ----
+    var job = null;   // {key, pic, text, answer} the picture asked for; the answer once it is here
+    function helper() {
+      var d = el('div', 'pichelp'), b = keep(btn('☢️ Fill it for me', 'alt', askFill)), m = el('div', 'small'), u = btn('Undo filling', 'alt', undoFill);
+      m.setAttribute('role', 'status'); u.hidden = true; [b, m, u].forEach(function (e) { d.appendChild(e); });
+      return { el: d, b: b, m: m, u: u, was: null };
+    }
+    function ours() { return !!job && !!cur && i >= 0 && job.key === sec().key && job.pic === cur.pic; }
+    function helped() { var on = ours() && !job.answer; help.b.hidden = !on && (!!help.was || !G.room(cur.pic, cur.v)); help.b.disabled = on; }
+    function helpSays(text, bad) { help.m.textContent = text; help.m.className = 'small' + (bad ? ' bad' : ''); }
+    function askFill() {
+      var t = sec().text, why = host.ask(G.ask(cur.pic, t));
+      if (why) { helpSays(why, true); return; }
+      job = { key: sec().key, pic: cur.pic, text: t, answer: '' }; help.was = null; help.u.hidden = true;
+      helpSays('Asking Gemini... You can go on by hand.'); helped();
+    }
+    // The answer (or an error, or that a second model is asked) for the picture he asked about.
+    function onFill(e) {
+      if (!job) return;
+      var here = view === 'fill' && ours();
+      if (e.t === 'asking') { if (here) helpSays(e.message); return; }
+      if (e.t === 'error') { var p = job; job = null; if (here) { helpSays(e.message, true); helped(); } else host.toast('☢️ ' + L.pic(p.pic).name + ': ' + e.message); return; }
+      job.answer = e.answer;
+      if (here) { came(); return; }
+      var at = host.film().sections.map(function (s) { return s.key; }).indexOf(job.key), id = job.pic;
+      if (at < 0) { job = null; return; }
+      host.toast('☢️ ' + L.pic(id).name + ' for slide ' + F.label(host.film(), at) + ' is filled.', function () { if (i >= 0) close(); open(at, id); });
+    }
+    function came() {
+      if (!ours()) return;
+      if (!job.answer) { helpSays('Asking Gemini... You can go on by hand.'); return; }
+      var j = job, got, r; job = null;
+      if (j.text !== sec().text) { helpSays('Your text is another one now. Tap again to ask.', true); helped(); return; }
+      got = G.read(j.pic, j.text, j.answer);
+      if (!got) { helpSays('Gemini\'s answer could not be read.', true); helped(); return; }
+      r = G.merge(j.pic, cur.v, got, measure);
+      if (!r.n) { helpSays('Gemini found nothing in your text for the empty blanks.'); helped(); return; }
+      help.was = JSON.stringify(cur.v); cur.v = r.v; cur.last = null; sync(); touched();
+      var left = cur.st.missing; cur.ring = left[0] || cur.ring; ring();
+      helpSays('Filled ' + count(r.n, 'blank') + '. Read them once.' + (left.length ? ' The rest is not in your text.' : '') + (r.long.length ? ' Too long for the picture, so left out: ' + r.long.join(', ') + '.' : '') + (r.check.length ? ' Your text does not say "' + r.check.join('" or "') + '": is it right?' : ''));
+      help.u.hidden = false; helped(); host.log('QF filled ' + j.pic + ' ' + r.n + ', thrown out ' + got.out.length);
+    }
+    function undoFill() { if (!help.was) return; cur.v = JSON.parse(help.was); help.was = null; help.u.hidden = true; cur.last = null; sync(); touched(); helpSays('The blanks are as they were.'); }
+
     // ---- his words: a tap puts one into the ringed blank ----
     function words() {
       var toks = L.tokens(sec().text), d = el('div', 'picwords'), flow = el('div', 'flow');
@@ -361,7 +407,7 @@
       if (i < 0) return;
       draw(); var f = document.activeElement; if (f && f.dataset && f.dataset.blank) f.scrollIntoView({ block: 'center' });
     });
-    return { open: open, onBack: onBack, onPhoto: onPhoto, again: again, at: function () { return i; } };
+    return { open: open, onFill: onFill, onBack: onBack, onPhoto: onPhoto, again: again, at: function () { return i; } };
   }
   window.QFPictures = { make: make };
 })();

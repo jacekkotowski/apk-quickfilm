@@ -200,6 +200,44 @@ B.run('pictures_test', async function (p) {
   f = await saved(); check('mils chosen: the way back is the slide', (await p.txt('.picsfoot .bad')) === '' && f.sections[3].slide.recipe === 'P08' && f.sections[3].slide.params.full === 6400, f.sections[3].slide);
   await js('window.onBack()'); await js('window.onBack()');
 
+  // ---- 0.65: ☢️ Fill it for me, with a stand-in for Gemini ----
+  const fake = function () { return js('window.__asks=[];window.Android={geminiAsk:function(t,x){__asks.push([t,x]);return window.__why||"ok"},log:function(){return "ok"}}'); };
+  const reply = async function (a, t) { await js('window.onGemini(' + JSON.stringify(Object.assign({ t: t || 'done', task: 'fill' }, t ? { message: a } : { answer: JSON.stringify(a) })) + ')'); await p.sleep(80); };
+  const shelf = function (n) { return js('[].filter.call(document.querySelectorAll(".shelves button"),function(b){return b.textContent===' + JSON.stringify(n) + '})[0].click()'); };
+  const helpText = function () { return p.txt('.pichelp .small'); };
+  const canTap = function (t) { return js('[].some.call(document.querySelectorAll("button"),function(b){return b.textContent===' + JSON.stringify(t) + '&&b.offsetParent&&!b.disabled})'); };
+  const BAGS = 'A scanner checks 2,000 bags a day. Only 40 of them hide something dangerous, and it catches 38 of those.';
+  const GAVE = { n: '2,000', ill: '40', found: '38', alarms: '5%', title: '', illName: 'dangerous', wellName: '' };   // the name is too wide for its column in the real font
+  await page(); await p.type('#sec-2', BAGS); await p.tap('Slide 2'); await shelf('Tests'); await card('Four outcomes');
+  await p.tap('☢️ Fill it for me');
+  check('without the phone it says so', (await helpText()) === 'AI help needs the phone.', await helpText());
+  await fake(); await js('window.__why="error:No Gemini key yet. Open Settings and paste your key."'); await p.tap('☢️ Fill it for me');
+  check('without a key it says where to put one, and nothing waits', /^No Gemini key yet/.test(await helpText()) && await canTap('☢️ Fill it for me'));
+  await js('window.__why=""'); await p.tap('☢️ Fill it for me');
+  check('one request with his words, and the button waits', await js('__asks.length===2&&__asks[1][0]==="fill"&&JSON.parse(__asks[1][1]).input.indexOf(' + JSON.stringify(BAGS) + ')>0') && !(await canTap('☢️ Fill it for me')) && /^Asking Gemini/.test(await helpText()));
+  await p.type('#f-found', '39');
+  await reply('gemini-3.5-flash-lite was busy. Asking gemini-3.5-flash...', 'asking');
+  check('a second model is asked: he is told', /was busy/.test(await helpText()), await helpText());
+  await reply(GAVE);
+  check('the empty blanks are filled, his own 39 stays, a made-up 5% does not get in', (await js('["n","ill","found","alarms","illName"].map(function(k){return document.getElementById("f-"+k).value}).join("|")')) === '2,000|40|39||');
+  check('it says how many, that the rest is not in his text, and the main button asks for the one left', /^Filled 2 blanks\. Read them once\. The rest is not in your text\. Too long for the picture, so left out: dangerous\.$/.test(await helpText()) && (await main()) === 'Fill 1 blank', [await helpText(), await main()]);
+  await p.tap('Undo filling');
+  check('Undo takes back only what Gemini filled', (await js('document.getElementById("f-n").value+"|"+document.getElementById("f-found").value')) === '|39');
+  await p.tap('☢️ Fill it for me'); await reply('Gemini\'s free limit is reached for now. Try again later.', 'error');
+  check('an error is said and he can ask again', /free limit/.test(await helpText()) && await canTap('☢️ Fill it for me'));
+  await p.tap('☢️ Fill it for me'); await js('window.onBack()'); await js('window.onBack()'); await reply(GAVE);
+  check('he left: the answer waits, and the page says so', (await open()) === false && /Four outcomes for slide 2 is filled/.test(await p.txt('#toast')), await p.txt('#toast'));
+  await p.tap('See it');
+  check('"See it" opens the picture with the blanks filled', (await head()) === 'Slide 2: Four outcomes' && (await js('document.getElementById("f-n").value')) === '2,000', await head());
+  await js('delete window.Android'); await p.type('#f-alarms', '5%'); f = await saved(); await fake();   // without a phone the page keeps the film in localStorage
+  check('he adds what was missing: it is the slide, and the button is gone', f.sections[2].slide.recipe === 'P05' && !(await canTap('☢️ Fill it for me')) && (await main()) === 'Done');
+  await p.tap('‹ All pictures'); await shelf('Map'); await card('Compass');
+  await js('window.__n=__asks.length'); await p.tap('☢️ Fill it for me'); await reply({ compass: '38', unit: 'mils', corr: '40', side: 'west', title: '' });
+  check('a choice he does not say is not taken, and he is asked about it', (await js('document.getElementById("f-side").value+document.getElementById("f-unit").value')) === 'eastdegrees' && /Your text does not say "degrees" or "east": is it right\?/.test(await helpText()), await helpText());
+  await p.tap('Undo filling'); await p.tap('☢️ Fill it for me'); await reply({ compass: '7', unit: 'mils', corr: '', side: 'west', title: '' });
+  check('nothing of the answer stands in his text: said so, nothing changed', /found nothing/.test(await helpText()) && (await js('document.getElementById("f-compass").value')) === '');
+  await js('window.onBack()'); await js('window.onBack()');
+
   // ---- every picture, on a narrow phone too: nothing runs out of the screen, everything can be hit and read ----
   for (const w of [393, 360]) {
     await p.size(w, 800); await page(); await p.tap('Slide 3');

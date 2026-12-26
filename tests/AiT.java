@@ -119,7 +119,12 @@ public class AiT {
             eq("Flash's free limit is reached: Lite has its own count and is asked once", "gemini-3.5-flash-lite|gemini-3.5-flash's free limit is reached. Answered by gemini-3.5-flash-lite.|2", r3.model + "|" + r3.by + "|" + calls[0]);
             limit[0] = "gemini"; calls[0] = 0;
             eq("both free limits reached: said so", "Limit:The free limit is reached for gemini-3.5-flash and gemini-3.5-flash-lite. Try again later. 2", thrown(() -> Gemini.askEither(base, "K", "gemini-3.5-flash", req, "t", null)) + " " + calls[0]);
-            limit[0] = "";
+            // 0.65: "Fill it for me" asks Lite first, his model second.
+            limit[0] = ""; busy[0] = 1; calls[0] = 0;
+            Gemini.Reply r4 = Gemini.askBoth(base, "K", Gemini.LITE, "gemini-3.5-flash", req, "t", null);
+            eq("Fill it for me: Lite is busy, his own model is asked once", "gemini-3.5-flash|gemini-3.5-flash-lite was busy. Answered by gemini-3.5-flash.|2", r4.model + "|" + r4.by + "|" + calls[0]);
+            calls[0] = 0;
+            eq("Lite answers: his model is not asked", "gemini-3.5-flash-lite 1", Gemini.askBoth(base, "K", Gemini.LITE, "gemini-3.5-flash", req, "t", null).model + " " + calls[0]);
             status[0] = 429; reply[0] = "{\"error\":{\"code\":429,\"message\":\"Quota\",\"status\":\"RESOURCE_EXHAUSTED\"}}";
             eq("a 429 from the server becomes the free-limit message", "Limit:Gemini's free limit is reached for now. Try again later.", thrown(() -> Gemini.ask(base, "K", "m", req, "t")));
             status[0] = 403; reply[0] = "{\"error\":{\"message\":\"API key not valid\"}}";
@@ -150,7 +155,7 @@ public class AiT {
         eq("so the APK's copy stays", "APK copy of cut.md", Prompts.get(dir, "cut.md", apk));
         eq("a name outside the five is refused", "IOException:no such prompt: ../x.md", thrown(() -> { Prompts.save(dir, "../x.md", "a"); return null; }));
         eq("task names map to files", "write.md cut.md null null", Prompts.fileName("write") + " " + Prompts.fileName("cut.md") + " " + Prompts.fileName("../x") + " " + Prompts.fileName(null));
-        eq("the six prompts (0.40: scene.md for the Slides button)", "write.md,cut.md,evidence.md,columns.md,youtube.md,scene.md", String.join(",", Prompts.NAMES));
+        eq("the seven prompts (0.40: scene.md for the Slides button, 0.65: fill.md for Fill it for me)", "write.md,cut.md,evidence.md,columns.md,youtube.md,scene.md,fill.md", String.join(",", Prompts.NAMES));
         eq("the Slides task maps to scene.md", "scene.md", Prompts.fileName("scene"));
 
         // ---- 0.17: Write and Cut answer exactly his sections, in a small schema ----
@@ -198,6 +203,14 @@ public class AiT {
         String noIntro = Gemini.writeAnswer("{\"changed\":[],\"sections\":[{\"id\":\"1\",\"text\":\"A.\"}]}", in);
         eq("an intro or outro Write left out keeps his text", "intro:Hi there.|1:A.|outro:Bye.", idsTexts(noIntro));
         eq("a Write answer with no middle section is refused", "GeminiException:Gemini's answer has no middle sections", thrown(() -> Gemini.writeAnswer("{\"changed\":[],\"sections\":[{\"id\":\"intro\",\"text\":\"Hi.\"}]}", in)));
+
+        // ---- 0.65: Fill it for me: the page's blanks, his text and the answer's shape; the answer is an object ----
+        String fr = Gemini.fillRequest("# Fill\nRules.\n", "{\"input\":\"PICTURE: Bars.\\nTEXT:\\nŻółw \\\"4\\\"\",\"schema\":\"{\\\"type\\\":\\\"OBJECT\\\",\\\"properties\\\":{\\\"title\\\":{\\\"type\\\":\\\"STRING\\\"}}}\"}");
+        eq("the fill request is the prompt, then the blanks and his text word for word", "# Fill\nRules.\n\n## Now this one\n\nPICTURE: Bars.\nTEXT:\nŻółw \"4\"", partText(fr));
+        eq("and the answer's shape is the page's", "[title]", String.valueOf(Json.obj(Json.obj(Json.obj(Json.obj(Json.parse(fr)).get("generationConfig")).get("responseSchema")).get("properties")).keySet()));
+        eq("a fill request without blanks or with a broken shape is refused", "IllegalArgumentException:no blanks to fill|IllegalArgumentException:no blanks to fill", thrown(() -> Gemini.fillRequest("p", "x")) + "|" + thrown(() -> Gemini.fillRequest("p", "{\"input\":\"a\",\"schema\":\"{\"}")));
+        eq("a fill answer in fences is read", "{\"title\":\"A\"}", Gemini.fillAnswer("```json\n{\"title\":\"A\"}\n```"));
+        eq("a fill answer that is no object is refused", "GeminiException:Gemini's answer could not be read", thrown(() -> Gemini.fillAnswer("[1]")));
 
         // ---- 0.20: the Code button. Gemini fills A, B and the cross word of one code slide from his section's text ----
         String cin = "FORMAT: json\nLENGTH: none\nNOTES: one slide.\nMY NARRATION OF THIS SLIDE (fixed, word for word):\nNajpierw pętla. Potem wektor.";

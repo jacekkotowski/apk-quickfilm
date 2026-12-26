@@ -290,6 +290,15 @@
   var pics = window.QFPictures.make({
     box: $('pics'), behind: [document.querySelector('.wrap'), $('dock')], film: function () { return film; }, log: log,
     changed: function () { touchDirty(); },
+    // 0.65: ☢️ Fill it for me; '' = asked, else why not. The answer goes to pics.onFill.
+    ask: function (json) {
+      if (!window.Android || !window.Android.geminiAsk) return 'AI help needs the phone.';
+      if (asking) return 'Gemini is still answering the last request.';
+      var r = String(window.Android.geminiAsk('fill', json));
+      if (r.indexOf('error:') === 0) return r.slice(6);
+      asking = 'fill'; aiBusy(true); log('QF gemini ask fill'); return '';
+    },
+    toast: function (text, go) { toast(text, null, go ? { text: 'See it', fn: go } : undefined); },
     closed: function (i, text, before) {
       slideStat(i); placeholderOf(areas[i], i); refreshNumbers(); takeStat(i); tally();
       if (text) toast(text, before);
@@ -913,8 +922,10 @@
   // 0.57: which model answered, first line of the answer.
   function saidBy(out, by) { if (out && by) out.insertBefore(el('div', 'small', by), out.firstChild); }
   window.onGemini = function (e) {
+    if (e.t === 'asking' && e.task === 'fill') { pics.onFill(e); return; }
     if (e.t === 'asking') { if (e.task === 'columns') codeMsg(codeAt(), e.message); else aiMsg(e.message); return; }   // still waiting: the second model
     asking = null; aiBusy(false);
+    if (e.task === 'fill') { pics.onFill(e); return; }
     if (e.task === 'columns') {
       var i = codeAt(); codeKey = ''; if (i > 0) codeAnswer(i, e); return;
     }

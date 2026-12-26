@@ -135,7 +135,10 @@ Load `plots.js` and then `schemes.js` before scene.js, then `codes.js` and `libr
   `{background, steps, says}`; each throws one plain sentence when it cannot be drawn.
 - `QFSchemes` (schemes.js, 0.64): the sums `crowd`, `beyond`, `misses`, `back`, `toMap`, `way`, and the drawings `outcomes`,
   `cutoff`, `faroff`, `wayback`, `compass`, `points` -> a kit scene as in plots.js. `full` = 360 or 6400, the whole circle.
-- `QFPictures.make(host)` (pictures.js) -> `{open(i, pic), onBack(), onPhoto(at, why), again(), at()}`; `host` is what the Write
+- `QFFilling` (filling.js, 0.65, after library.js; "☢️ Fill it for me"): `ask(pic, text)` -> the JSON for `geminiAsk("fill", ...)`
+  (`{input, schema}`), `read(pic, text, answer)` -> `{v, picks, unsaid, out}` (only what stands in his text; null: unreadable),
+  `merge(pic, v, got, measure)` -> `{v, n, check, long}` (empty blanks only), `room(pic, v)`: is there a blank it could fill.
+- `QFPictures.make(host)` (pictures.js) -> `{open(i, pic), onFill(event), onBack(), onPhoto(at, why), again(), at()}`; `host` is what the Write
   page lends (its film, photos, ☢️ Code). Nothing in it saves.
 
 ## QFFilm (film.js)

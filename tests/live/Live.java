@@ -17,13 +17,13 @@ public class Live {
         String task = a[1];
         if (a[0].equals("request")) {
             String prompt = read(a[2]), in = read(a[3]);
-            System.out.print(task.equals("scene") ? Gemini.sceneRequest(prompt, in) : task.equals("write") ? Gemini.writeRequest(prompt, in) : Gemini.appRequest(prompt, in));
+            System.out.print(task.equals("fill") ? Gemini.fillRequest(prompt, in) : task.equals("scene") ? Gemini.sceneRequest(prompt, in) : task.equals("write") ? Gemini.writeRequest(prompt, in) : Gemini.appRequest(prompt, in));
             return;
         }
         String in = read(a[2]), body = read(a[3]);
         try {
             String text = Gemini.replyText(Integer.parseInt(a[4]), body, Gemini.DEFAULT_MODEL);
-            System.out.print(task.equals("scene") ? Gemini.sceneAnswer(text, in) : task.equals("write") ? Gemini.writeAnswer(text, in) : Gemini.appAnswer(text, in));
+            System.out.print(task.equals("fill") ? Gemini.fillAnswer(text) : task.equals("scene") ? Gemini.sceneAnswer(text, in) : task.equals("write") ? Gemini.writeAnswer(text, in) : Gemini.appAnswer(text, in));
         } catch (Gemini.GeminiException e) { System.out.print("error:" + e.getMessage()); }
     }
 }

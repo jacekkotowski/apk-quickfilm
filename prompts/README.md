@@ -1,6 +1,6 @@
 # Prompts pack — the same words for Claude and Gemini
 
-Six tasks, one file each (scene.md added 2026-12-20, 0.40). Made 2026-12-06 from the skills we used
+Seven tasks, one file each (scene.md added 2026-12-20, 0.40; fill.md 2026-12-26, 0.65). Made 2026-12-06 from the skills we used
 (sources named in each file). One copy: here, `apk-quickfilm/prompts/`.
 
 write.md, cut.md, columns.md (0.57) and scene.md (0.55) follow Google's guide for Gemini 3: what must hold first, short,
@@ -14,6 +14,7 @@ and `scene_test.js` check that every example keeps its own rules: change an exam
 | `evidence.md` | a topic or plan → 2–3 keys, each shown as short code or a free photo | evidence-short, evidence-dense-short-presentation |
 | `columns.md` | one slide's narration (and his code, if given) → its code in two columns A \| B, and the word where the camera crosses (☢️ Code) | two-column-boards, pan-boards-canvas |
 | `scene.md` | a section's words → the one idea, a recipe (T02, T05, T07), its numbers as formulas and one cue word a step; the app checks and draws it (0.40, ☢️ Slides) | the desktop's spec.md, tasks.md, frame.py |
+| `fill.md` | one picture's blanks and a section's text → the blanks filled with what the text says, empty when it does not (0.65, ☢️ Fill it for me; it has no INPUT block, the app adds the picture) | five real requests, corrected after each |
 | `youtube.md` | a public YouTube video → a timed digest to write from (Gemini only: Claude cannot open a video) | — |
 | `answer.schema.json` | the answer's shape: one JSON Schema for all five | — |
 
@@ -24,7 +25,7 @@ for a readable answer, `FORMAT: json` for one the app can read.
 
 ## Use from code
 
-The app sends write, cut, columns and scene with its own small schemas (`Gemini.java`). For evidence and youtube the
+The app sends write, cut, columns, scene and fill with its own small schemas (`Gemini.java`). For evidence and youtube the
 file's text is the instruction (system prompt), with `INPUT` filled. Ask for JSON shaped by `answer.schema.json`:
 - Gemini: `generationConfig.responseMimeType = "application/json"`,
   `generationConfig.responseSchema = <answer.schema.json>` (as Stash Reader's `Gemini.java`).
