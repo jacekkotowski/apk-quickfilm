@@ -819,6 +819,10 @@ final class Maker {
     private static final String FSCAP = "precision mediump float; varying vec2 vUv; uniform sampler2D t; uniform float uA; void main(){ gl_FragColor = texture2D(t, vUv) * uA; }";
     private static final String FSOES = "#extension GL_OES_EGL_image_external : require\nprecision mediump float; varying vec2 vUv;"
         + " uniform samplerExternalOES t; void main(){ gl_FragColor = texture2D(t, vUv); }";
+    // 0.69: the same with brighter shadows (Look.java): only his camera's picture, never a photo, a slide or a caption.
+    private static final String FSLOOK = "#extension GL_OES_EGL_image_external : require\n"
+        + "#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\nvarying vec2 vUv;"
+        + " uniform samplerExternalOES t; " + Look.GLSL + "void main(){ gl_FragColor = vec4(look(texture2D(t, vUv).rgb), 1.0); }";
     // 0.23, 2.5D: Parallax.source per pixel. vUv is where the flat camera reads the photo; the point is read moved by
     // k (depth - subject's depth) x (travel - (vUv - centre) x zoom). Coordinates need highp: mediump is 1/1024 of the photo.
     private static final String FSDEPTH = "#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n"
@@ -826,7 +830,10 @@ final class Maker {
         + " void main(){ float k = uK * (texture2D(uD, vUv).r - uF); gl_FragColor = texture2D(t, vUv + k * (uT - (vUv - uC) * uZ)); }";
 
     private void glUp() {
-        prog2d = program(VS, FS2D); progOes = program(VS, FSOES);
+        prog2d = program(VS, FS2D);
+        // 0.69: a GPU that cannot build the brighter shadows shows the camera's picture as it is, never no film.
+        try { progOes = program(VS, FSLOOK); Log.i("QuickFilm", "QF look: brighter shadows on the camera's picture"); }
+        catch (RuntimeException e) { progOes = program(VS, FSOES); Log.w("QuickFilm", "QF look not built, the camera's picture as it is: " + e.getMessage()); }
         progCap = program(VS, FSCAP);
         // 0.23: a GPU that cannot build the 2.5D shader makes the film flat (pan and zoom only), never no film.
         try { progDepth = program(VS, FSDEPTH); }

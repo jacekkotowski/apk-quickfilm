@@ -27,3 +27,5 @@ Speed.java
 Words.java
 Focus.java
 Made.java
+Loudness.java
+Look.java

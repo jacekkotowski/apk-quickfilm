@@ -260,6 +260,16 @@ public class PhotoT {
         float[] pfo = Parallax.frame(1000, 1500, "push_in", 0.7, "k1", 0.8, 0.3), pno = Parallax.frame(1000, 1500, "push_in", 0.7, "k1");
         ok("the 2.5D camera follows the focus too", pfo[2] > pno[2] && pfo[3] < pno[3], pfo[2] + " " + pno[2]);
 
+        // 0.69: the camera's picture (Look). The right-hand side is what the desktop's own code gives (render._glow's curve at 0.25 on
+        // OpenCV's Lab, then _tone_lut(1.08, 0.03)); the desktop's sharpening left out.
+        int[][] lIn = { { 0, 0, 0 }, { 60, 47, 40 }, { 120, 94, 79 }, { 200, 156, 132 }, { 240, 240, 240 } };
+        int[][] lDesk = { { 24, 24, 24 }, { 87, 72, 63 }, { 128, 101, 84 }, { 207, 161, 136 }, { 249, 249, 249 } };
+        double lWorst = 0; for (int i = 0; i < lIn.length; i++) { double[] o = Look.look(lIn[i][0], lIn[i][1], lIn[i][2]); for (int lk = 0; lk < 3; lk++) lWorst = Math.max(lWorst, Math.abs(o[lk] - lDesk[i][lk])); }
+        ok("a face, dark or bright, comes out as on the desktop (within 4 levels of 255)", lWorst < 4, lWorst);
+        boolean lUp = true; double lBefore = -1; for (int v = 0; v < 256; v++) { double o = Look.look(v, v, v)[0]; lUp &= o >= lBefore; lBefore = o; }
+        ok("a brighter grey never comes out darker than a darker one", lUp, "");
+        ok("the shader is written with the same numbers", Look.GLSL.contains("0.1050 * exp(-d * d * 19.5313)") && Look.GLSL.contains("* 1.0800 + 0.5) * 0.9700 + 0.0300"), Look.GLSL);
+
         System.out.println("PhotoT: " + pass + " passed, " + fail + " failed");
         if (fail > 0) System.exit(1);
     }

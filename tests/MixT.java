@@ -431,6 +431,34 @@ public class MixT {
             sp.wav + " " + sp.samples + " " + sp.frames);
         ok("the opening card is not sped up: 2.0 s stays 2.0 s", card.samples == 96000 && card.frames == 48 && card.speed == 1.0 && sSaid.size() == 1, card.samples);
 
+        // ---------------------------------------------------------------- 0.69: the finished film's loudness (Loudness)
+        short[] lv = talk(7000, 20, 2.0, 0.5, 3.0, 0.5, 2.0, 0.5);
+        for (int i = FS; i < lv.length; i += FS) for (int k = 0; k < 480; k++) lv[i + k] = (short) (k % 48 < 24 ? 17500 : -17500); // short loud bursts, near the voice chain's ceiling
+        double lWas = Music.lufs(lv, FS); short[] lKeep = lv.clone();
+        StringBuilder lSaid = new StringBuilder(); short[] lOut = Loudness.level(lv, FS, lSaid);
+        ok("a quiet film comes out at the desktop's -14 LUFS (within 0.2)", lWas < -16 && Math.abs(Music.lufs(lOut, FS) + 14) < 0.2, lWas + " -> " + Music.lufs(lOut, FS) + " " + lSaid);
+        int lTop = 0; for (short s : lOut) lTop = Math.max(lTop, Math.abs(s));
+        ok("and no sample passes -1.5 dBFS", lTop <= Math.ceil(32768 * Math.pow(10, -1.5 / 20)), lTop);
+        ok("its sound stays as long as it was and in step with the picture", lOut.length == lv.length && java.util.Arrays.equals(lv, lKeep), lOut.length);
+        short[] lSoft = sine(400, 3000, 3.0), lUp = new short[lSoft.length]; Loudness.limit(lSoft, lUp, 2.0, 27571, FS);
+        boolean lSame = true; for (int i = 0; i < lUp.length; i++) lSame &= lUp[i] == 2 * lSoft[i];
+        ok("where nothing is too loud every sample is only the gain times itself, not moved", lSame, "");
+        short[] lHot = sine(400, 16000, 2.0), lLim = new short[lHot.length]; Loudness.limit(lHot, lLim, 3.0, 27571, FS);
+        double[] lRef = new double[lHot.length]; Limiter lOld = new Limiter(27571, 384, FS); double lOff = 0;
+        for (int i = 0; i < lHot.length + 384; i++) { double lv1 = lOld.process(i < lHot.length ? lHot[i] * 3.0 : 0); if (i >= 384) lRef[i - 384] = lv1; }
+        for (int i = 0; i < lRef.length; i++) lOff = Math.max(lOff, Math.abs(lRef[i] - lLim[i]));
+        ok("the fast limiter gives what the voice's limiter gives", lOff < 1.0, lOff);
+        short[] lLoud = sine(1000, 25000, 3.0);
+        ok("a film louder than -14 LUFS comes down to it", Music.lufs(lLoud, FS) > -10 && Math.abs(Music.lufs(Loudness.level(lLoud, FS, new StringBuilder()), FS) + 14) < 0.2, Music.lufs(lLoud, FS));
+        short[] lFaint = sine(1000, 60, 3.0); double lF = Music.lufs(lFaint, FS);
+        ok("a film with hardly any sound is raised by 15 dB, not more", Math.abs(Music.lufs(Loudness.level(lFaint, FS, new StringBuilder()), FS) - lF - 15) < 0.3, lF);
+        short[] lNone = new short[FS]; ok("a silent film stays silent", Loudness.level(lNone, FS, new StringBuilder()) == lNone, "");
+        File lDir = new File(root, "loud"); lDir.mkdirs(); List<Cut.Part> lParts = new ArrayList<>();
+        for (int i = 0; i < 2; i++) { Cut.Part lq = new Cut.Part(); lq.wav = new File(lDir, "a" + i + ".wav"); short[] s = sine(300 + 100 * i, 4000, 2.0); Tighten.write(lq.wav, s, FS); lq.samples = s.length; lParts.add(lq); }
+        Cut.Part lOne = Loudness.finish(lParts, new File(lDir, "loud.wav"), new StringBuilder());
+        ok("the film's sections become one levelled sound, as long as all of them", lOne.samples == 4 * FS && Cut.wavSamples(lOne.wav) == 4 * FS && Math.abs(Music.lufs(Tighten.read(lOne.wav), FS) + 14) < 0.2, lOne.samples);
+        if (a.length > 0) { Tighten.write(new File(a[0]), lOut, FS); System.out.println("written " + a[0] + ": " + lSaid); }
+
         System.out.println("MixT: " + pass + " passed, " + fail + " failed");
         if (fail > 0) System.exit(1);
     }

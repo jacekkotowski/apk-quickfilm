@@ -393,6 +393,13 @@ if make_film; then
     END=$(ffprobe -v error -show_entries format=duration -of csv=p=0 film.mp4 | awk '{printf "%.1f", $1 - 1.5}')
     python3 tests/upright.py "$(find takes -path '*/intro/take1.mp4' | head -1)" film.mp4 1.0 || rc=1
     python3 tests/upright.py "$(find takes -path '*/outro/take1.mp4' | head -1)" film.mp4 "$END" || rc=1
+    # 0.69: the film's loudness as ffmpeg measures it against what the app says it made, and the camera's brighter shadows.
+    LOUD=$(adb logcat -d | grep "QF loudness" | tail -1 | tr -d '\r' | sed 's/.*QF loudness //'); echo "The app's loudness: $LOUD"
+    HEARD=$(ffmpeg -hide_banner -nostats -i film.mp4 -af ebur128 -f null - 2>&1 | grep "I:" | tail -1 | grep -o '[-0-9.]* LUFS'); echo "ffmpeg's: $HEARD"
+    [ -n "$LOUD" ] || { echo "The app did not level the film's sound"; rc=1; }
+    WANT=$(echo "$LOUD" | sed -n 's/.*now \([-0-9.]*\) LUFS/\1/p')
+    if [ -n "$WANT" ]; then awk -v a="$WANT" -v b="${HEARD% LUFS}" 'BEGIN { d = a - b; exit !(d < 1 && d > -1) }' || { echo "The film is not as loud as the app says"; rc=1; }; fi
+    adb logcat -d | grep -q "QF look: brighter shadows" || { echo "The brighter shadows were not built"; rc=1; }
     # Captions: the app's own log of where it put them, and the film's pixels in the middle of the intro's longest one (0.61:
     # not the first: it can be over in 4 frames, on the camera's first pictures, whose white hid it from the check).
     adb logcat -d | grep "QF captions" | sed 's/.*QF captions/QF captions/'

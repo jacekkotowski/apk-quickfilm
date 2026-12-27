@@ -568,6 +568,7 @@ public class MainActivity extends Activity {
             Thread th = new Thread(() -> {
                 long t0 = System.currentTimeMillis();
                 String failed = null;
+                File loud = new File(getFilesDir(), "films/" + filmId + "/loud.wav");
                 try {
                     // 0.16: long pauses in voice sections shortened (Tighten), the film's music under the voices (Music).
                     for (String line : Tighten.apply(parts)) Log.i("QuickFilm", "QF pauses " + line);
@@ -582,6 +583,12 @@ public class MainActivity extends Activity {
                         sound = new java.util.ArrayList<>(); sound.add(mixed);
                         Log.i("QuickFilm", "QF music under the voices: " + Films.musicName(getFilesDir(), filmId) + ", " + mixed.samples + " samples");
                     }
+                    // 0.69: the whole sound at the desktop's -14 LUFS (Loudness); the copy is only for this film's making.
+                    makeEvent(filmId, "progress", ",\"done\":0,\"what\":\"loudness\"");
+                    StringBuilder level = new StringBuilder();
+                    Cut.Part levelled = Loudness.finish(sound, loud, level);
+                    sound = new java.util.ArrayList<>(); sound.add(levelled);
+                    Log.i("QuickFilm", "QF loudness " + level);
                     final long[] last = { 0 };
                     Maker mk = new Maker((done, what) -> {
                         long now = System.currentTimeMillis();
@@ -600,6 +607,7 @@ public class MainActivity extends Activity {
                     failed = String.valueOf(e.getMessage());
                     makeErrors.put(filmId, failed);
                 }
+                loud.delete();
                 making = null; makingId = ""; awake("make", false);
                 if (failed == null) makeEvent(filmId, "done", ""); else makeEvent(filmId, "error", ",\"message\":" + JSONObject.quote(failed));
             }, "qf-make");
