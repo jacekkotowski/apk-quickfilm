@@ -570,6 +570,9 @@ public class MainActivity extends Activity {
                 String failed = null;
                 File loud = new File(getFilesDir(), "films/" + filmId + "/loud.wav");
                 try {
+                    // 0.70: his voice without the room (Clean), where the page has filtered the take.
+                    makeEvent(filmId, "progress", ",\"done\":0,\"what\":\"voice\"");
+                    for (String line : Clean.apply(parts, notes)) Log.i("QuickFilm", "QF clean " + line);
                     // 0.16: long pauses in voice sections shortened (Tighten), the film's music under the voices (Music).
                     for (String line : Tighten.apply(parts)) Log.i("QuickFilm", "QF pauses " + line);
                     // 0.27: his voice and picture 1.25 times as fast, as on the desktop (Speed.SPEED = record.REC_SPEED).
@@ -674,6 +677,14 @@ public class MainActivity extends Activity {
             try { return Parallax.save(getFilesDir(), filmId, key, Base64.decode(b, Base64.DEFAULT)); }
             catch (IllegalArgumentException e) { return "error:" + e.getMessage(); }
         }
+        // 0.70: the room taken out from under his words (Clean.java): "no take", "current" or "needed"; the page hands the
+        // filtered sound over in pieces (base64 of 16-bit samples, at = the byte it begins at), then says it is all there.
+        @JavascriptInterface public String cleanState(String filmId, String key) { return Clean.state(getFilesDir(), filmId, key); }
+        @JavascriptInterface public String cleanPut(String filmId, String key, String take, double at, String base64) {
+            try { return Clean.put(getFilesDir(), filmId, key, take, (long) at, Base64.decode(base64 == null ? "" : base64, Base64.DEFAULT)); }
+            catch (IllegalArgumentException e) { return "error:" + e.getMessage(); }
+        }
+        @JavascriptInterface public String cleanDone(String filmId, String key, String take) { return Clean.done(getFilesDir(), filmId, key, take); }
         // 0.29: his words timed by Whisper (Words.java). "no text", "no take", "current" or "needed" for the picked take.
         @JavascriptInterface public String wordsState(String filmId, String key, String text) { return Words.state(getFilesDir(), filmId, key, text); }
         @JavascriptInterface public String wordsSave(String filmId, String key, String json) { return Words.save(getFilesDir(), filmId, key, json == null ? "" : json); }

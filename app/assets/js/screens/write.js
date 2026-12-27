@@ -668,6 +668,50 @@
       return p;
     }, function (e) { need.forEach(function (i) { note(i, e && e.message || e); }); });
   }
+  // ---- 0.70: the room taken out from under his words (js/core/clean.js, DeepFilterNet3, in the APK), once per take, from the
+  // microphone's own sound. Java puts the result through the recording's voice chain (Clean.java). A take that cannot be
+  // cleaned is used as recorded, and the film says so. Before the photos and Whisper: its memory is given back to them. ----
+  function toBase64(b) {
+    var s = ''; for (var i = 0; i < b.length; i += 8192) s += String.fromCharCode.apply(null, b.subarray(i, i + 8192));
+    return btoa(s);
+  }
+  function cleanVoices() {
+    var A = window.Android, C = window.QFClean, PIECE = 480000, net = null;
+    if (!A || !A.cleanState || !C) return Promise.resolve();
+    var need = [];
+    film.sections.forEach(function (s, i) { if (String(A.cleanState(film.id, s.key)) === 'needed') need.push(i); });
+    if (!need.length) return Promise.resolve();
+    if (tooOften('clean')) { depthNotes.push('The room was not taken out of your voice: ' + TWICE + '.'); log('QF clean left out'); return Promise.resolve(); }
+    function say(n, done) { makeMsg('Taking the room out of your voice: ' + (n + 1) + ' of ' + need.length, '', done); return new Promise(function (go) { setTimeout(go, 30); }); }
+    busy('clean');
+    return say(0, 0).then(function () { return C.load('vendor/deepfilternet3/'); }).then(function (got) {
+      net = got;
+      var p = Promise.resolve();
+      need.forEach(function (i, n) {
+        var s = film.sections[i], pick = '';
+        p = p.then(function () {
+          try { pick = JSON.parse(String(A.takeList(film.id, s.key))).pick || ''; } catch (e) {}
+          if (!pick) throw new Error('no picked take');
+          busy('clean ' + s.key);
+          return say(n, n / need.length);
+        }).then(function () {
+          return C.run(net, 'takes/' + encodeURIComponent(film.id) + '/' + encodeURIComponent(s.key) + '/' + encodeURIComponent(pick) + '.raw.wav', function (d) { return say(n, (n + d) / need.length); });
+        }).then(function (r) {
+          function told(w) { w = String(w); if (w.indexOf('error:') === 0) throw new Error(w.slice(6)); }
+          for (var at = 0; at < r.pcm.length; at += PIECE) told(A.cleanPut(film.id, s.key, pick, at, toBase64(r.pcm.subarray(at, at + PIECE))));
+          told(A.cleanDone(film.id, s.key, pick));
+          log('QF clean ' + s.key + ' ' + r.audio + ' s in ' + r.ms + ' ms');
+        }).catch(function (e) {
+          depthNotes.push('Section ' + F.label(film, i) + ': the room was not taken out of your voice (' + (e && e.message || e) + ').');
+          log('QF clean error ' + s.key + ' ' + (e && e.message || e));
+        });
+      });
+      return p.then(function () { return net.free(); }).catch(function () {});
+    }, function (e) {
+      depthNotes.push('The room was not taken out of your voice (' + (e && e.message || e) + ').');
+      log('QF clean error ' + (e && e.message || e));
+    });
+  }
   $('b-make').addEventListener('click', function () {
     try { save(); } catch (e) { fail(e); return; }
     ok();
@@ -679,7 +723,7 @@
       var w = s.fill ? L.read({ form: s.fill }) : null, o = F.slideOf(s, film).slide;
       if (w) depthNotes.push('Section ' + F.label(film, i) + ': ' + L.pic(w.pic).name + ' is not filled in yet, so the film shows ' + (cameraOf(s) !== 'none' ? 'you' : s.photo ? 'your photo' : o ? L.nameOf(o) : 'only your words') + '.');
     });
-    drawSlides().catch(function (e) { depthNotes.push(String(e && e.message || e)); }).then(depthPhotos).then(timeWords).then(function () {
+    drawSlides().catch(function (e) { depthNotes.push(String(e && e.message || e)); }).then(cleanVoices).then(depthPhotos).then(timeWords).then(function () {
       var secs = film.sections.map(function (s, i) { return { kind: s.kind, key: s.key, label: F.label(film, i), text: F.spoken(s), photo: s.photo ? s.photo.move : '', voice: cameraOf(s) === 'none' }; });   // 0.68: voice = its picture over the voice, also of a filmed take
       if (film.cover) secs.unshift({ kind: 'cover', key: F.COVER_KEY, label: 'Cover', text: '', photo: '' });   // 0.25: the opening card
       // 0.60: the notes go with the film (made.json), so they are there when he opens it another day.

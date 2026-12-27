@@ -148,7 +148,7 @@ final class Tighten {
             if (Cover.KEY.equals(p.kind) || p.take == null || p.take.isEmpty()) continue;
             short[] x = read(p.wav);
             double secs = x.length / (double) Cut.FS;
-            double[] lv = levels(x, Cut.FS), e = ends(lv, secs);
+            double[] lv = levels(p.heard == null ? x : read(p.heard), Cut.FS), e = ends(lv, secs); // 0.70: the pauses of the take as recorded
             double a = e == null ? 0 : e[0], b = e == null ? secs : e[1];
             List<double[]> c = new ArrayList<>();
             if (a > 1e-9) c.add(new double[] { 0, a });

@@ -459,6 +459,35 @@ public class MixT {
         ok("the film's sections become one levelled sound, as long as all of them", lOne.samples == 4 * FS && Cut.wavSamples(lOne.wav) == 4 * FS && Math.abs(Music.lufs(Tighten.read(lOne.wav), FS) + 14) < 0.2, lOne.samples);
         if (a.length > 0) { Tighten.write(new File(a[0]), lOut, FS); System.out.println("written " + a[0] + ": " + lSaid); }
 
+        // ---------------------------------------------------------------- 0.70: the room out from under his words (Clean)
+        File nDir = new File(root, "films/f70/s1"); nDir.mkdirs();
+        ok("a section without a take has nothing to clean", Clean.state(root, "f70", "s1").equals("no take"), Clean.state(root, "f70", "s1"));
+        short[] nTalk = talk(5000, 40, 1.0, 1.0, 1.0, 1.0, 1.0); File nWav = new File(nDir, "take1.wav"), nRaw = new File(nDir, "take1.raw.wav");
+        Tighten.write(nWav, nTalk, FS);
+        ok("nor has a take whose microphone sound is not there", Clean.state(root, "f70", "s1").equals("no take"), "");
+        Tighten.write(nRaw, nTalk, FS); long nTake = nWav.length();
+        ok("a take that was never cleaned is needed", Clean.state(root, "f70", "s1").equals("needed"), Clean.state(root, "f70", "s1"));
+        short[] nNoRoom = talk(5000, 0, 1.0, 1.0, 1.0, 1.0, 1.0); byte[] nB = new byte[nNoRoom.length * 2];
+        for (int i = 0; i < nNoRoom.length; i++) { nB[2 * i] = (byte) nNoRoom[i]; nB[2 * i + 1] = (byte) (nNoRoom[i] >> 8); }
+        int nHalf = 240000; byte[] n1 = java.util.Arrays.copyOf(nB, nHalf), n2 = java.util.Arrays.copyOfRange(nB, nHalf, nB.length);
+        Clean.put(root, "f70", "s1", "take1", 0, n1);
+        ok("a sound with a piece missing is refused", Clean.put(root, "f70", "s1", "take1", nHalf + 2, n2).startsWith("error:") && Clean.done(root, "f70", "s1", "take1").startsWith("error:") && Clean.state(root, "f70", "s1").equals("needed"), "");
+        ok("a sound for another take than the picked one is refused", Clean.put(root, "f70", "s1", "take2", 0, n1).startsWith("error:"), "");
+        String nSaid = Clean.put(root, "f70", "s1", "take1", 0, n1) + Clean.put(root, "f70", "s1", "take1", nHalf, n2) + Clean.done(root, "f70", "s1", "take1");
+        ok("all pieces in order make the take current", nSaid.equals("okokok") && Clean.state(root, "f70", "s1").equals("current"), nSaid);
+        List<Cut.Part> nParts = Cut.plan(root, "f70", new String[] { "middle" }, new String[] { "s1" }, new String[] { "1" }, new String[] { "x" });
+        List<String> nNotes = new ArrayList<>(); Clean.apply(nParts, nNotes); Cut.Part nP = nParts.get(0);
+        ok("the film plays the cleaned voice, as long as the take, and the take is unchanged",
+            nP.wav.getName().equals("clean-take1.wav") && nP.heard.equals(nWav) && Cut.wavSamples(nP.wav) == nTalk.length && nWav.length() == nTake && nNotes.isEmpty(), nP.wav + " " + nNotes);
+        short[] nOut = Tighten.read(nP.wav);
+        ok("from its first word it is as loud as at its end: the chain has heard it before", Math.abs(db(rms(nOut, FS / 4, FS * 3 / 4) / rms(nOut, FS * 17 / 4, FS * 19 / 4))) < 1.5, db(rms(nOut, FS / 4, FS * 3 / 4) / rms(nOut, FS * 17 / 4, FS * 19 / 4)));
+        List<Cut.Part> nPlain = Cut.plan(root, "f70", new String[] { "middle" }, new String[] { "s1" }, new String[] { "1" }, new String[] { "x" });
+        Tighten.apply(nPlain); Tighten.apply(nParts);
+        ok("its pauses are cut where the take as recorded has them", nP.samples == nPlain.get(0).samples && nP.cuts.size() == nPlain.get(0).cuts.size() && nP.cuts.size() >= 2, nP.samples + " " + nPlain.get(0).samples + " " + nP.cuts.size());
+        ok("a cleaned take stays in the list as one take", Takes.numbers(nDir).size() == 1, Takes.numbers(nDir));
+        nWav.setLastModified(System.currentTimeMillis() + 5000);
+        ok("a take newer than its cleaned copy is cleaned again", Clean.state(root, "f70", "s1").equals("needed"), "");
+
         System.out.println("MixT: " + pass + " passed, " + fail + " failed");
         if (fail > 0) System.exit(1);
     }

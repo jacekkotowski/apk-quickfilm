@@ -23,6 +23,7 @@ const PHONE = `(function(){
     lostTimes: function(what){ return get('lost.' + what, 0); },
     download: function(url, sha, name){ add('download', name); setTimeout(function(){ window.onDownload(name, 'progress', 5e6, 0); window.onDownload(name, 'done', 1, 1); }, 5); return 'started'; },
     depthState: function(){ return get('depth', 'current'); }, depthSave: function(){ return '/x'; },
+    cleanState: function(){ return get('clean', 'current'); }, cleanPut: function(id, key, take, at, b){ add('put', [key, take, at, atob(b).length]); return get('putSays', 'ok'); }, cleanDone: function(id, key, take){ add('cleaned', key); return 'ok'; },
     wordsState: function(){ return get('words', 'current'); }, wordsSave: function(){ return '/x'; },
     filmMake: function(id, title, secs, notes){ add('make', { id: id, title: title, secs: JSON.parse(secs), notes: JSON.parse(notes) }); return get('answer', 'started'); },
     filmMade: function(id){ return get('made.' + id, ''); },
@@ -31,6 +32,8 @@ const PHONE = `(function(){
   };
   document.addEventListener('DOMContentLoaded', function(){
     if (window.QFWhisper) window.QFWhisper.run = function(o){ add('whisper', o.text); return Promise.resolve({ words: [], audio: 1, ms: { total: 1 } }); };
+    if (window.QFClean) { window.QFClean.load = function(){ return get('noNet', false) ? Promise.reject(new Error('the model cannot be read')) : Promise.resolve({ free: function(){ add('freed', 1); } }); };
+      window.QFClean.run = function(net, url, tick){ add('cleanRun', url); return Promise.resolve(tick(0.5)).then(function(){ add('cleanSays', document.getElementById('make-out').textContent); return { pcm: new Uint8Array(1000000), audio: 10.4, ms: 5 }; }); }; }
     if (window.QFDepth) window.QFDepth.make = function(){ add('depthRun', 1); return Promise.resolve({ png: 'data:image/png;base64,AA', w: 1, h: 1, ms: 1 }); };
   });
 })();`;
@@ -47,6 +50,21 @@ B.run('making_test', async function (p) {
   await p.before(PHONE); await p.size(393, 780);
   await p.go('films.html');
   await js('sessionStorage.setItem("film.coin",' + JSON.stringify(JSON.stringify(film)) + ')');
+
+  // ---- 0.70: the room taken out from under his words, once a take, before the film is made ----
+  await p.go('write.html?id=coin'); await put('clean', 'needed');
+  await p.tap('Make film'); await p.until('S.get("make",[]).length===1');
+  check('every take that needs it is cleaned from the microphone\'s own sound', (await got('cleanRun')).length === 6 && (await got('cleanRun'))[0] === 'takes/coin/intro/take1.raw.wav', await got('cleanRun'));
+  check('the cleaned sound is handed over in order, whole', JSON.stringify((await got('put')).slice(0, 3)) === JSON.stringify([['intro', 'take1', 0, 480000], ['intro', 'take1', 480000, 480000], ['intro', 'take1', 960000, 40000]]) && (await got('cleaned')).length === 6, (await got('put')).slice(0, 4));
+  check('it says so, and which part it is at', /^Taking the room out of your voice: 2 of 6/.test((await got('cleanSays'))[1]), await got('cleanSays'));
+  check('the networks\' memory is given back, and nothing is noted under the film', (await got('freed')).length === 1 && (await got('make'))[0].notes.length === 0, (await got('make'))[0]);
+  await js('window.onMake({t:"error",id:"coin",message:"x"})'); await put('make', []); await put('putSays', 'error:the phone is full');
+  await p.tap('Make film'); await p.until('S.get("make",[]).length===1');
+  check('a take that cannot be cleaned is used as recorded, and the film says so', (await got('make'))[0].notes.length === 6 && /the room was not taken out of your voice \(the phone is full\)/.test((await got('make'))[0].notes[0]), (await got('make'))[0].notes);
+  await js('window.onMake({t:"error",id:"coin",message:"x"})'); await put('make', []); await put('noNet', true);
+  await p.tap('Make film'); await p.until('S.get("make",[]).length===1');
+  check('without the filter the film is still made, and it says why once', (await got('make'))[0].notes.length === 1 && /the model cannot be read/.test((await got('make'))[0].notes[0]), (await got('make'))[0].notes);
+  await js('window.onMake({t:"error",id:"coin",message:"x"})'); await put('make', []); await put('clean', 'current'); await put('busy', []);
 
   // ---- in sight ----
   await p.go('write.html?id=coin');

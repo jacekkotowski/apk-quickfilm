@@ -1,8 +1,8 @@
-## QuickFilm 0.69: a fuller sound and brighter shadows
+## QuickFilm 0.70: your voice without the room
 
-- **Final loudness.** The finished film, your voice and the music together, is brought to -14 LUFS, as in your desktop films. Your voice keeps its character: it is only louder, and the highest peaks are held at -1.5 dB.
-- **Brighter shadows and a little contrast** on the camera's picture, close to your desktop films. Photos, slides and captions stay as they are. No grain, scratches or flicker.
+- **A neural noise filter, DeepFilterNet3**, takes the room out from under your words: a fan, a computer, traffic. It works on the sound as the microphone recorded it, so the takes you already have gain from it too.
+- **Your consonants are protected.** A little of the original sound is always kept, so the filter lowers the room and cannot swallow an "s" or a "t".
+- It runs on the phone when you tap Make film, once for each take, and needs no download. The page says "Taking the room out of your voice". The first film with it takes longer to make.
+- Your recordings are not changed. If a take cannot be filtered, the film uses it as it was recorded and says so.
 
-Both happen when you tap Make film, so you do not have to record anything again. To compare: make a film you already have once more. The older one stays in your gallery.
-
-Not tested on a phone.
+The app is about 8 MB larger. Not tested on a phone.

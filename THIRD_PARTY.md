@@ -36,6 +36,20 @@ CI uses the GitHub Action `reactivecircus/android-emulator-runner` (MIT) for the
   exports (they output the cross-attentions the word times need), int8 `onnx/encoder_model_int8.onnx` and
   `onnx/decoder_model_merged_int8.onnx`, plus `tokenizer.json`; names, sizes and SHA-256 in `js/core/whisper.js`.
 
+## DeepFilterNet3 (0.70: the room taken out from under his words)
+
+- What: three networks (encoder, band gains, deep filter), run by `app/assets/js/core/clean.js` in onnxruntime-web. The
+  arithmetic around them in clean.js follows the project's libDF (`lib.rs`, `tract.rs`), rewritten in JavaScript.
+- From: https://github.com/Rikorose/DeepFilterNet commit 7b14b89, `models/DeepFilterNet3_onnx.tar.gz`, files unchanged.
+- License: MIT or Apache-2.0, code and weights, at our choice: MIT, Copyright (c) 2021 Hendrik Schroeter
+  (`THIRD_PARTY_deepfilternet_LICENSE.md`).
+
+| file in `app/assets/vendor/deepfilternet3/` | bytes | sha256 |
+|---|---:|---|
+| `enc.onnx` | 1954042 | `7c5399d3da8a50ebef1c1a0ae421b33376aa5e45d0e92df16da7e83c9c131916` |
+| `erb_dec.onnx` | 3292397 | `ab669a1d10afe20911728b33053a452071042317a90581092b325da7b2f9d895` |
+| `df_dec.onnx` | 3340803 | `23114ce3b0f6464b763ee62f7bb8aab6b2a129a21eabd5bcfe59413db05f278a` |
+
 ## Removed
 
 - manim-web 0.42.0 (MIT) and the step 0 (d) fonts: removed in 0.28. Slides are drawn with Canvas 2D, which drew

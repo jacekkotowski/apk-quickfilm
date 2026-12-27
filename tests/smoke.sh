@@ -393,6 +393,11 @@ if make_film; then
     END=$(ffprobe -v error -show_entries format=duration -of csv=p=0 film.mp4 | awk '{printf "%.1f", $1 - 1.5}')
     python3 tests/upright.py "$(find takes -path '*/intro/take1.mp4' | head -1)" film.mp4 1.0 || rc=1
     python3 tests/upright.py "$(find takes -path '*/outro/take1.mp4' | head -1)" film.mp4 "$END" || rc=1
+    # 0.70: every take went through DeepFilterNet in the app's own WebView, and Make film used the result.
+    adb logcat -d | grep "QF clean" | sed 's/.*QF clean/QF clean/' | tr -d '\r'
+    adb logcat -d | grep -q "QF clean [^ ]* [0-9.]* s in" || { echo "No take was cleaned"; rc=1; }
+    adb logcat -d | grep -q "QF clean .*: clean-take" || { echo "The film does not play a cleaned voice"; rc=1; }
+    adb logcat -d | grep -q "QF clean error\|QF clean left out" && { echo "A take was not cleaned"; rc=1; }
     # 0.69: the film's loudness as ffmpeg measures it against what the app says it made, and the camera's brighter shadows.
     LOUD=$(adb logcat -d | grep "QF loudness" | tail -1 | tr -d '\r' | sed 's/.*QF loudness //'); echo "The app's loudness: $LOUD"
     HEARD=$(ffmpeg -hide_banner -nostats -i film.mp4 -af ebur128 -f null - 2>&1 | grep "I:" | tail -1 | grep -o '[-0-9.]* LUFS'); echo "ffmpeg's: $HEARD"
