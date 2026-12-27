@@ -488,6 +488,24 @@ public class MixT {
         nWav.setLastModified(System.currentTimeMillis() + 5000);
         ok("a take newer than its cleaned copy is cleaned again", Clean.state(root, "f70", "s1").equals("needed"), "");
 
+        // ---------------------------------------------------------------- 0.71: a bit of space around his voice (Space)
+        short[] rClick = new short[FS]; rClick[0] = 30000; float[] rRoom = Space.room(rClick, FS);
+        int rFirst = 0; while (rFirst < FS && Math.abs(rRoom[rFirst]) < 1) rFirst++;
+        ok("the room answers 12 ms after his voice, not on top of it", Math.abs(rFirst / (double) FS - 0.012) < 0.001, rFirst / (double) FS);
+        double rA = db(rms(rRoom, (int) (0.05 * FS), (int) (0.10 * FS))), rB = db(rms(rRoom, (int) (0.20 * FS), (int) (0.25 * FS)));
+        ok("it dies away as a room of 0.35 s does (60 dB in that time, within a fifth)", Math.abs((rA - rB) / 0.15 * 0.35 - 60) < 12, (rA - rB) / 0.15 * 0.35);
+        ok("and is gone after half a second (under half a step of the 16-bit file, so written as silence)", rms(rRoom, FS / 2, FS) < 0.5 / 3, rms(rRoom, FS / 2, FS));
+        short[] rDry = talk(5000, 0, 1.0, 1.0, 1.0, 1.0), rWet = rDry.clone(); Space.add(rWet, FS);
+        short[] rOnly = new short[rDry.length]; for (int i = 0; i < rOnly.length; i++) rOnly[i] = (short) (rWet[i] - rDry[i]);
+        ok("the room is 20 dB under his voice, which stays as it was", Math.abs(db(rms(rOnly, 0, rOnly.length) / rms(rDry, 0, rDry.length)) + 20) < 0.2, db(rms(rOnly, 0, rOnly.length) / rms(rDry, 0, rDry.length)));
+        ok("no low hum and no splash of an s in the room (60 Hz and 12 kHz at least 10 dB weaker than 1 kHz)",
+            db(rms(Space.room(sine(1000, 5000, 1), FS), FS / 2, FS) / Math.max(rms(Space.room(sine(60, 5000, 1), FS), FS / 2, FS), rms(Space.room(sine(12000, 5000, 1), FS), FS / 2, FS))) > 10, "");
+        short[] rNone = new short[FS]; Space.add(rNone, FS); ok("silence stays silent", rms(rNone, 0, FS) == 0, "");
+        File rDir = new File(root, "room"); rDir.mkdirs(); List<Cut.Part> rParts = new ArrayList<>();
+        for (int i = 0; i < 2; i++) { Cut.Part rq = new Cut.Part(); rq.wav = new File(rDir, "a" + i + ".wav"); short[] s = i == 0 ? sine(500, 6000, 1.0) : new short[FS]; Tighten.write(rq.wav, s, FS); rq.samples = s.length; rParts.add(rq); }
+        Cut.Part rOne = Space.around(rParts, new File(rDir, "room.wav")); short[] rAll = Tighten.read(rOne.wav);
+        ok("the film stays as long, and a part's last word rings into the next part", rOne.samples == 2 * FS && rms(rAll, FS + 480, FS + 4800) > 5 && rms(rAll, FS * 3 / 2, 2 * FS) < 1, rms(rAll, FS + 480, FS + 4800));
+
         System.out.println("MixT: " + pass + " passed, " + fail + " failed");
         if (fail > 0) System.exit(1);
     }

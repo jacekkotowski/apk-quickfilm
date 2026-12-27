@@ -15,6 +15,12 @@ final class Biquad {
         return new Biquad((1 + c) / 2, -(1 + c), (1 + c) / 2, 1 + al, -2 * c, 1 - al);
     }
 
+    /** Butterworth low-pass (Q = 0.707). */
+    static Biquad lowPass(int fs, double hz) {
+        double w = 2 * Math.PI * hz / fs, q = Math.sqrt(0.5), al = Math.sin(w) / (2 * q), c = Math.cos(w);
+        return new Biquad((1 - c) / 2, 1 - c, (1 - c) / 2, 1 + al, -2 * c, 1 - al);
+    }
+
     /** Peaking EQ: gainDb at hz, width set by q; as ffmpeg's equalizer=f=..:width_type=q:w=..:g=.. */
     static Biquad peak(int fs, double hz, double q, double gainDb) {
         double A = Math.pow(10, gainDb / 40), w = 2 * Math.PI * hz / fs, al = Math.sin(w) / (2 * q), c = Math.cos(w);

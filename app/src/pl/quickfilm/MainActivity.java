@@ -568,7 +568,7 @@ public class MainActivity extends Activity {
             Thread th = new Thread(() -> {
                 long t0 = System.currentTimeMillis();
                 String failed = null;
-                File loud = new File(getFilesDir(), "films/" + filmId + "/loud.wav");
+                File loud = new File(getFilesDir(), "films/" + filmId + "/loud.wav"), room = new File(getFilesDir(), "films/" + filmId + "/room.wav");
                 try {
                     // 0.70: his voice without the room (Clean), where the page has filtered the take.
                     makeEvent(filmId, "progress", ",\"done\":0,\"what\":\"voice\"");
@@ -578,11 +578,13 @@ public class MainActivity extends Activity {
                     // 0.27: his voice and picture 1.25 times as fast, as on the desktop (Speed.SPEED = record.REC_SPEED).
                     makeEvent(filmId, "progress", ",\"done\":0,\"what\":\"speed\"");
                     for (String line : Speed.apply(parts, Speed.SPEED)) Log.i("QuickFilm", "QF speed " + Speed.SPEED + " " + line);
-                    java.util.List<Cut.Part> sound = parts;
+                    // 0.71: a small room around his voice, never around the music (Space); a copy only for this film's making.
+                    java.util.List<Cut.Part> sound = new java.util.ArrayList<>(); sound.add(Space.around(parts, room));
+                    Log.i("QuickFilm", "QF space around the voice: " + Space.UNDER_DB + " dB under it, " + Space.LASTS_S + " s");
                     File music = Films.musicFile(getFilesDir(), filmId);
                     if (music != null && music.isFile()) {
                         makeEvent(filmId, "progress", ",\"done\":0,\"what\":\"music\"");
-                        Cut.Part mixed = Music.under(parts, Maker.readMusic(music, Music.needed(Cut.totalSamples(parts))), new File(music.getParentFile(), "sound.wav"));
+                        Cut.Part mixed = Music.under(sound, Maker.readMusic(music, Music.needed(Cut.totalSamples(parts))), new File(music.getParentFile(), "sound.wav"));
                         sound = new java.util.ArrayList<>(); sound.add(mixed);
                         Log.i("QuickFilm", "QF music under the voices: " + Films.musicName(getFilesDir(), filmId) + ", " + mixed.samples + " samples");
                     }
@@ -610,7 +612,7 @@ public class MainActivity extends Activity {
                     failed = String.valueOf(e.getMessage());
                     makeErrors.put(filmId, failed);
                 }
-                loud.delete();
+                loud.delete(); room.delete();
                 making = null; makingId = ""; awake("make", false);
                 if (failed == null) makeEvent(filmId, "done", ""); else makeEvent(filmId, "error", ",\"message\":" + JSONObject.quote(failed));
             }, "qf-make");

@@ -398,6 +398,7 @@ if make_film; then
     adb logcat -d | grep -q "QF clean [^ ]* [0-9.]* s in" || { echo "No take was cleaned"; rc=1; }
     adb logcat -d | grep -q "QF clean .*: clean-take" || { echo "The film does not play a cleaned voice"; rc=1; }
     adb logcat -d | grep -q "QF clean error\|QF clean left out" && { echo "A take was not cleaned"; rc=1; }
+    adb logcat -d | grep -q "QF space around the voice" || { echo "No room around the voice"; rc=1; }   # 0.71
     # 0.69: the film's loudness as ffmpeg measures it against what the app says it made, and the camera's brighter shadows.
     LOUD=$(adb logcat -d | grep "QF loudness" | tail -1 | tr -d '\r' | sed 's/.*QF loudness //'); echo "The app's loudness: $LOUD"
     HEARD=$(ffmpeg -hide_banner -nostats -i film.mp4 -af ebur128 -f null - 2>&1 | grep "I:" | tail -1 | grep -o '[-0-9.]* LUFS'); echo "ffmpeg's: $HEARD"

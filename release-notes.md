@@ -1,8 +1,8 @@
-## QuickFilm 0.70: your voice without the room
+## QuickFilm 0.71: a bit of space around your voice
 
-- **A neural noise filter, DeepFilterNet3**, takes the room out from under your words: a fan, a computer, traffic. It works on the sound as the microphone recorded it, so the takes you already have gain from it too.
-- **Your consonants are protected.** A little of the original sound is always kept, so the filter lowers the room and cannot swallow an "s" or a "t".
-- It runs on the phone when you tap Make film, once for each take, and needs no download. The page says "Taking the room out of your voice". The first film with it takes longer to make.
-- Your recordings are not changed. If a take cannot be filtered, the film uses it as it was recorded and says so.
+- **A small room around your voice**, to be felt rather than heard: 20 dB under your words and gone in about a third of a second. It is only on your voice, never on the music, and it comes after the noise filter, so the noise gets no echo.
+- Your voice itself is not changed; the room is added to it.
 
-The app is about 8 MB larger. Not tested on a phone.
+It is added when you tap Make film, also to films you recorded earlier. To compare, make the same film again: the older one stays in your gallery.
+
+Not tested on a phone.
