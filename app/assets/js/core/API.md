@@ -114,7 +114,7 @@ of the speech in the take begins (Captions: speech by level, shared by letters).
 column and B in the right, each with the frame's margins, one monospace size. `parts` = his words before and from the
 cross word (`splitAt`), else above and below his first empty line (`splitAtBlank`), else `[]`. slide.json adds
 `columns: true, parts`. Maker pans the camera from A to B with the desktop's `columns` move (`Moves.columns`), the 2.0 s
-pan centred on B's first words (`Slides.crossAt`: Whisper's time, else letters; no parts: 0.375 held on each column).
+pan centred on B's first words (`Slides.crossAt`: the word's time (TinyASR since 0.72), else letters; no parts: 0.375 held on each column).
 
 ## The library of pictures (0.63)
 

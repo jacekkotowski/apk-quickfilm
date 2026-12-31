@@ -17,7 +17,7 @@ java -cp $O pl.quickfilm.AiT 2>&1 | grep -v "^Picked up"; [ "${PIPESTATUS[0]}" =
 java -cp $O pl.quickfilm.MixT 2>&1 | grep -v "^Picked up"; [ "${PIPESTATUS[0]}" = 0 ]
 # 0.21: photo moves (the desktop's moves.py) and a section's photo file.
 java -cp $O pl.quickfilm.PhotoT 2>&1 | grep -v "^Picked up"; [ "${PIPESTATUS[0]}" = 0 ]
-# 0.29: his words timed by Whisper (the page), moved onto the film, captions and slide steps on them.
+# 0.29: his words timed (0.72: TinyASR, his text laid on what it heard), moved onto the film, captions and slide steps on them.
 java -cp $O pl.quickfilm.WordsT 2>&1 | grep -v "^Picked up"; [ "${PIPESTATUS[0]}" = 0 ]
 # The page's core (app/assets/js/core): plain node, no packages.
 node tests/js/core_test.js
@@ -49,5 +49,3 @@ node tests/js/prompts_test.js
 node tests/js/depth_test.js
 # 0.70: DeepFilterNet3, the real networks against the official program's output on a sound made in the test.
 node tests/js/clean_test.js
-# 0.29: Whisper step 0, the parts of js/core/whisper.js that need no model (the model ran in headless Chromium on the PC).
-node tests/js/whisper_test.js

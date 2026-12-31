@@ -8,3 +8,6 @@ smoke*.png
 logcat.txt
 results.txt
 __pycache__/
+build-asr/
+third_party/tinyasr-models/
+*.idsig

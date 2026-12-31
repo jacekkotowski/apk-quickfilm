@@ -11,15 +11,12 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * 0.29: when each of his words is said. The page runs Whisper base on the picked take, aligning HIS WRITTEN TEXT to it
- * (js/core/whisper.js, mode align: no misheard words), and saves the times beside the take as words-takeN.json
+ * 0.29: when each of his words is said. Since 0.72 TinyASR hears the picked take and his written text is laid on what it heard
+ * (make, Asr, Align; 0.29 to 0.71: Whisper base in the page, align mode); the times are saved beside the take as words-takeN.json
  * {take, text, model, words: [{w, s, e}]}, seconds on the take's own clock. Maker moves them onto the section's clock
  * (pauses cut by Tighten, then Speed) after snapping each start to the pause before it, as the desktop does
  * (film/ffilm/voice.py snap_to_pauses: a pause is 0.2 s of quiet by ingest's detector = Tighten.quiet; a start up to
- * 0.25 s ahead of a pause moves to its end). That snap also moves a 30 s window's first word, which the alignment
- * always puts at the window's start.
- * Measured on the PC (docs/tech/whisper-onnx.md in ai-film-lab-v2): base, align, word starts a median 0.02 s and p90
- * 0.07 s from the desktop's Whisper small. Not measured on a phone.
+ * 0.25 s ahead of a pause moves to its end). Not measured on a phone.
  * No Android imports: tested on the PC (tests/WordsT.java).
  */
 final class Words {
@@ -76,6 +73,62 @@ final class Words {
         return f.getPath();
     }
 
+    /** What hears the words of a take: TinyASR (Asr.Model) on the phone, a stand-in in the tests. 16 kHz sound, his text as a hint. */
+    interface Engine { List<W> heard(float[] x, int n, String text) throws IOException; }
+
+    /**
+     * 0.72: his words timed by TinyASR on the picked take (48 kHz, brought to 16 kHz), his own text laid on what it heard (Align), saved
+     * as the page's Whisper saved them (0.29 to 0.71). Returns the path, or "error:...".
+     */
+    static String make(File root, String filmId, String key, String text, Engine e) {
+        List<String> mine = split(text);
+        if (mine.isEmpty()) return "error:no text";
+        File d = Takes.dir(root, filmId, key);
+        String take = d == null || !d.isDirectory() ? "" : Takes.picked(d);
+        if (take.isEmpty() || !new File(d, take + ".wav").isFile()) return "error:no picked take";
+        try {
+            long t0 = System.nanoTime();
+            float[] x = to16k(Tighten.read(new File(d, take + ".wav")));
+            List<W> ws = Align.his(mine, e.heard(x, x.length, String.join(" ", mine)));
+            if (ws == null) return "error:too few of your words were heard";
+            StringBuilder j = new StringBuilder("{\"take\":").append(quote(take)).append(",\"text\":").append(quote(text))
+                .append(",\"model\":\"tinyasr\",\"audio\":").append(String.format(Locale.ROOT, "%.3f", x.length / 16000.0))
+                .append(",\"ms\":{\"total\":").append((System.nanoTime() - t0) / 1_000_000).append("},\"words\":[");
+            for (int i = 0; i < ws.size(); i++) {
+                W w = ws.get(i);
+                j.append(i > 0 ? "," : "").append("{\"w\":").append(quote(w.w)).append(String.format(Locale.ROOT, ",\"s\":%.3f,\"e\":%.3f}", w.s, w.e));
+            }
+            return save(root, filmId, key, j.append("]}").toString());
+        } catch (IOException | RuntimeException ex) { return "error:" + ex.getMessage(); }
+    }
+
+    private static String quote(String s) {
+        StringBuilder b = new StringBuilder("\"");
+        for (char c : s.toCharArray()) {
+            if (c == '"' || c == '\\') b.append('\\').append(c);
+            else if (c < 0x20) b.append(String.format(Locale.ROOT, "\\u%04x", (int) c));
+            else b.append(c);
+        }
+        return b.append('"').toString();
+    }
+
+    /** 48 kHz to 16 kHz for TinyASR: a windowed-sinc low-pass at 7 kHz (63 taps), then every third sample. */
+    static float[] to16k(short[] x) {
+        final int TAPS = 63, H = TAPS / 2; double[] h = new double[TAPS]; double sum = 0;
+        for (int i = 0; i < TAPS; i++) {
+            double t = i - H, fc = 7000.0 / 48000;
+            h[i] = (t == 0 ? 2 * fc : Math.sin(2 * Math.PI * fc * t) / (Math.PI * t)) * (0.42 - 0.5 * Math.cos(2 * Math.PI * i / (TAPS - 1)) + 0.08 * Math.cos(4 * Math.PI * i / (TAPS - 1)));
+            sum += h[i];
+        }
+        float[] y = new float[x.length / 3];
+        for (int k = 0; k < y.length; k++) {
+            double acc = 0; int c = 3 * k;
+            for (int i = 0; i < TAPS; i++) { int q = c + i - H; if (q >= 0 && q < x.length) acc += h[i] * x[q]; }
+            y[k] = (float) (acc / sum / 32768.0);
+        }
+        return y;
+    }
+
     /** The saved words of this take, or null when there are none, they are older than the take, or for another text. */
     static List<W> read(File sectionDir, String take, String text) {
         File f = file(sectionDir, take), wav = new File(sectionDir, take + ".wav");
@@ -127,7 +180,7 @@ final class Words {
     }
 
     /**
-     * His words with their times on the section's clock, or null when Whisper's words do not match his word for word
+     * His words with their times on the section's clock, or null when the saved words do not match his word for word
      * in number (then the letters rule is used, as before 0.29).
      */
     static Timed timed(List<W> raw, String text, List<double[]> pauses, List<double[]> cuts, double speed) {

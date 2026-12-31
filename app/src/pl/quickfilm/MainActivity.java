@@ -52,6 +52,9 @@ public class MainActivity extends Activity {
     private WebView web;
     private FrameLayout root;
     private final ExecutorService downloads = Executors.newFixedThreadPool(2);
+    // 0.72: TinyASR, one take at a time, its models kept once opened (Asr.java).
+    private final ExecutorService words = Executors.newSingleThreadExecutor();
+    private Asr.Model asr;
     private volatile Thread making;      // step 3: the film being made
     private volatile String cleaned = "";                     // 0.67: what films deleted earlier had left (Films.clean), told once
     private volatile String makingId = "";                    // 0.60: whose film it is
@@ -81,6 +84,8 @@ public class MainActivity extends Activity {
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         WebView.setWebContentsDebuggingEnabled(true);
+        asr = new Asr.Model(new File(getFilesDir(), "asr"), n -> getAssets().open(n));
+        for (String n : Asr.OLD) new File(getFilesDir(), n).delete(); // 0.72: Whisper base's 79 MB, no longer used
         root = new FrameLayout(this);
         root.setOnApplyWindowInsetsListener((View v, WindowInsets i) -> {
             android.graphics.Insets p = i.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.ime() | WindowInsets.Type.displayCutout());
@@ -324,7 +329,7 @@ public class MainActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
-        downloads.shutdownNow();
+        downloads.shutdownNow(); words.shutdownNow();
         super.onDestroy();
     }
 
@@ -687,9 +692,16 @@ public class MainActivity extends Activity {
             catch (IllegalArgumentException e) { return "error:" + e.getMessage(); }
         }
         @JavascriptInterface public String cleanDone(String filmId, String key, String take) { return Clean.done(getFilesDir(), filmId, key, take); }
-        // 0.29: his words timed by Whisper (Words.java). "no text", "no take", "current" or "needed" for the picked take.
+        // 0.29: his words timed (Words.java). "no text", "no take", "current" or "needed" for the picked take.
         @JavascriptInterface public String wordsState(String filmId, String key, String text) { return Words.state(getFilesDir(), filmId, key, text); }
-        @JavascriptInterface public String wordsSave(String filmId, String key, String json) { return Words.save(getFilesDir(), filmId, key, json == null ? "" : json); }
+        // 0.72: TinyASR times them in Java (in place of Whisper in the page); window.onWords(key, path or "error:...") when done.
+        @JavascriptInterface public String wordsMake(String filmId, String key, String text) {
+            words.execute(() -> {
+                String r = Words.make(getFilesDir(), filmId, key, text, asr);
+                js("window.onWords&&window.onWords(" + JSONObject.quote(key) + "," + JSONObject.quote(r) + ")");
+            });
+            return "started";
+        }
         @JavascriptInterface public String filmShare(String filmId) {
             Uri u;
             try { u = galleryCopy(filmId); } catch (IOException | JSONException | RuntimeException e) { return "error:" + Made.why(e); }

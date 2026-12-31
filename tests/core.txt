@@ -25,6 +25,8 @@ Parallax.java
 Cover.java
 Speed.java
 Words.java
+Asr.java
+Align.java
 Focus.java
 Made.java
 Loudness.java

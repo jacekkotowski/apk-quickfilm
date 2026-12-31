@@ -329,7 +329,7 @@ final class Maker {
         int[] st = Slides.starts(in.texts, speech, p.frames, tw, missing);
         if (!missing.isEmpty()) notes.add(p.label + ": slide " + String.join(", ", missing) + " is not in your words; timed by its letters.");
         Log.i("QuickFilm", "QF slide " + p.label + ": " + in.kind + ", " + in.steps + " steps at frames " + java.util.Arrays.toString(st)
-            + " of " + p.frames + ", film frame " + frame + (tw != null ? ", on his words (Whisper), not found: " + missing : speech == null ? ", NO SPEECH FOUND: shared over the section" : ", on the speech"));
+            + " of " + p.frames + ", film frame " + frame + (tw != null ? ", on his words (TinyASR), not found: " + missing : speech == null ? ", NO SPEECH FOUND: shared over the section" : ", on the speech"));
         noCaption();
         int shown = -1;
         for (int i = 0; i < p.frames; i++) {
@@ -353,7 +353,7 @@ final class Maker {
 
     /**
      * 0.30: a code board (2160x1920, A left, B right): the camera holds on A, pans to B and holds there (Moves.columns,
-     * the desktop's columns move), the pan centred on B's first words as he says them (Slides.crossAt: Whisper's time,
+     * the desktop's columns move), the pan centred on B's first words as he says them (Slides.crossAt: the word's time,
      * else letters, else the clock). False when the picture cannot be read (the card is shown).
      */
     private boolean board(Cut.Part p, Slides.Info in) {
@@ -371,7 +371,7 @@ final class Maker {
         if (!missing.isEmpty()) notes.add(p.label + ": code " + String.join(", ", missing) + " is not in your words; the view moves by its letters.");
         Log.i("QuickFilm", "QF slide " + p.label + ": code board " + bw + "x" + bh + ", " + p.frames + " frames, pan "
             + (Double.isNaN(cross) ? "by the clock (no cross word or empty line)" : String.format(java.util.Locale.ROOT, "centred at %.2f s", cross)
-            + (tw != null && missing.isEmpty() ? " (his words, Whisper)" : " (letters)")) + ", film frame " + frame);
+            + (tw != null && missing.isEmpty() ? " (his words, TinyASR)" : " (letters)")) + ", film frame " + frame);
         noCaption();
         FloatBuffer uv = ByteBuffer.allocateDirect(8 * 4).order(ByteOrder.nativeOrder()).asFloatBuffer();
         for (int i = 0; i < p.frames; i++) {
@@ -616,7 +616,7 @@ final class Maker {
         List<String> lines = Captions.lines(p.text);
         if (lines.isEmpty()) { Log.i("QuickFilm", "QF captions " + p.label + ": no script, no captions"); return new ArrayList<>(); }
         List<Captions.Cap> c = Captions.timed(lines, timedOf(p), p.frames);
-        if (c != null) { Log.i("QuickFilm", "QF captions " + p.label + ": " + c.size() + " lines on his words (Whisper) " + c); return c; }
+        if (c != null) { Log.i("QuickFilm", "QF captions " + p.label + ": " + c.size() + " lines on his words (TinyASR) " + c); return c; }
         boolean[] speech = speechOf(p);
         c = Captions.place(lines, speech, p.frames);
         Log.i("QuickFilm", "QF captions " + p.label + ": " + c.size() + " lines" + (speech == null ? ", NO SPEECH FOUND: spread over the section" : " on the speech") + " " + c);

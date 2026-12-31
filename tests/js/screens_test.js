@@ -599,35 +599,25 @@ async function main() {
   check('when the depth cannot be made the film is still made', JSON.stringify(await js('window.__st.order')) === JSON.stringify(['make']), await js('window.__st.order'));
   const flat = await made();
   check('and the made film says which photo is flat and why', /Section 1: the photo is flat, its depth was not made \(the depth map came out broken\)/.test(flat), flat);
-  // ---- 0.29: his words timed by Whisper base (align = his text) before the film is made, once per take (a stub model) ----
-  await js('(function(){var st=window.__st; st.order=[]; st.dls=[]; st.runs=[]; st.wsaved=[]; st.depth="current";'
+  // ---- 0.29: his words timed before the film is made, once per take; 0.72: by TinyASR in Java (Android.wordsMake, a stub) ----
+  await js('(function(){var st=window.__st; st.order=[]; st.runs=[]; st.depth="current"; st.wres="/x/words-take3.json";'
     + ' st.wstate=function(key){return key===' + JSON.stringify(key1) + '?"needed":"no take";};'
     + ' window.Android.wordsState=function(id,key,text){return st.wstate(key);};'
-    + ' window.Android.takeList=function(id,key){return \'{"pick":"take3","takes":[{"name":"take3","files":["take3.wav"],"info":null}]}\';};'
-    + ' window.Android.download=function(url,sha,name){st.dls.push(name); setTimeout(function(){window.onDownload(name,"done",1,1);},10); return "started";};'
-    + ' window.Android.wordsSave=function(id,key,json){st.order.push("words"); st.wsaved.push([id,key,JSON.parse(json)]); return "/x/words-take3.json";};'
-    + ' window.QFWhisper.run=function(o){st.runs.push(o); var ws=String(o.text).split(/\\s+/).filter(Boolean).map(function(w,i){return {w:w,s:i*0.4,e:i*0.4+0.3};});'
-    + '   return Promise.resolve({words:ws,said:"",audio:3.2,ms:{load:1,total:900},windows:1,samples:new Float32Array(1)});};})()');
+    + ' window.Android.wordsMake=function(id,key,text){st.runs.push([id,key,text]); setTimeout(function(){if(st.wres.indexOf("error:")<0)st.order.push("words"); window.onWords(key, st.wres);},20); return "started";};})()');
   await tap('Make film'); await sleep(600);
-  check('Make film first downloads Whisper base: encoder, decoder and tokenizer',
-    JSON.stringify(await js('window.__st.dls')) === JSON.stringify(['whisper-base-encoder-int8.onnx', 'whisper-base-decoder-int8.onnx', 'whisper-tokenizer.json']), await js('window.__st.dls'));
-  check('a take without current word times is aligned to his own text with Whisper base, on its picked take',
-    (await js('window.__st.runs.length')) === 1 && (await js('window.__st.runs[0].model')) === 'base' && (await js('window.__st.runs[0].mode')) === 'align'
-      && (await js('window.__st.runs[0].base')) === 'files/' && /^takes\/[^/]+\/[^/]+\/take3\.wav$/.test(await js('window.__st.runs[0].wav'))
-      && (await js('window.__st.runs[0].text')) === (await js('JSON.parse(localStorage.getItem("qf.film.' + id2 + '")).sections[1].text')), await js('JSON.stringify(window.__st.runs)'));
-  check('the word times are saved for that take and text before the film is made',
-    JSON.stringify(await js('window.__st.order')) === JSON.stringify(['words', 'make']) && (await js('window.__st.wsaved[0][2].take')) === 'take3'
-      && (await js('window.__st.wsaved[0][1]')) === key1 && (await js('window.__st.wsaved[0][2].model')) === 'base'
-      && (await js('window.__st.wsaved[0][2].text')) === (await js('window.__st.runs[0].text')), await js('JSON.stringify(window.__st.wsaved)'));
+  check('a take without current word times is timed by the phone with his own text, before the film is made',
+    (await js('window.__st.runs.length')) === 1 && (await js('window.__st.runs[0][1]')) === key1
+      && (await js('window.__st.runs[0][2]')) === (await js('JSON.parse(localStorage.getItem("qf.film.' + id2 + '")).sections[1].text'))
+      && JSON.stringify(await js('window.__st.order')) === JSON.stringify(['words', 'make']), await js('JSON.stringify([window.__st.runs, window.__st.order])'));
   const untimed = await made(['1: slide step 2 ("Pies") is not in your words; timed by its letters.']);
   check('what the phone could not time is listed under the made film', /slide step 2 \("Pies"\) is not in your words/.test(untimed), untimed);
   await js('window.__st.order = []; window.__st.runs = []; window.__st.wstate = function(){ return "current"; }');
   await tap('Make film'); await sleep(300);
   check('a take whose word times are current is not aligned again', JSON.stringify(await js('window.__st.order')) === JSON.stringify(['make']) && (await js('window.__st.runs.length')) === 0, await js('window.__st.order'));
   await made();
-  await js('window.__st.order = []; window.__st.wstate = function(k){ return k===' + JSON.stringify(key1) + '?"needed":"no take"; }; window.QFWhisper.run = function(){ return Promise.reject(new Error("the model would not load")); }');
+  await js('window.__st.order = []; window.__st.wstate = function(k){ return k===' + JSON.stringify(key1) + '?"needed":"no take"; }; window.__st.wres = "error:the model would not load"');
   await tap('Make film'); await sleep(400);
-  check('when Whisper fails the film is still made', JSON.stringify(await js('window.__st.order')) === JSON.stringify(['make']), await js('window.__st.order'));
+  check('when the word times fail the film is still made', JSON.stringify(await js('window.__st.order')) === JSON.stringify(['make']), await js('window.__st.order'));
   const letters = await made();
   check('and the made film says which section is timed by letters and why', /Section 1: captions and slide timed by letters, the words were not timed \(the model would not load\)/.test(letters), letters);
   await tap('Slide 1'); await tap('‹ All pictures'); await quiet('/No picture/'); await saved();

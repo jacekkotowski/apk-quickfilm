@@ -19,7 +19,7 @@ final class Captions {
 
     static final class Cap {
         final String text; final int from, to; // film frames from the section's start, to exclusive
-        /** 0.33: the start of each of its words, seconds from the section's start (Whisper), or null (laid by letters). */
+        /** 0.33: the start of each of its words, seconds from the section's start (TinyASR since 0.72), or null (laid by letters). */
         final double[] words;
         Cap(String text, int from, int to) { this(text, from, to, null); }
         Cap(String text, int from, int to, double[] words) { this.text = text; this.from = from; this.to = to; this.words = words; }

@@ -1,8 +1,9 @@
-## QuickFilm 0.71: a bit of space around your voice
+## QuickFilm 0.72: captions closer to your voice
 
-- **A small room around your voice**, to be felt rather than heard: 20 dB under your words and gone in about a third of a second. It is only on your voice, never on the music, and it comes after the noise filter, so the noise gets no echo.
-- Your voice itself is not changed; the room is added to it.
+- **Your words are timed by TinyASR** instead of Whisper. Captions, lit words and slide steps follow your voice more closely: on a computer, nine words in ten were within 0.13 s of where they are said (Whisper: 0.24 s), and one word in fifty was off by more than a quarter of a second (Whisper: one in fourteen).
+- The words in the captions are still exactly your text. TinyASR only says when each one is said; a word it hears differently takes the time of the word in its place.
+- **No download for captions any more**: the model comes in the app. The old Whisper files (79 MB) are deleted from the phone.
 
-It is added when you tap Make film, also to films you recorded earlier. To compare, make the same film again: the older one stays in your gallery.
+Films you made before keep their word times; a new take or new text is timed by TinyASR.
 
 Not tested on a phone.

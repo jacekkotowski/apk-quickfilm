@@ -7,7 +7,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
-/** PC tests for 0.29 proper: his words timed by Whisper (Words), captions and slide steps on those times.
+/** PC tests for 0.29 proper: his words timed (0.72: TinyASR, Asr and Align), captions and slide steps on those times.
  *  Synthetic data only. Each test's name is a sentence that must be true. */
 public class WordsT {
     static int pass = 0, fail = 0;
@@ -128,6 +128,39 @@ public class WordsT {
         ok("the words read back are the ones saved", Words.read(d, "take2", text) != null && Words.read(d, "take2", text).get(0).w.equals("Ninety-five"), "");
         ok("a section without a take has no word times to make", Words.state(root, "f1", "s9", text).equals("no take"), Words.state(root, "f1", "s9", text));
         ok("a section without words has no word times to make", Words.state(root, "f1", "s1", "  ").equals("no text"), "");
+
+        // ---- 0.72: TinyASR's words, his text laid on them ----
+        List<Words.W> hp = Asr.parse("[{\"text\":\"So,\",\"start\":0.32,\"end\":0.5},{\"text\":\"\\\"fifty\\\"\",\"start\":0.6,\"end\":0.9}][{\"text\":\"\\n\\n\",\"start\":1,\"end\":1},{\"text\":\"caf\\u00e9\",\"start\":1.2,\"end\":1.5}]");
+        ok("TinyASR's JSON read: escapes kept, empty words left out", hp.size() == 3 && hp.get(1).w.equals("\"fifty\"") && hp.get(2).w.equals("café") && hp.get(2).s == 1.2, hp);
+        List<String> mine = Words.split("So 50 percent of the café, said Ann.");
+        List<Words.W> heard = Arrays.asList(w("so", 0.40, 0.6), w("fifty", 0.70, 1.0), w("percent", 1.09, 1.5), w("off", 1.6, 1.7), w("the", 1.75, 1.85), w("cafe", 1.9, 2.3), w("said", 3.0, 3.2), w("an", 3.3, 3.6));
+        List<Words.W> al = Align.his(mine, heard);
+        ok("the words stay his, spelt as he wrote them", al != null && al.size() == 8 && al.get(1).w.equals("50") && al.get(5).w.equals("café,") && al.get(7).w.equals("Ann."), al);
+        ok("a word heard right takes TinyASR's time, 0.09 s earlier", al != null && Math.abs(al.get(2).s - 1.0) < 1e-9 && Math.abs(al.get(2).e - 1.5) < 1e-9, al);
+        ok("a misheard word (50 as fifty) takes the time of the word in its place", al != null && Math.abs(al.get(1).s - 0.61) < 1e-9, al);
+        List<Words.W> gap = Align.his(Words.split("one two three four five"), Arrays.asList(w("one", 1.09, 1.3), w("two", 1.39, 1.6), w("five", 3.09, 3.3)));
+        ok("words not heard share the time between their neighbours by letters", gap != null && Math.abs(gap.get(2).s - 1.6) < 1e-9 && Math.abs(gap.get(3).s - (1.6 + 1.4 * 5 / 9)) < 1e-3 && Math.abs(gap.get(4).s - 3.0) < 1e-9, gap);
+        ok("too few of his words heard gives no times (the letters rule is used)", Align.his(Words.split("one two three four five"), Arrays.asList(w("won", 1, 1.2), w("too", 1.3, 1.5))) == null, "");
+        ok("nothing heard gives no times", Align.his(mine, new ArrayList<Words.W>()) == null, "");
+        boolean up = true; for (int i = 1; al != null && i < al.size(); i++) up &= al.get(i).s >= al.get(i - 1).s;
+        ok("the starts never go back", up, al);
+        short[] tone = new short[48000]; for (int i = 0; i < tone.length; i++) tone[i] = (short) (16000 * Math.sin(2 * Math.PI * 1000 * i / 48000.0) + 16000 * Math.sin(2 * Math.PI * 12000 * i / 48000.0));
+        float[] t16 = Words.to16k(tone); double p1 = 0, cross = 0;
+        for (int i = 100; i < t16.length - 100; i++) { p1 += t16[i] * t16[i]; cross += t16[i] * Math.sin(2 * Math.PI * 1000 * i / 16000.0); }
+        double kept = 2 * cross * cross / (t16.length - 200) / p1;
+        ok("48 kHz to 16 kHz: a third of the samples, 1 kHz kept, 12 kHz taken out", t16.length == 16000 && kept > 0.98, kept);
+        { // the whole step on a take, with a stand-in for TinyASR
+            File d2 = Takes.dir(root, "f1", "s2"); d2.mkdirs();
+            Tighten.write(new File(d2, "take1.wav"), new short[48000 * 2], 48000);
+            final String[] hint = {null}; final int[] got = {0};
+            String mr = Words.make(root, "f1", "s2", "Hello there, world.", (x, n, tx) -> { hint[0] = tx; got[0] = n; return Arrays.asList(w("hello", 0.5, 0.8), w("there", 0.9, 1.2), w("world", 1.3, 1.7)); });
+            List<Words.W> back = Words.read(d2, "take1", "Hello there, world.");
+            ok("make: the take reaches TinyASR at 16 kHz with his text as the hint", got[0] == 32000 && "Hello there, world.".equals(hint[0]), got[0] + " " + hint[0]);
+            ok("make: his words saved with their times beside the take, current for Maker", !mr.startsWith("error:") && back != null && back.size() == 3 && back.get(1).w.equals("there,") && Math.abs(back.get(1).s - 0.81) < 1e-9
+                && Words.state(root, "f1", "s2", "Hello there, world.").equals("current"), mr + " " + back);
+            ok("make without a take says so", Words.make(root, "f1", "s9", "Hi", (x, n, tx) -> null).startsWith("error:"), "");
+            ok("make with nothing heard says so", Words.make(root, "f1", "s2", "Hello there, world.", (x, n, tx) -> new ArrayList<Words.W>()).startsWith("error:"), "");
+        }
 
         System.out.println("WordsT: " + pass + " passed, " + fail + " failed");
         if (fail > 0) System.exit(1);

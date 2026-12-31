@@ -31,10 +31,6 @@ CI uses the GitHub Action `reactivecircus/android-emulator-runner` (MIT) for the
   export, int8 `onnx/model_quantized.onnx`, 27258801 bytes, sha256
   `fcf51f1b230362b28690bb9d1809bf0431f29cad20534e3f589bd7285547f20d`, Apache-2.0),
   kept as `files/depth-small-int8.onnx`.
-- The Whisper models (0.29, step 0 test page only) are NOT in the repository or the APK either: Java downloads them
-  when he taps Get on the Whisper test page. OpenAI Whisper tiny and base (MIT), onnx-community `*_timestamped`
-  exports (they output the cross-attentions the word times need), int8 `onnx/encoder_model_int8.onnx` and
-  `onnx/decoder_model_merged_int8.onnx`, plus `tokenizer.json`; names, sizes and SHA-256 in `js/core/whisper.js`.
 
 ## DeepFilterNet3 (0.70: the room taken out from under his words)
 
@@ -54,3 +50,11 @@ CI uses the GitHub Action `reactivecircus/android-emulator-runner` (MIT) for the
 
 - manim-web 0.42.0 (MIT) and the step 0 (d) fonts: removed in 0.28. Slides are drawn with Canvas 2D, which drew
   the same layout (mean difference 0.06-0.56 of 255 on the four test slides, measured at c13a748).
+
+## TinyASR (0.72: when his words are said, in place of Whisper base)
+
+- Source: github.com/dkaraush/tinyasr at commit c2e03f26442ab2e4b9e14c3919a85eede2f86d84, Apache-2.0 (`third_party/tinyasr-c2e03f2/LICENSE`),
+  unchanged upstream files, built by cargo and linked with `jni/asrjni.c` into `lib/<abi>/libasr.so` (`asrflags.sh`). The same
+  library as Codec2 Recorder and Little Kanban. Approved by him as an exception to "no third-party libraries in the app" (2026-12-31).
+- Models in the APK (`assets/asr/`), fetched by the build from the same commit, not in git (SHA-256 in `asrflags.sh`):
+  `en-es-it-pt.tzf.gz` (32201841 bytes) and `silero_vad.onnx.gz` (Silero VAD, MIT).

@@ -613,31 +613,20 @@
       log('QF depth error ' + (e && e.message || e));
     });
   }
-  // ---- 0.29: his words timed by Whisper base (js/core/whisper.js), once per take and text, before the film is made:
-  // align = HIS TEXT laid on the picked take (no misheard words). Saved beside the take (Words.java); Maker puts the
-  // captions and the slide steps on those times. Measured on the PC only: base, align, median 0.02 s from the desktop.
-  var MODEL = 'base';
-  function whisperModel() {
-    var A = window.Android, files = window.QFWhisper.MODELS[MODEL].files, k = 0, before = 0;
-    var all = files.reduce(function (n, f) { return n + f.bytes; }, 0);
-    function one(f) {
-      return new Promise(function (ok, bad) {
-        window.onDownload = function (name, state, done, total) {
-          if (name !== f.name) return;
-          if (state === 'done') { before += f.bytes; ok(); return; }
-          if (state === 'bad-sha' || state.indexOf('error') === 0) { bad(new Error('Whisper was not downloaded (' + state.replace(/^error:?/, '') + ')')); return; }
-          makeMsg('Captions need a download, once: ' + Math.round((before + done) / 1e6) + ' of ' + Math.round(all / 1e6) + ' MB');
-        };
-        var r = String(A.download(f.url, f.sha, f.name));
-        if (r.indexOf('error:') === 0) bad(new Error('Whisper was not downloaded (' + r.slice(6) + ')'));
-      });
-    }
-    function next() { return k >= files.length ? Promise.resolve() : one(files[k++]).then(next); }
-    return next();
+  // ---- 0.29: his words timed once per take and text, before the film is made; since 0.72 by TinyASR in Java (Words.make: what it
+  // hears, with his own text laid on it, so the words stay his). Saved beside the take; Maker puts the captions and the slide steps on
+  // those times. Measured on the PC only (0.72: starts a median 0.05 s, p90 0.13 s from forced alignment). ----
+  function wordsOf(s) {
+    var A = window.Android;
+    return new Promise(function (ok) {
+      window.onWords = function (key, r) { if (key === s.key) ok(String(r)); };
+      var r = String(A.wordsMake(film.id, s.key, F.spoken(s)));
+      if (r.indexOf('error:') === 0) ok(r);
+    });
   }
   function timeWords() {
-    var A = window.Android, W = window.QFWhisper;
-    if (!A || !A.wordsState || !A.wordsSave || !W) return Promise.resolve();
+    var A = window.Android;
+    if (!A || !A.wordsState || !A.wordsMake) return Promise.resolve();
     var need = [];
     film.sections.forEach(function (s, i) { if (String(A.wordsState(film.id, s.key, F.spoken(s))) === 'needed') need.push(i); });
     if (!need.length) return Promise.resolve();
@@ -646,31 +635,22 @@
       log('QF words error ' + film.sections[i].key + ' ' + why);
     }
     if (tooOften('words')) { depthNotes.push('Captions and slides are timed by letters: ' + TWICE + '.'); log('QF words left out'); return Promise.resolve(); }
-    busy('download'); makeMsg('Finding your words');
-    return whisperModel().then(function () {
-      var p = Promise.resolve();
-      need.forEach(function (i, n) {
-        var s = film.sections[i], pick = '';
-        p = p.then(function () {
-          try { pick = JSON.parse(String(A.takeList(film.id, s.key))).pick || ''; } catch (e) {}
-          if (!pick) throw new Error('no picked take');
-          busy('words ' + s.key); makeMsg('Finding your words: ' + (n + 1) + ' of ' + need.length);
-          return new Promise(function (go) { setTimeout(go, 60); });
-        }).then(function () {
-          var wav = 'takes/' + encodeURIComponent(film.id) + '/' + encodeURIComponent(s.key) + '/' + encodeURIComponent(pick) + '.wav';
-          return W.run({ model: MODEL, base: 'files/', wav: wav, mode: 'align', text: F.spoken(s) });
-        }).then(function (r) {
-          var w = String(A.wordsSave(film.id, s.key, JSON.stringify({ take: pick, text: F.spoken(s), model: MODEL, audio: r.audio, ms: r.ms, words: r.words })));
-          if (w.indexOf('error:') === 0) throw new Error(w.slice(6));
-          log('QF words ' + s.key + ' ' + r.words.length + ' words, ' + r.audio + ' s in ' + r.ms.total + ' ms');
-        }).catch(function (e) { note(i, e && e.message || e); });
-      });
-      return p;
-    }, function (e) { need.forEach(function (i) { note(i, e && e.message || e); }); });
+    var p = Promise.resolve();
+    need.forEach(function (i, n) {
+      var s = film.sections[i];
+      p = p.then(function () {
+        busy('words ' + s.key); makeMsg('Finding your words: ' + (n + 1) + ' of ' + need.length);
+        return wordsOf(s);
+      }).then(function (r) {
+        if (r.indexOf('error:') === 0) throw new Error(r.slice(6));
+        log('QF words ' + s.key + ' ' + r);
+      }).catch(function (e) { note(i, e && e.message || e); });
+    });
+    return p;
   }
   // ---- 0.70: the room taken out from under his words (js/core/clean.js, DeepFilterNet3, in the APK), once per take, from the
   // microphone's own sound. Java puts the result through the recording's voice chain (Clean.java). A take that cannot be
-  // cleaned is used as recorded, and the film says so. Before the photos and Whisper: its memory is given back to them. ----
+  // cleaned is used as recorded, and the film says so. Before the photos and the word times: its memory is given back to them. ----
   function toBase64(b) {
     var s = ''; for (var i = 0; i < b.length; i += 8192) s += String.fromCharCode.apply(null, b.subarray(i, i + 8192));
     return btoa(s);

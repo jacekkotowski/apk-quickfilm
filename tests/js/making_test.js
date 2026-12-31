@@ -24,14 +24,14 @@ const PHONE = `(function(){
     download: function(url, sha, name){ add('download', name); setTimeout(function(){ window.onDownload(name, 'progress', 5e6, 0); window.onDownload(name, 'done', 1, 1); }, 5); return 'started'; },
     depthState: function(){ return get('depth', 'current'); }, depthSave: function(){ return '/x'; },
     cleanState: function(){ return get('clean', 'current'); }, cleanPut: function(id, key, take, at, b){ add('put', [key, take, at, atob(b).length]); return get('putSays', 'ok'); }, cleanDone: function(id, key, take){ add('cleaned', key); return 'ok'; },
-    wordsState: function(){ return get('words', 'current'); }, wordsSave: function(){ return '/x'; },
+    wordsState: function(){ return get('words', 'current'); },
+    wordsMake: function(id, key, text){ add('whisper', text); setTimeout(function(){ window.onWords(key, '/x'); }, 5); return 'started'; },
     filmMake: function(id, title, secs, notes){ add('make', { id: id, title: title, secs: JSON.parse(secs), notes: JSON.parse(notes) }); return get('answer', 'started'); },
     filmMade: function(id){ return get('made.' + id, ''); },
     makeState: function(id){ var s = get('state.' + id, ''); if (s.indexOf('error:') === 0) put('state.' + id, ''); return s; },
     filmShare: function(id){ add('share', id); return get('shared', 'ok'); }
   };
   document.addEventListener('DOMContentLoaded', function(){
-    if (window.QFWhisper) window.QFWhisper.run = function(o){ add('whisper', o.text); return Promise.resolve({ words: [], audio: 1, ms: { total: 1 } }); };
     if (window.QFClean) { window.QFClean.load = function(){ return get('noNet', false) ? Promise.reject(new Error('the model cannot be read')) : Promise.resolve({ free: function(){ add('freed', 1); } }); };
       window.QFClean.run = function(net, url, tick){ add('cleanRun', url); return Promise.resolve(tick(0.5)).then(function(){ add('cleanSays', document.getElementById('make-out').textContent); return { pcm: new Uint8Array(1000000), audio: 10.4, ms: 5 }; }); }; }
     if (window.QFDepth) window.QFDepth.make = function(){ add('depthRun', 1); return Promise.resolve({ png: 'data:image/png;base64,AA', w: 1, h: 1, ms: 1 }); };
@@ -147,7 +147,7 @@ B.run('making_test', async function (p) {
   await put('depth', 'needed'); await put('words', 'needed'); await put('busy', []); await put('make', []);
   await p.go('write.html?id=coin'); await p.tap('Make film'); await p.until('S.get("make",[]).length===1');
   const did = await got('busy');
-  check('the phone is told what the page does for the film, step by step, and when it is done', JSON.stringify(did.filter(function (x, k) { return x !== did[k - 1]; })) === JSON.stringify(['slides', 'download', 'depth sb', 'download', 'words intro', 'words sa', 'words sb', 'words sc', 'words sd', 'words outro', '']), did);
+  check('the phone is told what the page does for the film, step by step, and when it is done', JSON.stringify(did.filter(function (x, k) { return x !== did[k - 1]; })) === JSON.stringify(['slides', 'download', 'depth sb', 'words intro', 'words sa', 'words sb', 'words sc', 'words sd', 'words outro', '']), did);
   check('with nothing gone wrong the film gets no notes', JSON.stringify((await got('make'))[0].notes) === '[]', (await got('make'))[0].notes);
   // The page was taken away twice while it timed his words: the third time that work is left out, and the film says so.
   await put('lost.words', 1); await put('whisper', []); await put('make', []); await p.go('write.html?id=coin'); await p.tap('Make film'); await p.until('S.get("make",[]).length===1');
