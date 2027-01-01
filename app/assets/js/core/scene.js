@@ -7,7 +7,7 @@
 (function (root) {
   'use strict';
   var node = typeof module !== 'undefined' && module.exports;
-  var K = node ? require('./kit.js') : root.QFKit, R = node ? require('./recipes.js') : root.QFRecipes, P = node ? require('./plots.js') : root.QFPlots, X = node ? require('./schemes.js') : root.QFSchemes;
+  var K = node ? require('./kit.js') : root.QFKit, R = node ? require('./recipes.js') : root.QFRecipes, P = node ? require('./plots.js') : root.QFPlots, X = node ? require('./schemes.js') : root.QFSchemes, Y = node ? require('./things.js') : root.QFThings;
 
   var MAX_DOTS = 10000;   // T02: one dot a person; 10,000 is the desktop's largest population (scr-accuracy)
   var MAX_MOVING = 3;     // the desktop's rule: at most 3 things move in a step
@@ -212,13 +212,18 @@
     T08: { name: 'a formula with its numbers', steps: function () { return 2; } },
     T11: { name: 'a common answer vs the truth', steps: function () { return 2; } },
     T12: { name: 'a count becomes people', steps: function () { return 2; } },
-    T10: { name: 'a sequence in time', steps: function (p) { return p.times.length; } }
+    T10: { name: 'a sequence in time', steps: function (p) { return p.times.length; } },
+    // 0.73: pictures of things (things.js), for what has no numbers
+    T21: { name: 'ways between two ends', steps: function (p) { return 1 + p.things.length; } },
+    T22: { name: 'things in one place', steps: function (p) { return 1 + p.things.length; } },
+    T23: { name: 'one thing in numbered parts', steps: function () { return 3; } },
+    T24: { name: 'one thing after another', steps: function (p) { return p.things.length; } }
   };
   var RECIPE_NAMES = Object.keys(RECIPES);   // Gemini's; the library's plots (0.63) are filled by hand and have no pattern in scene.md
   var PLOTS = { P01: 'bars', P02: 'histogram', P03: 'bubbles', P04: 'curve' };
   var SCHEMES = { P05: 'outcomes', P06: 'cutoff', P07: 'faroff', P08: 'wayback', P09: 'compass', P10: 'points' };   // 0.64: schemes.js
   // Under a title (one line, or two) the picture starts lower; T02's grid leaves room for its label above the bottom quarter.
-  var PLACE = { gridTop: [6.8, 5.6, 5.2], gridBottom: [-3.8, -2.8, -1.95], label: -3.55, row: 0.85, chainTop: [6.2, 4.9, 4.6] };
+  var PLACE = { gridTop: [6.8, 5.6, 5.2], gridBottom: [-3.8, -2.8, -1.95], label: -3.55, row: 0.85, chainTop: [6.2, 4.9, 4.6], things: [6.9, 5.6, 5.1] };
   function labelLines(t) { return String(t || '').split('\n').map(function (l) { return l.trim(); }).filter(function (l) { return l; }).slice(0, 2); }
   function labelAt(lines, o) { return lines.map(function (l, i) { var t = K.text(l, 0, PLACE.label + PLACE.row * (lines.length - 1 - i), o); if (lines.length > 1) t.group = 'label'; return t; }); }
 
@@ -265,6 +270,9 @@
       steps[1] = steps[1].concat(labelAt(lab, { color: K.ACCENT }));
     } else if (slide.recipe === 'T10') {
       steps = R.T10({ times: p.times, labels: p.labels, per: p.per, top: PLACE.chainTop[u] + R.TIMELINE.below });   // the first label where T07's first row is
+    } else if (/^T2[1-4]$/.test(slide.recipe)) {
+      var y = { top: PLACE.things[u], measure: measure }; Object.keys(p).forEach(function (k) { y[k] = p[k]; });
+      steps = Y[slide.recipe](y);
     } else throw new Error('no recipe ' + slide.recipe);
     return { background: bg, steps: steps };
   }
@@ -278,6 +286,8 @@
     if (slide.recipe === 'T08') return [[s(p.formula)], [s(p.result)]];
     if (slide.recipe === 'T10') return p.labels.map(function (l, i) { return [l, s(p.times[i])]; });
     if (slide.recipe === 'T11') return [[s(p.said), s(p.saidBy)], [s(p.truth), s(p.truthBy)]];
+    if (/^T2[124]$/.test(slide.recipe)) return (slide.recipe === 'T24' ? [] : [[s(p.from || p.holder)]]).concat(p.things.map(function (t) { return [t.label]; }));
+    if (slide.recipe === 'T23') return [[s(p.from)], [s(p.n)], [s(p.holder)]];
     if (slide.recipe === 'T12') return [[s(p.n)], [s(p.k), s(p.label)]];
     return [[s(p.label), s(p.k), s(p.n)]];
   }
@@ -344,12 +354,54 @@
     });
     return out;
   }
+  // ---- 0.73: the words of a picture of things are his: each word of a title or a name stands somewhere in his script, in
+  // any form ("connected" for "connect"); small words, numbers (checked on their own) and "no" are free. ----
+  var FREE = /^(?:a|an|the|and|or|of|to|in|on|at|by|it|is|i|my|no|not|non|without|your|for|with|from|are|nie|bez|nic|i|w|z|ze|na|do|o|jest|to|dla|od)$/;
+  function notHis(text, script) {
+    var his = words(script);
+    return words(text).filter(function (w) {
+      if (FREE.test(w) || /^\d+$/.test(w)) return false;
+      var stem = w.slice(0, w.length > 4 ? Math.max(4, w.length - 2) : w.length);
+      return !his.some(function (h) { return h.indexOf(stem) === 0 || (h.length > 3 && w.indexOf(h) === 0); });
+    });
+  }
+  // A name as he writes it: a word he capitalizes inside a sentence ("Lantern") is never small on the slide.
+  function hisCase(text, script) {
+    var names = {}, m, re = /[^.!?:\s\n"„“]\s+["„“]?(\p{Lu}[\p{L}\p{N}]*(?:-\p{Lu}[\p{L}\p{N}]*)*)/gu, s = String(script || '');
+    while ((m = re.exec(s))) { names[m[1].toLowerCase()] = m[1]; re.lastIndex = m.index + m[0].length - 1; }
+    Object.keys(names).forEach(function (k) { if (new RegExp('(?<![\\p{L}\\p{N}])' + k + '(?![\\p{L}\\p{N}])', 'u').test(s)) delete names[k]; });   // he also writes it small ("Internet", "internet")
+    return String(text).replace(/[\p{L}\p{N}]+(?:-[\p{L}\p{N}]+)*/gu, function (w) { return w === w.toLowerCase() && names[w] || w; });
+  }
+  function capital(t) { return t.replace(/^(\p{Ll})/u, function (c) { return c.toUpperCase(); }); }
+  function spokenValues(text) { return words(text).filter(function (w) { return SPOKEN[w] > 1; }).map(function (w) { return SPOKEN[w]; }); }   // "twelve" is his 12
+  // The params of T21-T24 from Gemini's fields, or null; what is wrong goes to problems.
+  function thingsOf(recipe, spec, said, problems) {
+    var bad = problems.length, p = {}, draws = function (n, what, list) { n = String(n || '').trim(); if ((list || Y.NAMES).indexOf(n) < 0) problems.push(recipe + ': ' + what + ' "' + n + '" is not one of the drawings' + (list ? ' it can be (' + list.join(', ') + ')' : '') + '.'); return n; };
+    if (recipe === 'T21') { p.from = draws(spec.from, 'the first end'); p.to = draws(spec.to, 'the other end'); }
+    if (recipe === 'T22') p.holder = draws(spec.holder, 'the place', Y.HOLDERS);
+    if (recipe === 'T23') {
+      p.from = draws(spec.from, 'the thing'); p.holder = draws(spec.holder, 'the place');
+      var cue = ((Array.isArray(spec.steps) ? spec.steps : [])[1] || {}).cue, of = [spec.parts, spec.n, cue].map(function (x) { var q = numbersOf(x); return q.length === 1 ? q[0].readings[0].value : words(x).map(function (w) { return SPOKEN[w]; }).filter(function (v) { return v > 1; })[0]; });
+      var n = of.filter(function (v) { return v !== undefined; })[0];   // left out (seen live): the number he says at the step that shows them
+      if (!Number.isInteger(n) || n < 2 || n > Y.MOST.parts) problems.push('T23 shows 2 to ' + Y.MOST.parts + ' parts, not "' + String(spec.parts || spec.n || '') + '".');
+      else if (saidValues(said).concat(spokenValues(said)).indexOf(n) < 0) problems.push('"' + n + '" is not in your text.');
+      p.n = n;
+    } else {
+      var most = recipe === 'T21' ? Y.MOST.ways : recipe === 'T22' ? Y.MOST.into : Y.MOST.chain, least = recipe === 'T24' ? 2 : 1, list = Array.isArray(spec.things) ? spec.things : [];
+      if (list.length < least || list.length > most) problems.push(recipe + ' shows ' + least + ' to ' + most + ' things, the answer has ' + list.length + '.');
+      p.things = list.map(function (t, i) { t = t || {}; var o = { thing: draws(t.thing, 'thing ' + (i + 1)), label: hisCase(String(t.label || '').trim(), said) }; if (recipe === 'T24') o.label = capital(o.label); if (t.off === true) o.off = true; return o; });
+      if (p.things.some(function (t) { return !t.label; })) problems.push(recipe + ': every thing needs its words.');
+      if (p.things.length && p.things.every(function (t) { return t.off; })) problems.push(recipe + ': everything is crossed out.');
+    }
+    return problems.length > bad ? null : p;
+  }
   // Everything wrong with a slide's picture, in words ([] = may be drawn).
   function check(slide, measure) {
     var scene;
     try { scene = build(slide, measure); } catch (e) { return [String(e && e.message || e)]; }
-    return untrue(slide).concat(K.problems(scene, measure), overlaps(scene, measure), moving(scene));
+    return untrue(slide).concat(K.problems(scene, measure), overlaps(scene, measure), moving(scene), lines(slide, scene, measure));
   }
+  function lines(slide, scene, measure) { return /^T2/.test(slide.recipe) ? Y.crossed(scene, measure) : []; }
 
   // ---- Gemini's spec for one section -> {slide, scene, problems}; slide null when there is nothing to accept ----
   function strs(a) { return Array.isArray(a) ? a.map(function (x) { return String(x == null ? '' : x); }) : []; }
@@ -360,11 +412,13 @@
     if (script) said = String(said || '') + '\n' + script;
     spec = spec || {};
     var recipe = String(spec.recipe || '').trim(), problems = [];
-    if (!recipe || recipe === 'none') return { slide: null, scene: null, problems: ['Gemini found no picture for this section' + (spec.why ? ' (' + spec.why + ')' : '') + '; it keeps its simple slide.'] };
+    if (!recipe || recipe === 'none') return { none: true, slide: null, scene: null, problems: ['Gemini found no picture for this section' + (spec.why ? ' (' + spec.why + ')' : '') + '; it keeps its simple slide.'] };
     if (RECIPE_NAMES.indexOf(recipe) < 0) return { slide: null, scene: null, problems: ['The recipe "' + recipe + '" is not one of ' + RECIPE_NAMES.join(', ') + '.'] };
     var c = compute(spec.numbers, said), values = c.values, params = null, texts = [];
     problems = problems.concat(c.problems);
-    var title = String(spec.title || '').trim();
+    var title = String(spec.title || '').trim(), things = /^T2/.test(recipe);
+    if (things && notHis(title, said).length) title = '';   // a title is no must: his words, or none
+    if (things) title = capital(hisCase(title, said));
     if (title) texts.push(title);
     var bad = problems.length;
     if (recipe === 'T02') {
@@ -417,14 +471,19 @@
       if (!t11[0] || !t11[2]) problems.push('T11 needs what is said and the truth.');
       texts = texts.concat(t11.filter(function (x) { return x; }));
       params = { said: t11[0], saidBy: t11[1], truth: t11[2], truthBy: t11[3] };
+    } else if (things) {
+      params = thingsOf(recipe, spec, said, problems);
+      texts = texts.concat((params && params.things || []).map(function (t) { return t.label; }));
+      texts.forEach(function (t) { var w = notHis(t, said); if (w.length) problems.push('"' + w.join(' ') + '" in "' + t + '" is not one of your words.'); });
+      if (!params) bad = -1;   // nothing to draw
     } else {
       var rows = strs(spec.rows).map(function (r) { return r.trim(); }).filter(function (r) { return r; });
       if (!rows.length) problems.push('T07 needs at least one row.');
       texts = texts.concat(rows);
       params = { rows: rows };
     }
-    var blocked = problems.length > bad || c.problems.length > 0;   // the params could not be read: nothing to draw
-    var known = saidValues(said).concat(Object.keys(values).map(function (k2) { return values[k2]; }));
+    var blocked = (things ? bad < 0 : problems.length > bad) || c.problems.length > 0;   // the params could not be read: nothing to draw
+    var known = saidValues(said).concat(Object.keys(values).map(function (k2) { return values[k2]; }), things ? spokenValues(said) : []);
     texts.forEach(function (t) { strangeNumbers(t, known).forEach(function (x) { problems.push('"' + x + '" on the slide is not in your text and not computed.'); }); });
     var steps = Array.isArray(spec.steps) ? spec.steps : [], cues = steps.map(function (s) { return String(s && s.cue || '').trim(); });
     var slide = { kind: 'scene', idea: String(spec.idea || '').trim(), recipe: recipe, title: title, params: params, cues: cues,
@@ -433,13 +492,14 @@
     var need = RECIPES[recipe].steps(params);
     if (cues.length !== need) problems.push(recipe + ' has ' + need + (need === 1 ? ' step' : ' steps') + ', the answer ' + cues.length + '.');
     problems = problems.concat(cueProblems(cues, cueText));
-    var scene = build(slide, measure);
-    problems = problems.concat(untrue(slide), K.problems(scene, measure), overlaps(scene, measure), moving(scene));
+    var scene;
+    try { scene = build(slide, measure); } catch (e) { return { slide: null, scene: null, problems: problems.concat(String(e && e.message || e)) }; }   // 0.73: names too long to be placed
+    problems = problems.concat(untrue(slide), K.problems(scene, measure), overlaps(scene, measure), moving(scene), lines(slide, scene, measure));
     return { slide: slide, scene: scene, problems: problems };
   }
 
   var api = { MAX_DOTS: MAX_DOTS, MAX_MOVING: MAX_MOVING, FORMULAS: FORMULAS, RECIPES: RECIPES, RECIPE_NAMES: RECIPE_NAMES,
-    readings: readings, numbersOf: numbersOf, compute: compute, cueProblems: cueProblems, untrue: untrue, build: build, overlaps: overlaps,
+    readings: readings, numbersOf: numbersOf, compute: compute, cueProblems: cueProblems, untrue: untrue, notHis: notHis, hisCase: hisCase, build: build, overlaps: overlaps,
     moving: moving, check: check, proposal: proposal, spread: spread, PLOTS: PLOTS, SCHEMES: SCHEMES, stepWords: stepWords, pieces: pieces, result: result, writeResult: writeResult };
   if (node) module.exports = api; else root.QFScene = api;
 })(this);

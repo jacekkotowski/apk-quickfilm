@@ -6,8 +6,9 @@ his words.
 
 ## Must hold, or the app refuses the slide
 
-1. **Steps = the recipe's count.** T02: 1. T05, T08, T11, T12: 2. T07: one for
-   each row. T10: one for each time.
+1. **Steps = the recipe's count.** T02: 1. T05, T08, T11, T12: 2. T23: 3.
+   T07: one for each row. T10: one for each time. T24: one for each thing.
+   T21, T22: one for the start, then one for each thing.
 2. **Each `cue` is copied exactly from the narration of its own section**, one
    word (or two), and each stands later in that section than the one before.
    Pick the word he says at the moment the thing should appear. A thing
@@ -20,13 +21,19 @@ his words.
    slide what they mean in his narration.
 5. **The slide is in the language of his narration.**
 6. **Short.** A row or a time label at most 14 characters, a formula 17, a word
-   on T05 or T11 at most 7. Metric units.
+   on T05 or T11 at most 7, a name on T21 at most 8, on T22 or T24 two lines of
+   at most 9. Metric units.
+7. **Names and titles on T21 to T24 use only words of his script** (small words
+   like "no", "the", "of" are free), and names in full as he writes them. Each
+   must name what the drawing shows.
 
 His narration is fixed: never change it, never write any.
 
 ## Choose the recipe
 
-Ask what the section tells, in this order; take the first that fits.
+Ask what the section tells, in this order; take the first that fits. T02 to
+T12 need numbers that mean something; a section that explains, names things or
+tells what to do gets a picture of things, T21 to T24.
 
 | the section tells | recipe |
 |---|---|
@@ -38,10 +45,15 @@ Ask what the section tells, in this order; take the first that fits.
 | a calculation or a list growing in 2 to 7 rows | `T07` |
 | the last of a series told over several sections (each day a new value) | `T07`, gathering the whole series |
 | events at 2 to 6 times, in one unit | `T10` |
-| one number alone, a question, a closing thought | `none` |
+| a thing secured or written down as so many parts (words, pages, digits) | `T23` |
+| what carries a message, goods or people between two ends, by which ways, or without what | `T21` |
+| what you do, one action after another; or one thing leading to the next | `T24` |
+| what goes into, is installed on, or stands on one thing | `T22` |
+| a question, a feeling or a closing thought with nothing to see | `none` |
 
-`none` is a good answer: that section keeps its simple slide. Do not force a
-recipe. The other half of a pair may be in the section before: a belief in [4]
+Never force numbers into T02 to T12: a number that only counts the things he
+names ("two apps") is a T22 or T24. `none` only when none of them shows what he
+says: that section keeps its simple slide. The other half of a pair may be in the section before: a belief in [4]
 and the truth in [5] make one `T11`, for [5].
 
 ## Patterns
@@ -128,13 +140,64 @@ SCRIPT
 ANSWER
 {"id": "1", "idea": "Pięć tygodni czekania", "recipe": "T10", "times": ["12", "15", "17"], "labels": ["12  alarm", "15  igła", "17  wynik"], "steps": [{"cue": "pozytywny", "show": "alarm"}, {"cue": "igła", "show": "igła"}, {"cue": "przychodzi", "show": "wynik"}]}
 
+### T21: two ends and the ways between them
+`from`, `to`: the two ends, `person` and `person` unless he names others.
+`things`: the ways, 1 to 4. `off` true crosses one out: what he says it does
+without, what is not needed or not allowed; when he says it, show it, last.
+
+SCRIPT
+[1] The nurse reaches the doctors by phone or by laptop. Nothing goes on paper.
+
+ANSWER
+{"id": "1", "idea": "The ward works without paper", "recipe": "T21", "title": "The nurse", "from": "person", "to": "group", "things": [{"thing": "phone", "label": "phone"}, {"thing": "laptop", "label": "laptop"}, {"thing": "paper", "label": "no paper", "off": true}], "steps": [{"cue": "nurse", "show": "the nurse and the doctors"}, {"cue": "phone", "show": "the way by phone"}, {"cue": "laptop", "show": "the way by laptop"}, {"cue": "paper", "show": "the paper, crossed out"}]}
+
+### T22: things in one place
+`holder`: phone, paper or house; anything else is not a T22. `things`: 1 to 3.
+
+SCRIPT
+[1] Before winter the cabin needs two things: a smoke alarm and a first aid box.
+
+ANSWER
+{"id": "1", "idea": "Two things make the cabin safe", "recipe": "T22", "title": "Before winter", "holder": "house", "things": [{"thing": "warning", "label": "smoke alarm"}, {"thing": "heart", "label": "first aid"}], "steps": [{"cue": "cabin", "show": "the empty cabin"}, {"cue": "smoke", "show": "the alarm"}, {"cue": "first", "show": "the box"}]}
+
+### T23: one thing, its numbered parts, and where they are kept
+`from`: the thing. `parts`: how many, 2 to 24. `holder`: where they end. All
+three are needed.
+
+SCRIPT
+[1] The bank gives you a card with eight digits. Learn them, and lock the card away.
+
+ANSWER
+{"id": "1", "idea": "Eight digits open the account", "recipe": "T23", "title": "Eight digits", "from": "key", "parts": "8", "holder": "safe", "steps": [{"cue": "card", "show": "the key"}, {"cue": "eight", "show": "eight numbered cards"}, {"cue": "lock", "show": "the safe"}]}
+
+### T24: one thing after another
+`things`: 2 to 5, in his order; the last one is what comes of it. A label is
+his action or thing, not a sentence.
+
+SCRIPT
+[1] Charge the lamp, hang it at the gate and switch it on at dusk. Your neighbours will find the way.
+
+ANSWER
+{"id": "1", "idea": "Three moves and the neighbours find you", "recipe": "T24", "things": [{"thing": "power", "label": "charge the lamp"}, {"thing": "place", "label": "at the gate"}, {"thing": "idea", "label": "on at dusk"}, {"thing": "group", "label": "find the way"}], "steps": [{"cue": "Charge", "show": "charging"}, {"cue": "gate", "show": "the gate"}, {"cue": "dusk", "show": "the lamp on"}, {"cue": "find", "show": "the neighbours"}]}
+
 ### none
 
 SCRIPT
-[1] The leaflet costs 3 euros to print.
+[1] And what would you do in my place?
 
 ANSWER
-{"id": "1", "idea": "The leaflet is cheap", "recipe": "none", "why": "one number alone", "steps": []}
+{"id": "1", "idea": "He asks the viewer", "recipe": "none", "why": "a question to the viewer", "steps": []}
+
+## The drawings (`thing`, `from`, `to`, `holder`)
+
+phone, laptop, person, group (people), internet (a globe), wifi, radio (a mast),
+server, cloud, app, network (linked points), message, key, lock, safe, paper,
+check (done), checks (arrived), megaphone (announce), power (switch on), clock,
+money, house, heart, place (a map pin, an address), idea (a lamp), gear
+(settings, a machine), warning, search.
+
+Take the drawing closest to what he names. Use a different drawing for each
+thing of one slide.
 
 ## The other fields
 

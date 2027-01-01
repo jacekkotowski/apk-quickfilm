@@ -12,7 +12,7 @@ MODEL=${MODEL:-gemini-3.5-flash}
 S=app/src/pl/quickfilm; O=out_test/live; mkdir -p $O
 [ -f $O/pl/quickfilm/Live.class ] && [ $O/pl/quickfilm/Live.class -nt $S/Gemini.java ] || \
   javac -nowarn --release 11 -encoding UTF-8 -d $O $S/Gemini.java $S/Json.java tests/live/Live.java 2>&1 | grep -v "^Picked up" || true
-D=tests/live/out/$(date +%H%M%S)-$TASK; mkdir -p $D
+D=tests/live/out/$(date +%H%M%S)-$TASK-$(basename "$SRC" .txt)-$MODEL-$$; mkdir -p $D
 P=prompts/$TASK.md
 ask() {   # $1 = round folder; the input is already in $1/input.txt
   java -cp $O pl.quickfilm.Live request $TASK $P $1/input.txt > $1/request.json

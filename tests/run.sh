@@ -43,6 +43,8 @@ node tests/js/pictures_test.js
 node tests/js/kit_test.js
 # 0.40: ☢️ Slides, Gemini's scene spec checked by rules (numbers from his text or computed, cue words in order, the frame).
 node tests/js/scene_test.js
+# 0.73: pictures of things: the drawings, their arrangements in every size, his words and capitals.
+node tests/js/things_test.js
 # 0.57: the patterns of write.md, cut.md and columns.md keep their own rules.
 node tests/js/prompts_test.js
 # 0.23: 2.5D, the depth page's numbers (the model itself runs only in a browser).

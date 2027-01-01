@@ -102,6 +102,10 @@ to draw (recipe `none`, unknown, or params that cannot be read). `build(slide, m
 measure)` -> sentences; `untrue(slide)` (0.56) -> what is false on it, in words: a T08 formula or a T07 row whose result it does not make,
 a formula holding its own result, T05 with two equal values, T11 with said = truth (part of `proposal` and `check`; a formula with words
 or units inside is not judged); `readings("10,000")` -> both readings; `numbersOf(text)`, `compute`, `cueProblems`.
+0.73, pictures of things (`things.js`, `QFThings`, loaded before scene.js): recipes T21 ways between two ends (`from`, `to`,
+`things`), T22 things in one place (`holder`: phone, paper, house), T23 one thing in numbered parts (`from`, `parts`, `holder`), T24 one
+thing after another; a thing is `{thing: a name of THINGS, label, off}`. `thingsOf` reads them, `notHis(label, script)` = the words that are
+not his, `hisCase` = his capitals, `QFThings.crossed` = a line through a name. `proposal(...).none` = Gemini chose no picture.
 - `save(Android, filmId, key, result)`: `savePng("films/<film>/<key>/slide/stepN.png", dataUrl)` for each step, then
   `saveResult(".../slide/slide.json", {kind, steps, texts, engine})`; Java (`Slides.java`) removes older steps past
   `steps`. `remove(Android, filmId, key)`: an empty slide.json removes the folder (the film shows the text card).

@@ -433,9 +433,9 @@ async function main() {
   const scall = await js('window.__st.calls[window.__st.calls.length-1]');
   check('the Slides request is task scene with his whole text, a picture for the middle sections only', scall[0] === 'scene' && /a picture for \[1\] to \[2\] only/.test(scall[1]) && /\[1\]\nNa 10 000 kobiet 20 ma zespół Downa\./.test(scall[1]) && /never change, cut or add a word/.test(scall[1]), scall);
   const sshown = await txt('#ai-out');
-  check('the answer shows each section\'s recipe, idea and steps with their cue words', /Gemini suggests \(Slides\)/.test(sshown) && /Slide 1: T02/.test(sshown) && /Idea: Only 20 of 10 000\./.test(sshown) && /Step 1 on "kobiet": kropki/.test(sshown), sshown);
+  check('the answer shows each section\'s recipe, idea and steps with their cue words', /Gemini suggests \(Slides\)/.test(sshown) && /Slide 1: a share "k of n" as dots/.test(sshown) && /Accept puts it into the film/.test(sshown) && /Idea: Only 20 of 10 000\./.test(sshown) && /Step 1 on "kobiet": kropki/.test(sshown), sshown);
   check('each step is shown as a still', (await js('document.querySelectorAll("#slideai-1 img").length')) === 1 && (await js('document.querySelectorAll("#slideai-2 img").length')) === 3);
-  check('a number that is neither his nor computed is named, and that slide cannot be accepted', /"951" on the slide is not in your text/.test(await txt('#slideai-2')) && (await js('[...document.querySelectorAll("button")].find(function(b){return b.textContent==="Accept slide 2"}).disabled')) === true, await txt('#slideai-2'));
+  check('a number that is neither his nor computed is named, and that slide cannot be accepted', /"951" on the slide is not in your text/.test(await txt('#slideai-2')) && (await js('![...document.querySelectorAll("button")].some(function(b){return b.textContent==="Accept slide 2"})&&[...document.querySelectorAll("#slideai-2 button")].some(function(b){return b.textContent==="Pick a picture for 2"})')) === true, await txt('#slideai-2'));
   check('his text and his slides are untouched before Accept', (await val('#sec-1')) === 'Na 10 000 kobiet 20 ma zespół Downa.' && (await txt('#slidestat-1')) !== '\u2622\ufe0f Idea', await txt('#slidestat-1'));
   const stat2 = await txt('#slidestat-2');
   await tap('Accept slide 1');
@@ -460,6 +460,24 @@ async function main() {
   await tap('Undo'); await saved();
   check('and Undo brings it back as it was', JSON.stringify((await stored(id2)).sections[1].slide) === idea1 && (await txt('#slidestat-1')) === 'People', await txt('#slidestat-1'));
   await tap('Slide 1'); await tap('‹ All pictures'); await quiet('/Let the app/');
+  // ---- 0.73: pictures of things, one line for the sections without a picture, and no grey Accept ----
+  await type('#sec-1', 'Ola writes to Jan by radio or by phone. No paper.'); await type('#sec-2', 'And you?'); await type('#sec-3', 'Two steps. Press Start and wait.'); await saved();
+  await js('window.__st.next = { t: "done", task: "scene", answer: JSON.stringify({ sections: ['
+    + '{ id: "1", idea: "No paper.", recipe: "T21", title: "", from: "person", to: "person", things: [{ thing: "radio", label: "radio" }, { thing: "phone", label: "phone" }, { thing: "paper", label: "no paper", off: true }], steps: [{ cue: "Ola", show: "" }, { cue: "radio", show: "" }, { cue: "phone", show: "" }, { cue: "paper", show: "" }] },'
+    + '{ id: "2", idea: "A question.", recipe: "none", why: "a question", steps: [] }] }) }');
+  await tap('☢️ Slides'); await sleep(600);
+  check('a section without a picture is one line, not a red card with a dead button', /No picture for 2\. Nothing changed there/.test(await txt('#slideai-none')) && (await js('!document.querySelector("#slideai-2")&&![...document.querySelectorAll("#ai-out button")].some(function(b){return b.disabled})')), await txt('#ai-out'));
+  check('a picture of things is shown step by step', (await js('document.querySelectorAll("#slideai-1 img").length')) === 4, await txt('#slideai-1'));
+  await tap('Accept slide 1'); await saved(); await sleep(600);
+  check('accepted, it is the section\'s slide, by its name', (await txt('#slidestat-1')) === 'Ways' && (await js('document.querySelectorAll("#slidethumb-1 img").length')) === 1 && (await stored(id2)).sections[1].slide.recipe === 'T21', await txt('#slidestat-1'));
+  await tap('Slide 1');
+  check('"Slide 1" shows it as the picture of now, above the others', /Your picture now/.test(await txt('#pics')) && /Ways/.test(await txt('#picnow')), await txt('#pics'));
+  const ways = JSON.stringify((await stored(id2)).sections[1].slide); await tap('‹ Back'); await saved();
+  check('looked at and left, it stays', JSON.stringify((await stored(id2)).sections[1].slide) === ways);
+  await tap('Pick a picture for 2');
+  check('"Pick a picture for 2" opens the library at that section', (await picHead()) === 'Slide 2' && /Plots/.test(await txt('.shelves')), await picHead());
+  await tap('‹ Back');
+  await js('(function(){var b=[].filter.call(document.querySelectorAll("button"),function(x){return x.textContent==="Slide 1"})[0];b.click()})()'); await quiet('/Let the app/'); await saved();
   // ---- 0.16: music (a stub phone: the file picker and the copy are Java, not tested here) ----
   await js('(function(){var st=window.__st; st.music=""; st.musicCalls=[]; window.Android.musicName=function(id){return st.music;};'
     + ' window.Android.musicPick=function(id){st.musicCalls.push(["pick",id]);return "asking";};'

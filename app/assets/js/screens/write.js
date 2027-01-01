@@ -936,19 +936,22 @@
     return row;
   }
   function showSlides(a) {
-    var out = $('ai-out'), measure = KIT.canvasMeasure(), shown = 0;
+    var out = $('ai-out'), measure = KIT.canvasMeasure(), shown = 0, without = [];
     out.textContent = '';
     out.appendChild(el('h2', '', 'Gemini suggests (Slides)'));
+    out.appendChild(el('div', 'small', 'Each picture grows while you speak, a step on each word in quotes. Accept puts it into the film; "Slide" in its section changes it later.'));
     (a.sections || []).forEach(function (spec) {
       var i = Number(spec.id);
       if (!(i >= 1 && i <= film.sections.length - 2) || String(i) !== String(spec.id)) return;
       var s = film.sections[i], name = F.label(film, i), prop = Q.proposal(spec, s.text, measure, film.sections.map(function (x) { return x.text || ''; }).join('\n')), card = el('div', 'card');
-      card.id = 'slideai-' + i; shown++;
-      card.appendChild(el('b', '', 'Slide ' + name + (prop.slide ? ': ' + prop.slide.recipe + ', ' + Q.RECIPES[prop.slide.recipe].name : '')));
+      shown++;
+      if (prop.none) { without.push({ i: i, name: name }); return; }   // 0.73: no red card with nothing to accept; one line under the others
+      card.id = 'slideai-' + i;
+      card.appendChild(el('b', '', 'Slide ' + name + (prop.slide ? ': ' + Q.RECIPES[prop.slide.recipe].name : '')));
       if (spec.idea) card.appendChild(el('div', 'small', 'Idea: ' + oneLine(spec.idea)));
       if (prop.slide) prop.slide.cues.forEach(function (c, k) { card.appendChild(el('div', 'small', 'Step ' + (k + 1) + ' on "' + c + '"' + (prop.slide.shows[k] ? ': ' + oneLine(prop.slide.shows[k]) : ''))); });
       if (prop.scene) card.appendChild(stills(prop.scene));
-      if (prop.problems.length) card.appendChild(el('div', 'small bad', prop.problems.join(' ') + (prop.slide ? ' Not accepted as it is: Reject, or ask again.' : '')));
+      if (prop.problems.length) card.appendChild(el('div', 'small bad', prop.problems.join(' ') + ' This one cannot be used as it is: pick a picture yourself, or ask again.'));
       var bar = el('div', 'bar');
       var acc = btn('Accept slide ' + name, '', function () {
         try {
@@ -956,12 +959,17 @@
           card.textContent = ''; card.appendChild(el('div', 'small', 'Accepted: slide ' + name + ' is now this picture.')); log('QF gemini accepted scene ' + name);
         } catch (e) { fail(e); }
       });
-      acc.disabled = !prop.slide || prop.problems.length > 0;
-      bar.appendChild(acc);
+      if (prop.slide && !prop.problems.length) bar.appendChild(acc); else bar.appendChild(btn('Pick a picture for ' + name, 'alt', function () { openPics(i); }));   // 0.73: what cannot be accepted has no grey Accept, but the library
       bar.appendChild(btn('Reject slide ' + name, 'alt', function () { card.textContent = ''; card.appendChild(el('div', 'small', 'Rejected: slide ' + name + ' stays as it was.')); log('QF gemini rejected scene ' + name); }));
       card.appendChild(bar);
       out.appendChild(card);
     });
+    if (without.length) {
+      var rest = el('div', 'card'), row = el('div', 'bar'), names = without.map(function (w) { return w.name; }); rest.id = 'slideai-none';
+      rest.appendChild(el('div', '', 'No picture for ' + (names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' : '') + names[names.length - 1] + '. Nothing changed there; you can pick one yourself.'));
+      without.forEach(function (w) { row.appendChild(btn('Pick a picture for ' + w.name, 'alt', function () { openPics(w.i); })); });
+      rest.appendChild(row); out.appendChild(rest);
+    }
     if (!shown) out.appendChild(el('div', 'small bad', 'Gemini gave no slide for your sections.'));
   }
 

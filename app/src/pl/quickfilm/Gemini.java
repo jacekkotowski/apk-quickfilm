@@ -240,7 +240,9 @@ final class Gemini {
     // closed vocabulary (recipe, its params, numbers as formulas, one cue word a step). Nothing is checked here but its
     // shape: the page checks every number and cue word against his text (js/core/scene.js) before he may accept. ----
 
-    static final String[] SCENE_RECIPES = {"T02", "T05", "T07", "T08", "T10", "T11", "T12", "none"};   // 0.41: T08 a formula, 0.42: T11 said vs truth, 0.43: T12 people (n, k, label), 0.44: T10 times
+    static final String[] SCENE_RECIPES = {"T02", "T05", "T07", "T08", "T10", "T11", "T12", "T21", "T22", "T23", "T24", "none"};   // 0.41: T08 a formula, 0.42: T11 said vs truth, 0.43: T12 people (n, k, label), 0.44: T10 times, 0.73: T21-T24 pictures of things
+    /** The drawings of js/core/things.js, by name (things_test.js checks that the two lists are the same). */
+    static final String[] THINGS = {"phone", "laptop", "person", "group", "internet", "wifi", "radio", "server", "cloud", "app", "network", "message", "key", "lock", "safe", "paper", "check", "checks", "megaphone", "power", "clock", "money", "house", "heart", "place", "idea", "gear", "warning", "search"};
     static final String[] SCENE_FORMULAS = {"sum", "difference", "product", "ratio", "percent", "percent_of"};
 
     private static String strEnum(String[] v) { return strList(java.util.Arrays.asList(v)); }
@@ -255,7 +257,8 @@ final class Gemini {
     /** One section's scene spec, in Gemini's dialect. */
     static String sceneSpecSchema() {
         String s = "{\"type\":\"STRING\"}", list = "{\"type\":\"ARRAY\",\"items\":{\"type\":\"STRING\"}}";
-        String[] order = {"id", "idea", "recipe", "why", "title", "numbers", "n", "k", "label", "spread", "a_value", "a_words", "b_value", "b_words", "scale_low", "scale_high", "unit", "rows", "formula", "result", "said", "said_by", "truth", "truth_by", "times", "labels", "steps"};
+        String[] order = {"id", "idea", "recipe", "why", "title", "numbers", "n", "k", "label", "spread", "a_value", "a_words", "b_value", "b_words", "scale_low", "scale_high", "unit", "rows", "formula", "result", "said", "said_by", "truth", "truth_by", "times", "labels", "from", "to", "parts", "holder", "things", "steps"};
+        String thing = "{\"type\":\"STRING\",\"enum\":" + strEnum(THINGS) + "}", drawing = thing.substring(0, thing.length() - 1) + ",\"description\":\"";
         return "{\"type\":\"OBJECT\",\"properties\":{"
                 + "\"id\":{\"type\":\"STRING\",\"description\":\"the section's number as in the INPUT: [1] is 1\"},"
                 + "\"idea\":{\"type\":\"STRING\",\"description\":\"the one idea of the section, one sentence\"},"
@@ -268,6 +271,10 @@ final class Gemini {
                 + "\"a_value\":" + s + ",\"a_words\":" + list + ",\"b_value\":" + s + ",\"b_words\":" + list + ","
                 + "\"scale_low\":" + s + ",\"scale_high\":" + s + ",\"unit\":" + s + ",\"rows\":" + list + ",\"formula\":" + s + ",\"result\":" + s + ","
                 + "\"said\":" + s + ",\"said_by\":" + s + ",\"truth\":" + s + ",\"truth_by\":" + s + ",\"times\":" + list + ",\"labels\":" + list + ","
+                + "\"from\":" + drawing + "T21: the first end. T23: the thing that has parts. Needed there\"},\"to\":" + drawing + "T21: the other end. Needed there\"},"
+                + "\"parts\":{\"type\":\"STRING\",\"description\":\"T23: how many parts, in digits. Needed there\"},"
+                + "\"holder\":" + drawing + "T22: phone, paper or house, nothing else. T23: where the parts are kept. Needed in both\"},"
+                + "\"things\":{\"type\":\"ARRAY\",\"items\":{\"type\":\"OBJECT\",\"properties\":{\"thing\":" + thing + ",\"label\":" + s + ",\"off\":{\"type\":\"BOOLEAN\",\"description\":\"true: crossed out\"}},\"required\":[\"thing\",\"label\"],\"propertyOrdering\":[\"thing\",\"label\",\"off\"]}},"
                 + "\"steps\":{\"type\":\"ARRAY\",\"items\":{\"type\":\"OBJECT\",\"properties\":{\"cue\":{\"type\":\"STRING\",\"description\":\"words copied exactly from his narration\"},"
                 + "\"show\":" + s + "},\"required\":[\"cue\",\"show\"],\"propertyOrdering\":[\"cue\",\"show\"]}}},"
                 + "\"required\":[\"id\",\"idea\",\"recipe\",\"steps\"],\"propertyOrdering\":" + strEnum(order) + "}";

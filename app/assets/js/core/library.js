@@ -332,7 +332,8 @@
     }
     return null;
   }
-  function nameOf(sl) { var r = read(sl); return r ? pic(r.pic).name : sl ? 'Picture' : ''; }
+  var THINGS = { T21: 'Ways', T22: 'Inside', T23: 'In parts', T24: 'Step by step' };   // 0.73: ☢️ Slides' pictures of things have no form to fill
+  function nameOf(sl) { var r = read(sl); return r ? pic(r.pic).name : sl ? THINGS[sl.recipe] || 'Picture' : ''; }
 
   // ---- what fits his text, by rules (no AI): the best first, with his own words and numbers, at most three ----
   var YEAR = /^(?:1[5-9]|20)\d\d$/, PLACE_WORDS = /^(?:number|share|rate|amount|average|price|cost|total|worth|get|give|gave|have|make|result|liczba|udział|średnia|cena|koszt)$/i;

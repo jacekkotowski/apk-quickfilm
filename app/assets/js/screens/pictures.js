@@ -46,7 +46,7 @@
       if (r) r.own = !!(s.photo || s.slide);
       return r;
     }
-    function shown() { var p = present(); return p ? L.pic(p.pic).name : host.face(sec()) ? 'you' : 'only your words'; }
+    function shown() { var p = present(); return p ? L.pic(p.pic).name : host.face(sec()) ? 'you' : sec().slide && !sec().photo ? L.nameOf(sec().slide) : 'only your words'; }
     function waiting() { var s = sec(); return s.fill ? L.read({ form: s.fill }) : null; }
 
     // ---- opening and closing ----
@@ -84,6 +84,14 @@
       back.textContent = '‹ Back'; name.textContent = 'Slide ' + lab(); show.hidden = foot.hidden = true; body.textContent = ''; body.scrollTop = 0;
       var s = sec(), said = F.countWords(s.text) > 0, now = present(), w = waiting(), fits = said ? L.fits(s.text, { measure: measure, first: i === 1 }) : [];
       body.appendChild(el('div', 'saidline', said ? s.text : 'Write this section first, and the pictures that fit your words come up here.'));
+      // 0.73: a picture of things from ☢️ Slides has no blanks to fill: it is shown here as it is, and any other replaces it
+      if (s.slide && !s.photo && !now && !host.face(s)) {
+        var mine = el('canvas'), nowCard = el('div', 'piccard on'); nowCard.id = 'picnow';
+        mine.width = Math.round(116 * dpr()); mine.height = Math.round(mine.width * 4 / 3);
+        try { S.thumb(mine, s.slide, s.text); } catch (e) { host.log('QF picture now ' + e.message); }
+        body.appendChild(el('h2', '', 'Your picture now')); nowCard.appendChild(mine); nowCard.appendChild(el('span', '', '✓ ' + L.nameOf(s.slide)));
+        var hold = el('div', 'piccards'); hold.appendChild(nowCard); body.appendChild(hold);
+      }
       if (fits.length) {
         body.appendChild(el('h2', '', 'Fits your text'));
         body.appendChild(cards(fits.map(function (f) { return now && now.pic === f.pic ? now : f; }), now, w));

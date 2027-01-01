@@ -243,10 +243,13 @@ public class AiT {
         int len9 = Gemini.sceneSchema(Gemini.middleIds(sin)).length(), len30 = Gemini.sceneSchema(Gemini.middleIds(many + "\n\n[outro]\nBye.")).length();
         eq("the schema is as long for 30 sections as for 2", len9, len30);
         yes("each spec's id is his section's number from the INPUT", partText(sr).contains("[1]") && String.valueOf(Json.obj(Json.obj(one.get("properties")).get("id")).get("description")).contains("[1]"));
-        eq("the recipe is one of the closed list, or none (0.41: T08 a formula, 0.42: T11 said vs truth, 0.43: T12 people, 0.44: T10 a sequence in time)", "[T02, T05, T07, T08, T10, T11, T12, none]", String.valueOf(Json.obj(Json.obj(one.get("properties")).get("recipe")).get("enum")));
+        eq("the recipe is one of the closed list, or none (0.41: T08 a formula, 0.42: T11 said vs truth, 0.43: T12 people, 0.44: T10 a sequence in time, 0.73: T21-T24 pictures of things)", "[T02, T05, T07, T08, T10, T11, T12, T21, T22, T23, T24, none]", String.valueOf(Json.obj(Json.obj(one.get("properties")).get("recipe")).get("enum")));
         eq("a T11 spec has what is said, who says it, the truth and its label as text fields", "STRING|STRING|STRING|STRING",
             Json.obj(Json.obj(one.get("properties")).get("said")).get("type") + "|" + Json.obj(Json.obj(one.get("properties")).get("said_by")).get("type") + "|"
             + Json.obj(Json.obj(one.get("properties")).get("truth")).get("type") + "|" + Json.obj(Json.obj(one.get("properties")).get("truth_by")).get("type"));
+        java.util.Map<String, Object> props = Json.obj(one.get("properties")), th = Json.obj(Json.obj(props.get("things")).get("items"));
+        eq("a thing of a picture is one of the drawings with its words", "[thing, label]|" + java.util.Arrays.asList(Gemini.THINGS), th.get("required") + "|" + Json.obj(Json.obj(th.get("properties")).get("thing")).get("enum"));
+        yes("the ends and the place are drawings too, each saying where it is needed", String.valueOf(props.get("holder")).contains("T22: phone, paper or house") && String.valueOf(props.get("from")).contains("megaphone") && String.valueOf(props.get("parts")).contains("T23"));
         eq("a T10 spec has its times and its labels as lists of text", "ARRAY:STRING|ARRAY:STRING",
             Json.obj(Json.obj(one.get("properties")).get("times")).get("type") + ":" + Json.obj(Json.obj(Json.obj(one.get("properties")).get("times")).get("items")).get("type") + "|"
             + Json.obj(Json.obj(one.get("properties")).get("labels")).get("type") + ":" + Json.obj(Json.obj(Json.obj(one.get("properties")).get("labels")).get("items")).get("type"));
