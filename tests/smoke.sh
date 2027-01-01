@@ -348,6 +348,7 @@ print(" ".join("%.0f" % (10 * math.log10(sum(x * x for x in a[i:i + n]) / n / 32
 }
 for f in $(find takes -name 'take*.raw.wav' | sort); do echo "$f: microphone $(levels "$f")"; echo "   voice $(levels "${f%.raw.wav}.wav")"; done
 grep "QF serve" <(adb logcat -d) | tail -30
+adb logcat -d | grep "QF rec microphone is" | sed 's/.*QF rec/QF rec/' | sort | uniq -c   # 0.74: the microphone Android gave
 adb logcat -d | grep "QF rec microphone ready" | sed 's/.*QF rec/QF rec/' | tr '\n' ';'; echo   # 0.61: when the voice chain began (VoiceChain.START_S)
 # 0.60: does Android hold the screen on now (FLAG_KEEP_SCREEN_ON, seen as the window manager's wake lock)? A report only.
 screen_held() { adb shell dumpsys power | grep -q "SCREEN_BRIGHT_WAKE_LOCK" && echo yes || echo no; }

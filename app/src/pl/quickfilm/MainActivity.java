@@ -732,6 +732,8 @@ public class MainActivity extends Activity {
         /** 0.61: ends the running take and begins the next section's at once, his voice only (Recorder.next). */
         @JavascriptInterface public String recNext(String filmId, String key) { Recorder r = rec; return r == null ? "error:not open" : r.next(getFilesDir(), filmId, key); }
         @JavascriptInterface public String recStop() { Recorder r = rec; return r == null ? "error:not open" : r.stop(); }
+        /** 0.74: the microphone that is plugged in, by name, or "". */
+        @JavascriptInterface public String recMic() { try { return Recorder.outside(MainActivity.this); } catch (RuntimeException e) { return ""; } }
         @JavascriptInterface public String recClose() {
             Recorder r = rec; rec = null;
             if (r != null) r.close();

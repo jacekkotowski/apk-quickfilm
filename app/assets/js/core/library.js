@@ -8,9 +8,9 @@
   'use strict';
   var node = typeof module !== 'undefined' && module.exports;
   var F = node ? require('./film.js') : root.QFFilm, N = node ? require('./counted.js') : root.QFCounted, K = node ? require('./kit.js') : root.QFKit;
-  var P = node ? require('./plots.js') : root.QFPlots, Q = node ? require('./scene.js') : root.QFScene, X = node ? require('./schemes.js') : root.QFSchemes, C = node ? require('./codes.js') : root.QFCodes;
+  var P = node ? require('./plots.js') : root.QFPlots, Q = node ? require('./scene.js') : root.QFScene, X = node ? require('./schemes.js') : root.QFSchemes, C = node ? require('./codes.js') : root.QFCodes, Y = node ? require('./things.js') : root.QFThings;
 
-  var SHELVES = [{ id: 'plots', name: 'Plots' }, { id: 'numbers', name: 'Numbers' }, { id: 'tests', name: 'Tests' }, { id: 'map', name: 'Map' }, { id: 'words', name: 'Words' }, { id: 'code', name: 'Code' }, { id: 'photo', name: 'Photo' }];
+  var SHELVES = [{ id: 'plots', name: 'Plots' }, { id: 'numbers', name: 'Numbers' }, { id: 'tests', name: 'Tests' }, { id: 'map', name: 'Map' }, { id: 'words', name: 'Words' }, { id: 'symbols', name: 'Symbols' }, { id: 'code', name: 'Code' }, { id: 'photo', name: 'Photo' }];
 
   function s(x) { return String(x == null ? '' : x).trim(); }
   function clone(v) { return JSON.parse(JSON.stringify(v || {})); }
@@ -30,6 +30,9 @@
   // code (lines of code), name (of a table or a column). opt: may stay empty; late: such a part comes after his words on the
   // page. eg: the example, also the placeholder. keys: signs a phone's keyboard hides, offered beside the main button. ----
   var TITLE = { say: 'Title: {title}', opt: true, late: true };
+  // 0.74: a symbol's blank (kind sym) holds a drawing's name of things.js, '-' before it = crossed out. A row = a symbol and its words.
+  function sym(t) { t = s(t); var off = t.charAt(0) === '-', n = off ? t.slice(1) : t; if (!Object.prototype.hasOwnProperty.call(Y.THINGS, n)) throw new Error('There is no symbol "' + n + '".'); return off ? { thing: n, off: true } : { thing: n }; }
+  function symbols(v) { return full(v).map(function (x) { var o = sym(x.c[0]); o.label = s(x.c[1]); return o; }); }
   var PICS = [
     { id: 'bars', shelf: 'plots', name: 'Bars', when: 'A few things with one number each.',
       parts: [{ rows: [['name', 'text'], ['number', 'num']], min: 2, max: 11, star: true }, TITLE], ask: { title: { opt: true } },
@@ -154,6 +157,28 @@
         var p = { from: [q[0], q[1]], to: [q[2], q[3]], unit: v.in === 'kilometres' ? 1000 : 1, full: circle(v) };
         X.way(p.from, p.to, p.unit, p.full); if (s(v.from) || s(v.to)) p.names = [s(v.from) || 'A', s(v.to) || 'B'];
         return scene('P10', v.title, p);
+      } },
+
+    // ---- 0.74: Symbols (js/core/things.js draws them). The last four are what ☢️ Slides makes too, so he can change those here ----
+    { id: 'symbols', shelf: 'symbols', name: 'Side by side', when: 'One to six symbols, with your words or without.',
+      parts: [{ rows: [['symbol', 'sym'], ['words', 'text', true]], min: 1, max: 6 }, TITLE], ask: { title: { opt: true } }, eg: { rows: [['man', 'Jan'], ['woman', 'Ola']], title: '' },
+      slide: function (v) { return scene('T25', v.title, { things: symbols(v) }); } },
+    { id: 'steps', shelf: 'symbols', name: 'Step by step', when: 'One thing after another, a symbol each.',
+      parts: [{ rows: [['symbol', 'sym'], ['words', 'text']], min: 2, max: 5 }, TITLE], ask: { title: { opt: true } }, eg: { rows: [['oven', 'Heat the oven'], ['pot', 'Close the lid'], ['bread', 'Bread']], title: '' },
+      slide: function (v) { return scene('T24', v.title, { things: symbols(v) }); } },
+    { id: 'ways', shelf: 'symbols', name: 'Ways', when: 'Two ends, and the ways between them.',
+      parts: [{ say: 'Between {from} and {to}' }, { rows: [['symbol', 'sym'], ['words', 'text', true]], min: 1, max: 4 }, TITLE], ask: { from: { kind: 'sym' }, to: { kind: 'sym' }, title: { opt: true } },
+      eg: { from: 'house', to: 'medical', rows: [['car', 'car'], ['bicycle', 'bicycle'], ['train', 'train']], title: '' },
+      slide: function (v) { return scene('T21', v.title, { from: sym(v.from).thing, to: sym(v.to).thing, things: symbols(v) }); } },
+    { id: 'inside', shelf: 'symbols', name: 'Inside', when: 'What is in a phone, in a house or on paper.',
+      parts: [{ say: 'In the {holder}' }, { rows: [['symbol', 'sym'], ['words', 'text', true]], min: 1, max: 3 }, TITLE], ask: { holder: { kind: 'pick', of: ['house', 'phone', 'paper'] }, title: { opt: true } },
+      eg: { holder: 'house', rows: [['bed', 'bed'], ['-phone', 'no phone']], title: 'Bedroom' },
+      slide: function (v) { return scene('T22', v.title, { holder: v.holder, things: symbols(v) }); } },
+    { id: 'inparts', shelf: 'symbols', name: 'In parts', when: 'One thing in numbered parts, and where they are kept.',
+      parts: [{ say: '{from} in {n} parts, kept in {holder}' }, TITLE], ask: { from: { kind: 'sym' }, n: { kind: 'num', keys: [] }, holder: { kind: 'sym' }, title: { opt: true } }, eg: { from: 'key', n: '8', holder: 'paper', title: 'Eight words' },
+      slide: function (v) {
+        var n = need(v.n).value; if (n !== Math.floor(n) || n < 2 || n > Y.MOST.parts) throw new Error('This picture shows 2 to ' + Y.MOST.parts + ' parts.');
+        return scene('T23', v.title, { from: sym(v.from).thing, n: n, holder: sym(v.holder).thing });
       } },
 
     { id: 'title', shelf: 'words', name: 'Title', when: 'A few large words.', plain: true,
@@ -330,10 +355,17 @@
       case 'T10': return made('dates', { title: sl.title, rows: p.labels.map(function (l, i) {
         var m = /^([^:\n]*\d[^:\n]*?)\s*[:\n]\s*(.+)$/.exec(l), t = String(p.times[i]); return m ? [m[1], m[2]] : l.indexOf(t) === 0 ? [t, l.slice(t.length).trim()] : [t, l]; }) });
     }
+    var things = function () { return p.things.map(function (t) { return [(t.off ? '-' : '') + t.thing, t.label || '']; }); };
+    switch (sl.recipe) {   // 0.74: also what ☢️ Slides made
+      case 'T21': return made('ways', { title: sl.title, from: p.from, to: p.to, rows: things() });
+      case 'T22': return made('inside', { title: sl.title, holder: p.holder, rows: things() });
+      case 'T23': return made('inparts', { title: sl.title, from: p.from, n: String(p.n), holder: p.holder });
+      case 'T24': return made('steps', { title: sl.title, rows: things() });
+      case 'T25': return made('symbols', { title: sl.title, rows: things() });
+    }
     return null;
   }
-  var THINGS = { T21: 'Ways', T22: 'Inside', T23: 'In parts', T24: 'Step by step' };   // 0.73: ☢️ Slides' pictures of things have no form to fill
-  function nameOf(sl) { var r = read(sl); return r ? pic(r.pic).name : sl ? THINGS[sl.recipe] || 'Picture' : ''; }
+  function nameOf(sl) { var r = read(sl); return r ? pic(r.pic).name : sl ? 'Picture' : ''; }
 
   // ---- what fits his text, by rules (no AI): the best first, with his own words and numbers, at most three ----
   var YEAR = /^(?:1[5-9]|20)\d\d$/, PLACE_WORDS = /^(?:number|share|rate|amount|average|price|cost|total|worth|get|give|gave|have|make|result|liczba|udział|średnia|cena|koszt)$/i;
@@ -439,14 +471,16 @@
     }
     return out;
   }
+  function typed(b) { return b.kind !== 'sym'; }   // 0.74: a symbol is picked, not typed
   // The next blank to type into, in reading order.
-  function next(id, v, from) { var b = blanks(id, v).map(function (x) { return x.id; }), i = b.indexOf(from); return b[i + 1] || null; }
+  function next(id, v, from) { var b = blanks(id, v).filter(typed).map(function (x) { return x.id; }), i = b.indexOf(from); return b[i + 1] || null; }
   // Where word i goes: beside the word before it (a name of two words), else a number to a number's blank and a word to a
   // word's: the ringed one, else the next empty one, else the ringed one again. The ring then moves to the next empty blank.
   // chosen: he put his finger on the ringed blank himself, so a word replaces what stands in it.
   function put(id, v, ring, toks, i, last, chosen) {
     v = clone(v);
-    var tk = toks[i], b = blanks(id, v), at = function (x) { return b.map(function (q) { return q.id; }).indexOf(x); }, here = Math.max(0, at(ring)), has = function (q) { return !!get(v, q.id); };
+    if (/^rows\.\d+\.0$/.test(ring || '') && blanks(id, v).some(function (q) { return q.id === ring && !typed(q); })) ring = ring.replace(/0$/, '1');   // 0.74: beside the symbol
+    var tk = toks[i], b = blanks(id, v).filter(typed), at = function (x) { return b.map(function (q) { return q.id; }).indexOf(x); }, here = Math.max(0, at(ring)), has = function (q) { return !!get(v, q.id); };
     var takes = function (q) { return q.kind === 'code' ? false : q.kind === 'num' || q.kind === 'list' ? tk.num : q.kind === 'count' ? true : !tk.num || !b.some(function (z) { return z.kind === 'num' && !has(z); }); };
     var order = b.slice(here).concat(b.slice(0, here)), free = order.filter(function (q) { return (!has(q) || q.kind === 'list') && takes(q); }), to = null, side = 0;
     if (last && at(last.id) >= 0 && ['num', 'list'].indexOf(b[at(last.id)].kind) < 0 && (i === last.hi + 1 || i === last.lo - 1) && !(tk.num && b.some(function (q) { return q.kind === 'num' && !has(q); }))) { to = b[at(last.id)]; side = i > last.hi ? 1 : -1; }
@@ -457,7 +491,7 @@
     if (to.kind === 'list' && has(to)) side = 1;
     var word = to.share && tk.num && !/%$/.test(tk.w) && toks[i + 1] && /^(?:per ?cent|procent)/i.test(toks[i + 1].w) ? tk.w + '%' : tk.w;   // 0.64: "90 percent"
     set(v, to.id, side > 0 ? get(v, to.id) + ' ' + word : side < 0 ? word + ' ' + get(v, to.id) : word);
-    var ti = tidy(id, v, to.id), b2 = blanks(id, ti.v), p2 = b2.map(function (q) { return q.id; }).indexOf(ti.ring), open = function (q) { return !get(ti.v, q.id); }, must = missing(id, ti.v);
+    var ti = tidy(id, v, to.id), b2 = blanks(id, ti.v).filter(typed), p2 = b2.map(function (q) { return q.id; }).indexOf(ti.ring), open = function (q) { return !get(ti.v, q.id); }, must = missing(id, ti.v);
     var after = b2.slice(p2 + 1).concat(b2.slice(0, p2)), ringed = after.filter(function (q) { return must.indexOf(q.id) >= 0; })[0] || after.filter(open)[0], stay = b[here].id !== to.id && !get(ti.v, ring) ? ring : null;
     return { v: ti.v, ring: stay || (ringed ? ringed.id : ti.ring), last: { id: ti.ring, lo: side > 0 && last ? last.lo : i, hi: side < 0 ? last.hi : i } };
   }

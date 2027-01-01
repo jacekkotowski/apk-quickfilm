@@ -1,5 +1,6 @@
 package pl.quickfilm;
 
+import android.content.Context;
 import android.content.pm.ActivityInfo;
 import android.graphics.Matrix;
 import android.graphics.SurfaceTexture;
@@ -11,6 +12,8 @@ import android.hardware.camera2.CameraManager;
 import android.hardware.camera2.CaptureRequest;
 import android.hardware.camera2.params.StreamConfigurationMap;
 import android.media.AudioFormat;
+import android.media.AudioDeviceInfo;
+import android.media.AudioManager;
 import android.media.AudioRecord;
 import android.media.AudioTimestamp;
 import android.media.MediaCodec;
@@ -195,10 +198,29 @@ final class Recorder {
         return clockIsBoot ? mono + bootMinusMono : mono;
     }
 
+    /** 0.74: tells the page which microphone is really used, when it is another one than before. */
+    private String whichMic(String before) {
+        try {
+            AudioDeviceInfo d = mic.getRoutedDevice(); if (d == null) return before;
+            String n = Mics.name(d.getType(), d.getProductName()), now = d.getId() + n;
+            if (now.equals(before)) return before;
+            Log.i(TAG, "QF rec microphone is " + n + " (type " + d.getType() + ", " + d.getProductName() + ")");
+            send("{\"t\":\"mic\",\"own\":" + Mics.own(d.getType()) + ",\"name\":" + q(n) + "}");
+            return now;
+        } catch (RuntimeException e) { Log.w(TAG, "QF rec microphone not named: " + e); return before; }
+    }
+    /** 0.74: the microphone plugged in that Android will take, by name; "" = only the phone's own. */
+    static String outside(Context c) {
+        AudioDeviceInfo[] all = ((AudioManager) c.getSystemService(Context.AUDIO_SERVICE)).getDevices(AudioManager.GET_DEVICES_INPUTS);
+        int[] types = new int[all.length]; for (int i = 0; i < all.length; i++) types[i] = all[i].getType();
+        int k = Mics.outside(types);
+        return k < 0 ? "" : Mics.name(types[k], all[k].getProductName());
+    }
+
     private void audioLoop() {
         short[] raw = new short[FRAME], pcm = new short[FRAME];
         AudioTimestamp ts = new AudioTimestamp();
-        int tick = 0; boolean lastMoving = true;
+        int tick = 0; boolean lastMoving = true; String heardBy = "";
         try {
             while (running) {
                 int got = 0;
@@ -220,6 +242,7 @@ final class Recorder {
                 boolean moving = f != null && f.update(chain.momentaryDb, tNs / 1e9);
                 Take t = take;
                 if (t != null) writeAudio(t, raw, pcm, first);
+                if (tick % 50 == 5) heardBy = whichMic(heardBy);   // 0.74: once a second, he may pull it out
                 if (++tick % 5 == 0 || moving != lastMoving) {
                     lastMoving = moving;
                     send("{\"t\":\"level\",\"db\":" + r1(chain.momentaryDb) + ",\"meter\":" + r2(chain.level) + ",\"voice\":" + voice

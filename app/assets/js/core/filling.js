@@ -83,7 +83,7 @@
   function anyRow(v) { return (v.rows || []).some(function (c) { return c.some(function (t) { return s(t); }); }); }
   // Is there a blank Gemini could fill? Rows he has begun are his: they are filled only when all are empty.
   function room(id, v) {
-    var p = L.pic(id); if (id === 'code' || id === 'photo') return false;
+    var p = L.pic(id); if (id === 'code' || id === 'photo' || p.shelf === 'symbols') return false;   // 0.74: symbols from his text are ☢️ Slides' work
     return L.missing(id, v).some(function (k) { return !/^rows\./.test(k) || !anyRow(v); }) || (!!p.idea && Object.keys(p.ask).some(function (k) { return p.ask[k].kind === 'name' && !s(v[k]); }));
   }
   // Words that may stay empty and are too long for the picture are left out, with the others of their sentence ("ill" beside

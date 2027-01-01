@@ -311,7 +311,7 @@
   // 0.40: scene {idea, recipe, title, params, cues, shows}: a picture of the desktop's kit (js/core/scene.js), made by
   // ☢️ Slides and kept as he accepted it (the numbers already resolved, one cue word a step).
   var SLIDE_KINDS = ['title', 'points', 'number', 'code', 'chart', 'diagram', 'scene'];
-  var SCENE_RECIPES = ['T02', 'T05', 'T07', 'T08', 'T10', 'T11', 'T12', 'T21', 'T22', 'T23', 'T24', 'P01', 'P02', 'P03', 'P04', 'P05', 'P06', 'P07', 'P08', 'P09', 'P10'];   // 0.41: T08, 0.42: T11, 0.43: T12, 0.44: T10; 0.63: the library's plots (js/core/plots.js); 0.64: P05-P10, its shelves Tests and Map (js/core/schemes.js); 0.73: T21-T24, pictures of things (js/core/things.js)
+  var SCENE_RECIPES = ['T02', 'T05', 'T07', 'T08', 'T10', 'T11', 'T12', 'T21', 'T22', 'T23', 'T24', 'T25', 'P01', 'P02', 'P03', 'P04', 'P05', 'P06', 'P07', 'P08', 'P09', 'P10'];   // 0.41: T08, 0.42: T11, 0.43: T12, 0.44: T10; 0.63: the library's plots (js/core/plots.js); 0.64: P05-P10, its shelves Tests and Map (js/core/schemes.js); 0.73: T21-T24, pictures of things (js/core/things.js); 0.74: T25, his symbols
   var CODE_MAX = 18;   // characters per code line that still read on the phone (evidence-short skill)
   var CODE_WIDEST = 26;   // 0.63: in a code template of the library with his longer names (56 px, the kit's smallest letter)
   // 0.63: a picture of the library keeps its form {pic, v} (js/core/library.js): what he filled in, to change it again.

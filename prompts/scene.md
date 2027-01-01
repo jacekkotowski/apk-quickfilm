@@ -190,14 +190,23 @@ ANSWER
 
 ## The drawings (`thing`, `from`, `to`, `holder`)
 
-phone, laptop, person, group (people), internet (a globe), wifi, radio (a mast),
-server, cloud, app, network (linked points), message, key, lock, safe, paper,
-check (done), checks (arrived), megaphone (announce), power (switch on), clock,
-money, house, heart, place (a map pin, an address), idea (a lamp), gear
-(settings, a machine), warning, search.
+person, group (people), man, woman (head and shoulders), standing_man,
+standing_woman (the whole figure), child, phone, laptop, camera, book, pencil,
+paper, mail (an envelope), message, megaphone (announce), key, lock, safe, gear
+(settings, a machine), power (switch on), pill (medicine), medical (a doctor, a
+hospital), check (done), checks (arrived), no (a cross), question, warning, idea
+(a lamp), star, heart, flag, place (a map pin, an address), search, chart,
+scale (two pans), money, clock, calendar, house, bed, table (furniture), oven, pot, cup,
+bread, apple (food), fire (heat), water, sun (day), moon (night), cloud, tree,
+dog, car, train, bicycle, plane, internet (a globe), wifi, radio (a mast),
+server, network (linked points), app.
 
-Take the drawing closest to what he names. Use a different drawing for each
-thing of one slide.
+Take the drawing of the thing he names. An action is drawn by the thing it is
+done to: "Close the lid" a pot, "Turn brown" the bread. Never one that means
+something else: no key for "Lid off", no map pin for "Sunday" (a calendar).
+A table of data is paper or chart. In a bed or a room is T22 with the holder house.
+man and woman only when he says so, else person. Use a different drawing for
+each thing of one slide, unless it is the same thing again.
 
 ## The other fields
 

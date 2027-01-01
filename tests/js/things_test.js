@@ -29,6 +29,10 @@ titles.forEach(function (ti) {
   [2, 3, 4, 5].forEach(function (n) { const p = Q.check(slide('T24', { things: some(n, 'turn on internet', true) }, ti), measure); if (p.length) bad.push(['T24', n, ti, p]); });
 });
 check('every number of things, with no title, a short and a long one, stays inside the frame and crosses no name', !bad.length, bad.slice(0, 4));
+const t25 = []; titles.forEach(function (ti) { [1, 2, 3, 4, 5, 6].forEach(function (n) { ['', 'internet'].forEach(function (l) { const p = Q.check(slide('T25', { things: T.NAMES.slice(29, 29 + n).map(function (x) { return { thing: x, label: l }; }) }, ti), measure); if (p.length) t25.push([n, l, ti, p]); }); }); });
+check('one to six symbols side by side, with words or without, stay inside the frame', !t25.length, t25.slice(0, 3));
+check('every symbol stands once in the groups he picks from', JSON.stringify([].concat.apply([], T.GROUPS.map(function (g) { return g.of; })).sort()) === JSON.stringify(T.NAMES.slice().sort()));
+check('a man and a woman are there as a torso and as a whole figure, the whole one tall and narrow', ['man', 'woman'].every(function (n) { const a = T.boxOf(T.fit(n, 0, 0, 2, 2, K.INK)), b = T.boxOf(T.fit('standing_' + n, 0, 0, 2, 2, K.INK)); return (a[2] - a[0]) / (a[3] - a[1]) > 0.6 && (b[2] - b[0]) / (b[3] - b[1]) < 0.56; }) && T.titleOf('standing_man') === 'standing man');
 const every = T.NAMES.filter(function (n) { return ['T21', 'T24'].some(function (r) { return Q.check(slide(r, { from: n, to: n, things: [{ thing: n, label: 'name' }, { thing: n, label: 'name' }, { thing: n, label: 'name', off: true }] }), measure).length; }); });
 check('every drawing can be an end, a way, a link, and crossed out', !every.length, every);
 const w3 = Q.build(slide('T21', { from: 'phone', to: 'phone', things: some(3, 'radio', true) }), measure);
@@ -53,6 +57,8 @@ check('a count Gemini left out is the number he says at that step (seen live)', 
 check('a count he does not say is refused', has(Q.proposal(Object.assign({}, t23, { parts: '9' }), said, measure, said).problems, /"9" is not in your text/));
 check('a title with a word that is not his is left out, the picture stays', (function (p) { return !p.problems.length && p.slide.title === ''; })(Q.proposal(Object.assign({}, t23, { title: 'Secret phrase' }), said, measure, said)));
 const t22 = { idea: 'x', recipe: 'T22', holder: 'phone', things: [{ thing: 'app', label: 'paper' }], steps: [{ cue: 'identity' }, { cue: 'paper' }] };
+const five = { idea: 'x', recipe: 'T22', holder: 'phone', things: [{ thing: 'app', label: 'paper' }], steps: [{ cue: 'paper' }] }, p5 = Q.proposal(five, said, measure, said);
+check('the step of the place, left out by the quick model, begins with the section\'s first word', !p5.problems.length && p5.slide.cues.length === 2 && p5.slide.cues[0] === said.split(/\W/)[0] && five.steps.length === 1, p5);
 check('a place things cannot stand in is refused, and so is a drawing there is not', has(Q.proposal(Object.assign({}, t22, { holder: 'network' }), said, measure, said).problems, /phone, paper, house/) && has(Q.proposal(Object.assign({}, t22, { things: [{ thing: 'dragon', label: 'paper' }] }), said, measure, said).problems, /"dragon" is not one of the drawings/));
 check('a name that is not his is refused by the word', has(Q.proposal(Object.assign({}, t22, { things: [{ thing: 'app', label: 'secret' }] }), said, measure, said).problems, /"secret" in "secret" is not one of your words/));
 check('too many things, none, or only crossed out ones are refused', has(Q.proposal(Object.assign({}, t22, { things: [1, 2, 3, 4].map(function () { return { thing: 'app', label: 'paper' }; }) }), said, measure, said).problems, /1 to 3 things, the answer has 4/) && has(Q.proposal(Object.assign({}, t22, { things: undefined }), said, measure, said).problems, /has 0/)

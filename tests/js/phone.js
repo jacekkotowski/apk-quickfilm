@@ -14,6 +14,7 @@ module.exports = `(function(){
     filmLoad: function(id){ return sessionStorage.getItem('film.' + id) || ''; }, filmList: function(){ return '[]'; }, filmRemove: function(){ return 'ok'; }, exportFile: function(){ return '/x'; },
     pageLost: function(){ var n = sessionStorage.getItem('lost') || ''; sessionStorage.removeItem('lost'); return n; },
     recPermission: function(c){ __calls.push('perm ' + c); return __perm; },
+    recMic: function(){ return window.__mic || ''; },
     recOpen: function(c){ __calls.push('open ' + c); if (__open !== 'ok') return __open; open = c; if (c !== 'none') say({t: 'camera', camera: c, width: 1920, height: 1080, fps: 30, rotation: 270}, window.__camMs || 20); return 'ok'; },
     recStart: function(id, key){ if (!open) return 'error:not open'; if (take) return 'error:a take is running'; take = fresh(key); __calls.push('start ' + key + ' ' + open); return take.name; },
     recNext: function(id, key){ if (!take) return 'error:no take is running'; __calls.push('next ' + key); var old = take; open = 'none'; var n = fresh(key); take = null; setTimeout(function(){ take = n; if (window.onRec) window.onRec(end(old)); }, __saveMs); return n.name; },

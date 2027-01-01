@@ -20,6 +20,9 @@
   }
   function both(q, c, w, f) { return [area(q, f || PANEL), wire(q, c, w)]; }
   function card(x0, y0, x1, y1, r, c, w, f) { return both(round(x0, y0, x1, y1, r), c, w, f); }
+  // 0.74: a drawing in its own measure (about -0.5 to 0.5 each way) put at x, y in the height h.
+  function at(x, y, h, q) { return q.map(function (p) { return [x + h * p[0], y + h * p[1]]; }); }
+  function curve(x, y, h, a, k, b, n) { var q = []; n = n || 14; for (var i = 0; i <= n; i++) { var t = i / n, u = 1 - t; q.push([x + h * (u * u * a[0] + 2 * u * t * k[0] + t * t * b[0]), y + h * (u * u * a[1] + 2 * u * t * k[1] + t * t * b[1])]); } return q; }
   function dot(x, y, r, c) { return K.dots([[x, y]], r, c); }
 
   // ---- the drawings: (x, y, h, c) -> shapes, centred on x, y and about h high, in the colour c ----
@@ -122,9 +125,148 @@
       q.push(q[0].slice()); return both(q, c).concat([wire(oval(x, y, h * 0.16, h * 0.16), c)]);
     },
     warning: function (x, y, h, c) { var w = h * 0.56; return both([[x - w, y - h * 0.46], [x + w, y - h * 0.46], [x, y + h * 0.5], [x - w, y - h * 0.46]], c, 9).concat([wire([[x, y + h * 0.16], [x, y - h * 0.12]], c, h * 11), dot(x, y - h * 0.29, h * 0.06, c)]); },
-    search: function (x, y, h, c) { var r = h * 0.32, a = x - h * 0.13, b = y + h * 0.15; return both(oval(a, b, r, r), c, 9).concat([wire([[a + r * 0.75, b - r * 0.75], [x + h * 0.42, y - h * 0.42]], c, h * 14)]); }
+    search: function (x, y, h, c) { var r = h * 0.32, a = x - h * 0.13, b = y + h * 0.15; return both(oval(a, b, r, r), c, 9).concat([wire([[a + r * 0.75, b - r * 0.75], [x + h * 0.42, y - h * 0.42]], c, h * 14)]); },
+
+    // ---- 0.74: people ----
+    man: function (x, y, h, c) {
+      var body = at(x, y, h, [[-0.44, -0.5]]).concat(curve(x, y, h, [-0.44, -0.3], [-0.42, -0.1], [-0.14, -0.06]), curve(x, y, h, [0.14, -0.06], [0.42, -0.1], [0.44, -0.3]), at(x, y, h, [[0.44, -0.5], [-0.44, -0.5]]));
+      return [area(body, c), area(at(x, y, h, [[-0.12, -0.05], [0.12, -0.05], [0, -0.3], [-0.12, -0.05]]), K.BACKGROUND), area(at(x, y, h, [[-0.07, 0.08], [0.07, 0.08], [0.07, -0.1], [0, -0.22], [-0.07, -0.1], [-0.07, 0.08]]), PANEL)].concat(both(oval(x, y + h * 0.22, h * 0.19, h * 0.22), c, 6),
+        [area(curve(x, y, h, [-0.205, 0.2], [-0.25, 0.49], [-0.02, 0.49]).concat(curve(x, y, h, [-0.02, 0.49], [0.24, 0.5], [0.205, 0.2]), curve(x, y, h, [0.17, 0.27], [0.15, 0.35], [0.06, 0.34]), curve(x, y, h, [0.06, 0.34], [-0.08, 0.32], [-0.13, 0.37]), at(x, y, h, [[-0.17, 0.27], [-0.205, 0.2]])), c)]);
+    },
+    woman: function (x, y, h, c) {
+      var hair = curve(x, y, h, [-0.31, -0.06], [-0.24, 0.02], [-0.26, 0.22]).concat(curve(x, y, h, [-0.26, 0.22], [-0.24, 0.5], [0, 0.5]), curve(x, y, h, [0, 0.5], [0.24, 0.5], [0.26, 0.22]), curve(x, y, h, [0.26, 0.22], [0.24, 0.02], [0.31, -0.06]), at(x, y, h, [[-0.31, -0.06]]));
+      var body = at(x, y, h, [[-0.36, -0.5]]).concat(curve(x, y, h, [-0.36, -0.36], [-0.34, -0.17], [-0.1, -0.13]), curve(x, y, h, [0.1, -0.13], [0.34, -0.17], [0.36, -0.36]), at(x, y, h, [[0.36, -0.5], [-0.36, -0.5]]));
+      return [area(hair, c), area(at(x, y, h, [[-0.3, -0.1], [0.3, -0.1], [0.3, -0.06], [-0.3, -0.06], [-0.3, -0.1]]), K.BACKGROUND), area(body, c), area(oval(x, y - h * 0.12, h * 0.1, h * 0.1), K.BACKGROUND),
+        area(at(x, y, h, [[-0.06, 0.05], [0.06, 0.05], [0.06, -0.14], [-0.06, -0.14], [-0.06, 0.05]]), PANEL),
+        area(curve(x, y, h, [-0.17, 0.22], [-0.17, 0], [0, -0.01]).concat(curve(x, y, h, [0, -0.01], [0.17, 0], [0.17, 0.22]), curve(x, y, h, [0.17, 0.22], [0.1, 0.33], [-0.06, 0.35]), curve(x, y, h, [-0.06, 0.35], [-0.12, 0.3], [-0.17, 0.22])), PANEL)];
+    },
+    standing_man: function (x, y, h, c) {
+      var o = [dot(x, y + h * 0.41, h * 0.088, c), area(at(x, y, h, [[-0.14, 0.3], [0.14, 0.3], [0.2, 0.26], [0.125, 0.1], [0.14, -0.06], [-0.14, -0.06], [-0.125, 0.1], [-0.2, 0.26], [-0.14, 0.3]]), c)];
+      [-1, 1].forEach(function (s) { o.push(wire(at(x, y, h, [[s * 0.185, 0.26], [s * 0.225, 0.1], [s * 0.22, -0.06]]), c, h * 7), wire(at(x, y, h, [[s * 0.075, -0.05], [s * 0.085, -0.46]]), c, h * 13)); });
+      return o;
+    },
+    standing_woman: function (x, y, h, c) {
+      var o = [dot(x, y + h * 0.4, h * 0.085, c), area(curve(x, y, h, [-0.14, 0.31], [-0.13, 0.5], [0, 0.5]).concat(curve(x, y, h, [0, 0.5], [0.13, 0.5], [0.14, 0.31]), at(x, y, h, [[0.085, 0.33], [0.075, 0.41], [-0.03, 0.445], [-0.075, 0.41], [-0.085, 0.33], [-0.14, 0.31]])), c),
+        area(at(x, y, h, [[-0.085, 0.29], [0.085, 0.29], [0.075, 0.13], [0.23, -0.17], [-0.23, -0.17], [-0.075, 0.13], [-0.085, 0.29]]), c)];
+      [-1, 1].forEach(function (s) { o.push(wire(at(x, y, h, [[s * 0.1, 0.26], [s * 0.245, -0.01]]), c, h * 7), wire(at(x, y, h, [[s * 0.065, -0.16], [s * 0.065, -0.47]]), c, h * 10)); });
+      return o;
+    },
+    child: function (x, y, h, c) {
+      var o = [dot(x, y + h * 0.27, h * 0.2, c), area(round(x - h * 0.14, y - h * 0.26, x + h * 0.14, y + h * 0.05, h * 0.07), c), wire(curve(x, y, h, [0, 0.46], [0.02, 0.52], [0.09, 0.49]), c, h * 4)];
+      [-1, 1].forEach(function (s) { o.push(dot(x + s * h * 0.07, y + h * 0.28, h * 0.022, K.BACKGROUND), wire(at(x, y, h, [[s * 0.14, 0], [s * 0.3, 0.12]]), c, h * 9), wire(at(x, y, h, [[s * 0.075, -0.24], [s * 0.085, -0.46]]), c, h * 13)); });
+      return o.concat([wire(curve(x, y, h, [-0.07, 0.2], [0, 0.13], [0.07, 0.2]), K.BACKGROUND, h * 3)]);
+    },
+    // ---- home and food ----
+    bed: function (x, y, h, c) {
+      var k = h * 1.4;
+      return [wire(at(x, y, k, [[-0.5, 0.3], [-0.5, -0.34]]), c, h * 11), wire(at(x, y, k, [[0.5, 0.02], [0.5, -0.34]]), c, h * 11)].concat(card(x - k * 0.5, y - k * 0.2, x + k * 0.5, y - k * 0.02, h * 0.04, c, 7), card(x - k * 0.42, y - k * 0.01, x - k * 0.16, y + k * 0.13, h * 0.07, c, 6),
+        [area(at(x, y, k, [[-0.1, -0.02]]).concat(curve(x, y, k, [-0.1, 0.06], [-0.08, 0.13], [0.06, 0.12]), curve(x, y, k, [0.06, 0.12], [0.44, 0.1], [0.46, -0.02]), at(x, y, k, [[-0.1, -0.02]])), c)]);
+    },
+    table: function (x, y, h, c) { return card(x - h * 0.7, y + h * 0.2, x + h * 0.7, y + h * 0.34, h * 0.04, c, 7).concat([-1, 1].map(function (s) { return wire(at(x, y, h, [[s * 0.55, 0.2], [s * 0.6, -0.42]]), c, h * 9); })); },
+    pot: function (x, y, h, c) {
+      var o = both(at(x, y, h, [[-0.46, 0.08], [-0.46, -0.3]]).concat(curve(x, y, h, [-0.46, -0.3], [-0.46, -0.46], [-0.3, -0.46]), curve(x, y, h, [0.3, -0.46], [0.46, -0.46], [0.46, -0.3]), at(x, y, h, [[0.46, 0.08], [-0.46, 0.08]])), c, 8);
+      return o.concat(both(curve(x, y, h, [-0.5, 0.1], [-0.4, 0.33], [0, 0.34]).concat(curve(x, y, h, [0, 0.34], [0.4, 0.33], [0.5, 0.1]), at(x, y, h, [[-0.5, 0.1]])), c, 8), [dot(x, y + h * 0.41, h * 0.07, c), wire(at(x, y, h, [[-0.46, -0.08], [-0.62, -0.08], [-0.62, -0.2], [-0.46, -0.2]]), c, 8), wire(at(x, y, h, [[0.46, -0.08], [0.62, -0.08], [0.62, -0.2], [0.46, -0.2]]), c, 8)]);
+    },
+    oven: function (x, y, h, c) {
+      return card(x - h * 0.45, y - h * 0.5, x + h * 0.45, y + h * 0.5, h * 0.06, c, 8).concat([wire(at(x, y, h, [[-0.45, 0.25], [0.45, 0.25]]), c, 6), K.dots(at(x, y, h, [[-0.27, 0.375], [0, 0.375], [0.27, 0.375]]), h * 0.05, c), wire(at(x, y, h, [[-0.28, 0.14], [0.28, 0.14]]), c, 9)],
+        card(x - h * 0.31, y - h * 0.37, x + h * 0.31, y + h * 0.04, h * 0.04, c, 6, AMBER));
+    },
+    cup: function (x, y, h, c) {
+      var o = both(at(x, y, h, [[-0.4, 0.14], [-0.4, -0.2]]).concat(curve(x, y, h, [-0.4, -0.2], [-0.4, -0.46], [-0.14, -0.46]), curve(x, y, h, [0.1, -0.46], [0.34, -0.46], [0.34, -0.2]), at(x, y, h, [[0.34, 0.14], [-0.4, 0.14]])), c, 8);
+      o.push(wire(curve(x, y, h, [0.35, 0.05], [0.6, 0.05], [0.58, -0.1]).concat(curve(x, y, h, [0.58, -0.1], [0.55, -0.28], [0.32, -0.28])), c, 8));
+      [-0.2, 0.02, 0.24].forEach(function (k) { o.push(wire(curve(x, y, h, [k - 0.03, 0.22], [k - 0.1, 0.3], [k - 0.03, 0.36]).concat(curve(x, y, h, [k - 0.03, 0.36], [k + 0.04, 0.42], [k - 0.03, 0.5])), c, 5)); });
+      return o;
+    },
+    bread: function (x, y, h, c) {
+      var q = curve(x, y, h, [-0.66, -0.3], [-0.72, 0.1], [-0.46, 0.24]).concat(curve(x, y, h, [-0.46, 0.24], [0, 0.42], [0.46, 0.24]), curve(x, y, h, [0.46, 0.24], [0.72, 0.1], [0.66, -0.3]), at(x, y, h, [[-0.66, -0.3]]));
+      return both(q, c, 8, AMBER).concat([-0.3, 0, 0.3].map(function (k) { return wire(curve(x, y, h, [k - 0.08, 0.22], [k + 0.1, 0.14], [k + 0.06, -0.06]), c, 7); }));
+    },
+    apple: function (x, y, h, c) {
+      var q = curve(x, y, h, [0, 0.2], [0.14, 0.3], [0.28, 0.24]).concat(curve(x, y, h, [0.28, 0.24], [0.5, 0.12], [0.4, -0.16]), curve(x, y, h, [0.4, -0.16], [0.26, -0.56], [0, -0.44]), curve(x, y, h, [0, -0.44], [-0.26, -0.56], [-0.4, -0.16]), curve(x, y, h, [-0.4, -0.16], [-0.5, 0.12], [-0.28, 0.24]), curve(x, y, h, [-0.28, 0.24], [-0.14, 0.3], [0, 0.2]));
+      return both(q, c, 8).concat([wire(curve(x, y, h, [0, 0.2], [0, 0.36], [0.07, 0.46]), c, 8), area(curve(x, y, h, [0.05, 0.34], [0.14, 0.52], [0.34, 0.46]).concat(curve(x, y, h, [0.34, 0.46], [0.26, 0.28], [0.05, 0.34])), c)]);
+    },
+    // ---- outside ----
+    sun: function (x, y, h, c) { var o = [dot(x, y, h * 0.24, c)]; for (var i = 0; i < 8; i++) { var g = i * PI / 4, a = Math.cos(g), b = Math.sin(g); o.push(wire(at(x, y, h, [[0.33 * a, 0.33 * b], [0.48 * a, 0.48 * b]]), c, h * 9)); } return o; },
+    moon: function (x, y, h, c) { var q = oval(x, y, h * 0.48, h * 0.48, 0.3 * PI, 1.7 * PI), e = q[q.length - 1], b = q[0]; return [area(q.concat(oval(x + h * 0.28, y, h * 0.39, h * 0.39, 1.5 * PI, 0.5 * PI).filter(function (p) { return p[1] > e[1] && p[1] < b[1]; }), [b.slice()]), c)]; },
+    tree: function (x, y, h, c) {
+      var q = []; [[0.24, -0.02, 0.21, -100, 60], [0.14, 0.24, 0.22, -20, 120], [-0.14, 0.24, 0.22, 60, 200], [-0.24, -0.02, 0.21, 120, 280]].forEach(function (k) { for (var a = k[3]; a <= k[4]; a += 10) q.push([x + h * (k[0] + k[2] * Math.cos(a * PI / 180)), y + h * (k[1] + k[2] * Math.sin(a * PI / 180))]); });
+      q.push(q[0].slice()); return [wire(at(x, y, h, [[0, -0.48], [0, -0.1]]), c, h * 13)].concat(both(q, c, 8), [wire(at(x, y, h, [[0, -0.2], [0, 0.08]]), c, 7), wire(at(x, y, h, [[0, -0.06], [0.11, 0.07]]), c, 6), wire(at(x, y, h, [[0, -0.12], [-0.11, 0]]), c, 6)]);
+    },
+    water: function (x, y, h, c) { var r = 0.31, m = -0.19; return both(at(x, y, h, [[0, 0.5]]).concat(curve(x, y, h, [0, 0.5], [0.12, 0.24], [0.265, -0.03]), oval(x, y + h * m, h * r, h * r, 0.17 * PI, -1.17 * PI), curve(x, y, h, [-0.265, -0.03], [-0.12, 0.24], [0, 0.5])), c, 9).concat([wire(oval(x, y + h * m, h * 0.17, h * 0.17, 1.05 * PI, 1.5 * PI), c, 7)]); },
+    fire: function (x, y, h, c) {
+      var q = curve(x, y, h, [0.02, 0.5], [0.06, 0.28], [0.24, 0.12]).concat(curve(x, y, h, [0.24, 0.12], [0.5, -0.16], [0.28, -0.4]), curve(x, y, h, [0.28, -0.4], [0, -0.58], [-0.28, -0.4]), curve(x, y, h, [-0.28, -0.4], [-0.48, -0.16], [-0.24, 0.12]), curve(x, y, h, [-0.24, 0.12], [-0.16, 0.04], [-0.14, -0.02]), curve(x, y, h, [-0.14, -0.02], [-0.16, 0.3], [0.02, 0.5]));
+      return both(q, c, 8, AMBER).concat([area(curve(x, y, h, [0.02, 0.02], [0.24, -0.2], [0.14, -0.38]).concat(curve(x, y, h, [0.14, -0.38], [0, -0.48], [-0.14, -0.38]), curve(x, y, h, [-0.14, -0.38], [-0.2, -0.2], [0.02, 0.02])), c)]);
+    },
+    dog: function (x, y, h, c) {   // standing, its head to the right
+      var o = [area(round(x - h * 0.42, y - h * 0.14, x + h * 0.3, y + h * 0.14, h * 0.12), c), area(at(x, y, h, [[0.12, 0.1], [0.3, -0.1], [0.44, 0.2], [0.26, 0.36], [0.12, 0.1]]), c), area(round(x + h * 0.2, y + h * 0.15, x + h * 0.48, y + h * 0.43, h * 0.1), c), area(round(x + h * 0.34, y + h * 0.15, x + h * 0.66, y + h * 0.31, h * 0.06), c),
+        area(curve(x, y, h, [0.3, 0.42], [0.1, 0.4], [0.14, 0.14]).concat(curve(x, y, h, [0.14, 0.14], [0.26, 0.16], [0.3, 0.42])), PANEL), dot(x + h * 0.42, y + h * 0.33, h * 0.026, K.BACKGROUND), wire(curve(x, y, h, [-0.38, 0.06], [-0.56, 0.12], [-0.56, 0.34]), c, h * 9)];
+      [-0.34, -0.2, 0.1, 0.23].forEach(function (k) { o.push(wire(at(x, y, h, [[k, -0.06], [k, -0.45]]), c, h * 10)); });
+      return o;
+    },
+    // ---- on the way ----
+    car: function (x, y, h, c) {
+      var k = h * 1.5, q = at(x, y, k, [[-0.5, -0.17], [-0.5, 0.02]]).concat(curve(x, y, k, [-0.5, 0.02], [-0.46, 0.08], [-0.34, 0.09]), at(x, y, k, [[-0.2, 0.28], [0.14, 0.28], [0.29, 0.09]]), curve(x, y, k, [0.29, 0.09], [0.5, 0.07], [0.5, -0.04]), at(x, y, k, [[0.5, -0.17], [-0.5, -0.17]]));
+      return both(q, c, 8).concat([wire(at(x, y, k, [[-0.34, 0.09], [0.29, 0.09]]), c, 6), wire(at(x, y, k, [[-0.02, 0.28], [-0.02, 0.09]]), c, 6)], [-0.27, 0.27].reduce(function (o, w) { return o.concat([dot(x + k * w, y - k * 0.18, k * 0.13, K.BACKGROUND), wire(oval(x + k * w, y - k * 0.18, k * 0.1, k * 0.1), c, 8), dot(x + k * w, y - k * 0.18, k * 0.03, c)]); }, []));
+    },
+    train: function (x, y, h, c) {   // from the front, on its rails
+      return [wire(at(x, y, h, [[-0.16, -0.3], [-0.34, -0.5]]), c, 8), wire(at(x, y, h, [[0.16, -0.3], [0.34, -0.5]]), c, 8), wire(at(x, y, h, [[-0.26, -0.41], [0.26, -0.41]]), c, 6)].concat(card(x - h * 0.33, y - h * 0.3, x + h * 0.33, y + h * 0.5, h * 0.14, c, 8), card(x - h * 0.23, y + h * 0.04, x + h * 0.23, y + h * 0.3, h * 0.04, c, 6, AMBER),
+        [K.dots(at(x, y, h, [[-0.18, -0.13], [0.18, -0.13]]), h * 0.055, c), wire(at(x, y, h, [[-0.1, 0.4], [0.1, 0.4]]), c, 6)]);
+    },
+    plane: function (x, y, h, c) {   // from above, flying up to the right
+      var q = [[0, 0.54], [0.06, 0.44], [0.07, 0.16], [0.5, -0.1], [0.5, -0.2], [0.07, -0.08], [0.05, -0.34], [0.18, -0.44], [0.18, -0.51], [0, -0.45]], z = q.concat(q.slice(1, -1).reverse().map(function (p) { return [-p[0], p[1]]; }), [q[0]]), g = -PI / 4;
+      return [area(at(x, y, h, z.map(function (p) { return [p[0] * Math.cos(g) - p[1] * Math.sin(g), p[0] * Math.sin(g) + p[1] * Math.cos(g)]; })), c)];
+    },
+    bicycle: function (x, y, h, c) {
+      var k = h * 1.25, a = [-0.3, -0.16], b = [0.3, -0.16], m = [-0.04, -0.16], t = [-0.12, 0.16], f = [0.2, 0.16];
+      return [a, b].map(function (w) { return wire(oval(x + k * w[0], y + k * w[1], k * 0.2, k * 0.2), c, 8); }).concat([wire(at(x, y, k, [a, m, f, t, a]), c, 7), wire(at(x, y, k, [m, [-0.14, 0.23]]), c, 7), wire(at(x, y, k, [[-0.21, 0.24], [-0.07, 0.24]]), c, h * 9), wire(at(x, y, k, [b, [0.17, 0.27], [0.28, 0.3]]), c, 7), dot(x + k * m[0], y + k * m[1], k * 0.035, c)]);
+    },
+    // ---- things and signs ----
+    book: function (x, y, h, c) {   // open
+      return [-1, 1].reduce(function (o, s) {
+        return o.concat(both(curve(x, y, h, [0, 0.3], [s * 0.3, 0.44], [s * 0.64, 0.32]).concat(at(x, y, h, [[s * 0.64, -0.3]]), curve(x, y, h, [s * 0.64, -0.3], [s * 0.3, -0.18], [0, -0.34]), at(x, y, h, [[0, 0.3]])), c, 7),
+          [0.16, 0, -0.16].map(function (k) { return wire(curve(x, y, h, [s * 0.12, k + 0.02], [s * 0.3, k + 0.07], [s * 0.52, k + 0.03]), c, 4); }));
+      }, []);
+    },
+    pencil: function (x, y, h, c) {   // writing, its point down to the left
+      var d = function (p) { return [(p[0] - p[1]) * 0.7071, (p[0] + p[1]) * 0.7071]; }, q = function (l) { return at(x, y, h, l.map(d)); };
+      return both(q([[-0.34, 0.1], [0.56, 0.1], [0.56, -0.1], [-0.34, -0.1], [-0.58, 0], [-0.34, 0.1]]), c, 7).concat([area(q([[-0.58, 0], [-0.48, 0.042], [-0.48, -0.042], [-0.58, 0]]), c), wire(q([[-0.34, 0.1], [-0.34, -0.1]]), c, 5), area(q([[0.42, 0.1], [0.56, 0.1], [0.56, -0.1], [0.42, -0.1], [0.42, 0.1]]), c), wire(q([[-0.34, 0], [0.42, 0]]), c, 4)]);
+    },
+    calendar: function (x, y, h, c) {
+      var o = card(x - h * 0.46, y - h * 0.48, x + h * 0.46, y + h * 0.4, h * 0.07, c, 8);
+      o.push(area(at(x, y, h, [[-0.46, 0.18], [0.46, 0.18], [0.46, 0.36], [-0.46, 0.36], [-0.46, 0.18]]), c), K.dots([0.04, -0.14, -0.32].reduce(function (q, b, r) { return q.concat([-0.3, -0.1, 0.1, 0.3].slice(0, r === 2 ? 2 : 4).map(function (a) { return [x + h * a, y + h * b]; })); }, []), h * 0.045, c));
+      return o.concat([-0.22, 0.22].map(function (k) { return wire(at(x, y, h, [[k, 0.32], [k, 0.5]]), c, 9); }));
+    },
+    camera: function (x, y, h, c) {
+      return both(at(x, y, h, [[-0.62, -0.42], [-0.62, 0.24], [-0.26, 0.24], [-0.17, 0.42], [0.17, 0.42], [0.26, 0.24], [0.62, 0.24], [0.62, -0.42], [-0.62, -0.42]]), c, 8).concat([wire(oval(x, y - h * 0.08, h * 0.24, h * 0.24), c, 8), dot(x, y - h * 0.08, h * 0.1, c), dot(x + h * 0.47, y + h * 0.11, h * 0.04, c)]);
+    },
+    mail: function (x, y, h, c) { return both(at(x, y, h, [[-0.64, -0.42], [0.64, -0.42], [0.64, 0.42], [-0.64, 0.42], [-0.64, -0.42]]), c, 8).concat([wire(at(x, y, h, [[-0.64, 0.42], [0, -0.08], [0.64, 0.42]]), c, 8), wire(at(x, y, h, [[-0.64, -0.42], [-0.2, 0.06]]), c, 5), wire(at(x, y, h, [[0.64, -0.42], [0.2, 0.06]]), c, 5)]); },
+    pill: function (x, y, h, c) {
+      var g = PI / 4, turn = function (q) { return q.map(function (p) { var a = p[0] - x, b = p[1] - y; return [x + a * Math.cos(g) - b * Math.sin(g), y + a * Math.sin(g) + b * Math.cos(g)]; }); }, r = h * 0.2, l = h * 0.34;
+      var left = oval(x - l, y, r, r, 0.5 * PI, 1.5 * PI).concat([[x, y - r], [x, y + r], [x - l, y + r]]), right = oval(x + l, y, r, r, -0.5 * PI, 0.5 * PI).concat([[x, y + r], [x, y - r], [x + l, y - r]]);
+      return [area(turn(left), c)].concat(both(turn(right), c, 8), [wire(turn(left), c, 8)]);
+    },
+    medical: function (x, y, h, c) { var a = 0.15, b = 0.34; return card(x - h * 0.5, y - h * 0.5, x + h * 0.5, y + h * 0.5, h * 0.14, c, 8).concat([area(at(x, y, h, [[-a, b], [a, b], [a, a], [b, a], [b, -a], [a, -a], [a, -b], [-a, -b], [-a, -a], [-b, -a], [-b, a], [-a, a], [-a, b]]), c)]); },
+    star: function (x, y, h, c) { var q = []; for (var i = 0; i <= 10; i++) { var g = PI / 2 + i * PI / 5, r = i % 2 ? 0.22 : 0.53; q.push([x + h * r * Math.cos(g), y + h * (r * Math.sin(g) - 0.05)]); } return [area(q, c)]; },
+    flag: function (x, y, h, c) { return [wire(at(x, y, h, [[-0.3, -0.5], [-0.3, 0.5]]), c, h * 8), area(at(x, y, h, [[-0.3, 0.48]]).concat(curve(x, y, h, [-0.3, 0.48], [-0.1, 0.56], [0.06, 0.45]), curve(x, y, h, [0.06, 0.45], [0.24, 0.34], [0.46, 0.44]), curve(x, y, h, [0.46, 0], [0.24, -0.1], [0.06, 0.01]), curve(x, y, h, [0.06, 0.01], [-0.1, 0.12], [-0.3, 0.04]), at(x, y, h, [[-0.3, 0.48]])), c)]; },
+    question: function (x, y, h, c) { return both(oval(x, y, h / 2, h / 2), c, 8).concat([wire(oval(x, y + h * 0.12, h * 0.15, h * 0.15, 0.95 * PI, -0.28 * PI).concat(at(x, y, h, [[0, -0.07], [0, -0.14]])), c, h * 9), dot(x, y - h * 0.29, h * 0.055, c)]); },
+    no: function (x, y, h, c) { return both(oval(x, y, h / 2, h / 2), c, 8).concat([wire(at(x, y, h, [[-0.19, -0.19], [0.19, 0.19]]), c, h * 11), wire(at(x, y, h, [[-0.19, 0.19], [0.19, -0.19]]), c, h * 11)]); },
+    scale: function (x, y, h, c) {   // two pans in balance
+      var o = [wire(at(x, y, h, [[0, 0.42], [0, -0.44]]), c, 8), wire(at(x, y, h, [[-0.24, -0.46], [0.24, -0.46]]), c, h * 9), wire(at(x, y, h, [[-0.44, 0.32], [0.44, 0.32]]), c, 8), dot(x, y + h * 0.43, h * 0.06, c)];
+      [-0.44, 0.44].forEach(function (k) { o.push(wire(at(x, y, h, [[k - 0.19, -0.1], [k, 0.32], [k + 0.19, -0.1]]), c, 5), area(curve(x, y, h, [k - 0.22, -0.1], [k, -0.36], [k + 0.22, -0.1]), c)); });
+      return o;
+    },
+    chart: function (x, y, h, c) { return [wire(at(x, y, h, [[-0.48, 0.46], [-0.48, -0.44], [0.52, -0.44]]), c, 8)].concat([[-0.27, -0.08], [0.02, 0.14], [0.31, 0.4]].map(function (k) { return area(at(x, y, h, [[k[0] - 0.1, -0.38], [k[0] + 0.1, -0.38], [k[0] + 0.1, k[1]], [k[0] - 0.1, k[1]], [k[0] - 0.1, -0.38]]), c); })); }
   };
   var NAMES = Object.keys(THINGS), HOLDERS = ['phone', 'paper', 'house'];   // what T22 can put things into: drawn large, empty inside
+  // 0.74: the symbols as he finds them in the library, in groups.
+  var GROUPS = [
+    { name: 'People', of: ['person', 'man', 'woman', 'standing_man', 'standing_woman', 'child', 'group'] },
+    { name: 'Signs', of: ['check', 'checks', 'no', 'question', 'warning', 'idea', 'star', 'heart', 'flag', 'place', 'search', 'chart', 'scale', 'money', 'clock', 'calendar'] },
+    { name: 'Home and food', of: ['house', 'bed', 'table', 'oven', 'pot', 'cup', 'bread', 'apple', 'fire', 'water'] },
+    { name: 'Outside', of: ['sun', 'moon', 'cloud', 'tree', 'dog', 'car', 'train', 'bicycle', 'plane'] },
+    { name: 'Things', of: ['phone', 'laptop', 'camera', 'book', 'pencil', 'paper', 'mail', 'message', 'megaphone', 'key', 'lock', 'safe', 'gear', 'power', 'pill', 'medical'] },
+    { name: 'Networks', of: ['internet', 'wifi', 'radio', 'server', 'network', 'app'] }];
+  function titleOf(name) { return String(name).replace(/_/g, ' '); }
 
   // ---- placing ----
   // The drawing in a room: as high as maxH lets it, no wider than maxW, its middle on x, y.
@@ -152,7 +294,7 @@
   // From x0, y0 level to one steep bend at xb and level on to x1, y1: it passes beside a name, not through it.
   function bend(x0, y0, x1, y1, xb) { var q = [[x0, y0]], d = (x1 > x0 ? 1 : -1) * 0.2; for (var i = 0; i <= 30; i++) { var t = i / 30; q.push([xb - d + 2 * d * t, y0 + (y1 - y0) * t * t * (3 - 2 * t)]); } q.push([x1, y1]); return q; }
 
-  var MOST = { ways: 4, into: 3, parts: 24, chain: 5 };
+  var MOST = { ways: 4, into: 3, parts: 24, chain: 5, symbols: 6 };
   // T21: two ends joined by 1 to 4 ways, one a step; a way that is off is dashed and crossed out. o.top = the highest the picture may reach.
   function T21(o) {
     var n = o.things.length, pitch = (o.top - K.BOTTOM) / n, h = Math.min(1.9, pitch - 1.22), X = 3.2, mid = (o.top + K.BOTTOM) / 2;
@@ -205,6 +347,18 @@
     });
   }
 
+  // T25 (0.74): 1 to 6 symbols, one a step, each with its words or none: one large, more side by side in pairs.
+  function T25(o) {
+    var n = o.things.length, cols = n === 1 ? 1 : 2, rows = Math.ceil(n / cols), w = n === 1 ? 7.9 : 3.8, L = o.things.map(function (t) { return t.label ? K.wrap(t.label, w, K.MIN_FONT, o.measure) : []; });
+    var most = Math.max.apply(null, L.map(function (l) { return l.length; })), pitch = (o.top - K.BOTTOM) / rows, h = Math.min(rows === 1 ? 5.5 : 4, pitch - (most ? 0.62 + 0.82 * most : 0.4));
+    L.forEach(function (l) { l.forEach(function (s) { if (K.fits(s, K.MIN_FONT, o.measure) > w) throw new Error('"' + s + '" is too long to stand under its symbol.'); }); });
+    if (h < 1) throw new Error(n + ' symbols with words of ' + most + ' lines do not fit: shorter words.');
+    return o.things.map(function (t, i) {
+      var r = Math.floor(i / cols), x = cols === 1 || (n % 2 && i === n - 1) ? 0 : i % 2 ? 2.05 : -2.05, all = h + (most ? 0.32 + 0.82 * most : 0), top = o.top - pitch * r - (pitch - all) / 2;
+      return one(drawn(t, x, top - h / 2, h, n === 1 ? 7 : 3.3, i % 2 ? S : A).concat(L[i].map(function (s, k) { return K.text(s, x, top - h - 0.94 - 0.82 * k, inkOf(t)); })), 'symbol' + i);
+    });
+  }
+
   // A line that runs through a name, in words (kit.problems looks only at the frame). [] = none.
   function crossed(scene, measure) {
     var all = [].concat.apply((scene.background || []).slice(), scene.steps), out = [];
@@ -222,6 +376,6 @@
     return out;
   }
 
-  var api = { THINGS: THINGS, NAMES: NAMES, HOLDERS: HOLDERS, MOST: MOST, fit: fit, boxOf: boxOf, T21: T21, T22: T22, T23: T23, T24: T24, crossed: crossed };
+  var api = { THINGS: THINGS, NAMES: NAMES, GROUPS: GROUPS, titleOf: titleOf, HOLDERS: HOLDERS, MOST: MOST, fit: fit, boxOf: boxOf, cross: cross, T21: T21, T22: T22, T23: T23, T24: T24, T25: T25, crossed: crossed };
   if (node) module.exports = api; else root.QFThings = api;
 })(this);

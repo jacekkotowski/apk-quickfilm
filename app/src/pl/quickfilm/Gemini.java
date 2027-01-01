@@ -242,7 +242,7 @@ final class Gemini {
 
     static final String[] SCENE_RECIPES = {"T02", "T05", "T07", "T08", "T10", "T11", "T12", "T21", "T22", "T23", "T24", "none"};   // 0.41: T08 a formula, 0.42: T11 said vs truth, 0.43: T12 people (n, k, label), 0.44: T10 times, 0.73: T21-T24 pictures of things
     /** The drawings of js/core/things.js, by name (things_test.js checks that the two lists are the same). */
-    static final String[] THINGS = {"phone", "laptop", "person", "group", "internet", "wifi", "radio", "server", "cloud", "app", "network", "message", "key", "lock", "safe", "paper", "check", "checks", "megaphone", "power", "clock", "money", "house", "heart", "place", "idea", "gear", "warning", "search"};
+    static final String[] THINGS = {"phone", "laptop", "person", "group", "internet", "wifi", "radio", "server", "cloud", "app", "network", "message", "key", "lock", "safe", "paper", "check", "checks", "megaphone", "power", "clock", "money", "house", "heart", "place", "idea", "gear", "warning", "search", "man", "woman", "standing_man", "standing_woman", "child", "bed", "table", "pot", "oven", "cup", "bread", "apple", "sun", "moon", "tree", "water", "fire", "dog", "car", "train", "plane", "bicycle", "book", "pencil", "calendar", "camera", "mail", "pill", "medical", "star", "flag", "question", "no", "scale", "chart"};
     static final String[] SCENE_FORMULAS = {"sum", "difference", "product", "ratio", "percent", "percent_of"};
 
     private static String strEnum(String[] v) { return strList(java.util.Arrays.asList(v)); }

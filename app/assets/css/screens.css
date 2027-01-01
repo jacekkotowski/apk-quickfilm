@@ -173,6 +173,16 @@ html.picsopen { overflow: hidden; }
 .picrows.c2 .picrow { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .picrows.c2.star .picrow { grid-template-columns: minmax(0, 1fr) 96px 40px; }
 .picrows.c4 .picrow { grid-template-columns: minmax(0, 1fr) 62px 62px 62px 36px; }
+/* 0.74: a symbol's blank, and all the symbols to pick from. */
+.picrows.sym .picrow { grid-template-columns: 64px minmax(0, 1fr); align-items: center; }
+.pics button.blank.sym { display: inline-flex; align-items: center; justify-content: center; width: 64px; height: 52px; padding: 2px; color: #f5c26b; vertical-align: middle; font-weight: normal; }
+.blank.sym canvas { width: 44px; height: 44px; }
+.chest { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px 14px 20px; }
+.chest .bar button { min-height: 40px; padding: 0 14px; border-radius: 10px; font-size: 16px; }
+.symbols { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 0 0 10px; }
+.symbols .symbol { display: block; min-width: 0; padding: 6px 2px; border-radius: 10px; background: #101418; color: #e8edf3; font-weight: normal; font-size: 15px; line-height: 1.2; text-align: center; }
+.symbols .symbol.on { outline: 2px solid #7fb8a4; color: #7fb8a4; }
+.symbols canvas { display: block; width: 64px; height: 64px; margin: 0 auto 2px; }
 .picrows button.starbtn { background: transparent; color: #43546a; font-size: 24px; padding: 0; min-width: 0; min-height: 40px; }
 .picrows button.starbtn.on { color: #f5c26b; }
 .piclangs { margin: 2px 0 6px; }

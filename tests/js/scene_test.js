@@ -216,7 +216,7 @@ for (let m; (m = re.exec(md));) {
   if (spec.recipe === 'none') check('the prompt\'s "none" pattern says why and has no steps', !!spec.why && spec.steps.length === 0, spec);
   else check('the prompt\'s pattern ' + spec.recipe + ' "' + spec.idea + '" is accepted by the app\'s own rules', !pr.problems.length, pr.problems);
 }
-check('the prompt shows a pattern of every recipe, and of none', Q.RECIPE_NAMES.concat('none').every(function (r) { return shown[r]; }), shown);
+check('the prompt shows a pattern of every recipe Gemini may take, and of none', Q.RECIPE_NAMES.filter(function (r) { return r !== 'T25'; }).concat('none').every(function (r) { return shown[r]; }), shown);
 
 // ---- 0.63: the library's pictures (js/core/library.js): four plots as recipes P01-P04, filled by hand, so without cue words ----
 const N63 = function (l, v) { return { label: l, value: v, text: String(v) }; };

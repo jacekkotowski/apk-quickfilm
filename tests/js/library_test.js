@@ -10,10 +10,22 @@ function check(name, cond, extra) { checks++; if (!cond) { fails++; console.log(
 const measure = function (t, px) { return Array.from(t).length * px * 0.5; };
 const st = function (id, v) { return L.state(id, Object.assign(L.empty(id), v), measure); };
 
+// ---- 0.74: symbols ----
+(function () {
+  const two = { title: '', rows: [['man', 'Jan'], ['-standing_woman', ''], ['', '']] }, a = L.state('symbols', two, measure);
+  check('a symbol is a drawing\'s name, "-" crosses it out, its words may stay empty', a.slide && JSON.stringify(a.slide.params.things) === JSON.stringify([{ thing: 'man', label: 'Jan' }, { thing: 'standing_woman', off: true, label: '' }]), a);
+  check('words without a symbol ask for the symbol', L.missing('symbols', { title: '', rows: [['', 'Jan']] }).join() === 'rows.0.0');
+  const made = L.onShelf('symbols').map(function (p) { const sl = L.state(p.id, L.example(p.id), measure).slide; delete sl.form; return [p.id, JSON.stringify(L.state(p.id, L.read(sl).v, measure).slide.params) === JSON.stringify(sl.params), L.read(sl).pic]; });
+  check('a picture ☢️ Slides made opens as a form and comes out the same', made.every(function (m) { return m[1] && m[0] === m[2]; }), made);
+  const t = L.tokens('Jan writes'), r = L.put('symbols', L.empty('symbols'), 'rows.0.0', t, 0, null, true);
+  check('a word he taps goes beside the symbol, never into its place', r.v.rows[0].join('|') === '|Jan' && r.ring !== 'rows.0.0', r);
+  check('his rows go over from one picture of symbols to another', L.carry('symbols', two, 'steps').rows.map(function (x) { return x.join('|'); }).join() === 'man|Jan,-standing_woman|,|');
+})();
+
 // ---- the shelves ----
-check('the pictures stand on seven shelves, each name used once', L.SHELVES.map(function (s) { return s.id; }).join() === 'plots,numbers,tests,map,words,code,photo' && L.PICS.every(function (p) { return L.SHELVES.some(function (s) { return s.id === p.shelf; }); })
+check('the pictures stand on eight shelves, each name used once', L.SHELVES.map(function (s) { return s.id; }).join() === 'plots,numbers,tests,map,words,symbols,code,photo' && L.PICS.every(function (p) { return L.SHELVES.some(function (s) { return s.id === p.shelf; }); })
   && new Set(L.PICS.map(function (p) { return p.name; })).size === L.PICS.length, L.PICS.map(function (p) { return p.name; }));
-check('plots, numbers and words show 14 pictures, tests and map three each; code has the 12 ideas and his own code', ['plots', 'numbers', 'words'].reduce(function (n, s) { return n + L.onShelf(s).length; }, 0) === 14 && L.onShelf('tests').length === 3 && L.onShelf('map').length === 3 && L.onShelf('code').length === 13);
+check('plots, numbers and words show 14 pictures, tests and map three each; code has the 12 ideas and his own code, symbols five', L.onShelf('symbols').length === 5 && ['plots', 'numbers', 'words'].reduce(function (n, s) { return n + L.onShelf(s).length; }, 0) === 14 && L.onShelf('tests').length === 3 && L.onShelf('map').length === 3 && L.onShelf('code').length === 13);
 check('a name is short enough for a card, and every picture says when to use it', L.PICS.filter(function (p) { return p.shelf !== 'code'; }).every(function (p) { return p.name.length <= 13 && p.when && p.when.length <= 60; }), L.PICS.map(function (p) { return [p.name, (p.when || '').length]; }));
 L.PICS.forEach(function (p) {
   if (p.id === 'photo') return;

@@ -471,13 +471,13 @@ async function main() {
   await tap('Accept slide 1'); await saved(); await sleep(600);
   check('accepted, it is the section\'s slide, by its name', (await txt('#slidestat-1')) === 'Ways' && (await js('document.querySelectorAll("#slidethumb-1 img").length')) === 1 && (await stored(id2)).sections[1].slide.recipe === 'T21', await txt('#slidestat-1'));
   await tap('Slide 1');
-  check('"Slide 1" shows it as the picture of now, above the others', /Your picture now/.test(await txt('#pics')) && /Ways/.test(await txt('#picnow')), await txt('#pics'));
-  const ways = JSON.stringify((await stored(id2)).sections[1].slide); await tap('‹ Back'); await saved();
+  check('"Slide 1" opens it as a form, each symbol and word as Gemini gave it', (await picHead()) === 'Slide 1: Ways' && (await js('[].map.call(document.querySelectorAll(".picrow:not(.heads)"),function(r){return r.querySelector(".sym").getAttribute("aria-label")+"|"+r.querySelector("input").value}).join()')) === 'Symbol: radio|radio,Symbol: phone|phone,Symbol: paper, crossed out|no paper,Pick a symbol|', await txt('#pics'));
+  const ways = JSON.stringify((await stored(id2)).sections[1].slide); await tap('‹ All pictures'); await tap('‹ Back'); await saved();
   check('looked at and left, it stays', JSON.stringify((await stored(id2)).sections[1].slide) === ways);
   await tap('Pick a picture for 2');
   check('"Pick a picture for 2" opens the library at that section', (await picHead()) === 'Slide 2' && /Plots/.test(await txt('.shelves')), await picHead());
   await tap('‹ Back');
-  await js('(function(){var b=[].filter.call(document.querySelectorAll("button"),function(x){return x.textContent==="Slide 1"})[0];b.click()})()'); await quiet('/Let the app/'); await saved();
+  await js('(function(){var b=[].filter.call(document.querySelectorAll("button"),function(x){return x.textContent==="Slide 1"})[0];b.click()})()'); await tap('‹ All pictures'); await quiet('/Let the app/'); await saved();
   // ---- 0.16: music (a stub phone: the file picker and the copy are Java, not tested here) ----
   await js('(function(){var st=window.__st; st.music=""; st.musicCalls=[]; window.Android.musicName=function(id){return st.music;};'
     + ' window.Android.musicPick=function(id){st.musicCalls.push(["pick",id]);return "asking";};'

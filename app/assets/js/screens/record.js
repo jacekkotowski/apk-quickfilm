@@ -102,7 +102,7 @@
     b.textContent = s === 'idle' || s === 'asking' ? '● Start' : lastPart ? 'Done' : 'Next part ›';
     b.disabled = !A || !A.recOpen || s === 'asking' || s === 'count' || s === 'saving';
     again.hidden = s === 'idle' || s === 'asking'; again.disabled = b.disabled;
-    if (s === 'idle') hear('');
+    if (s === 'idle') { hear(''); plugged(); }
     see(); footVar();
   }
   // 3-2-1 while the microphone (and the camera) open. The take begins with the "1", so it runs before he speaks and the words
@@ -167,6 +167,23 @@
   // After the last part: the film's page says what is recorded (write.js).
   function leave() { shut(); try { sessionStorage.setItem('qf.read', q.read ? 'all' : sec().key); } catch (e) {} toWrite(); }
 
+  // ---- 0.74: which microphone. Before a take: the one that is plugged in (asked every 2 s, so he can plug it in now); during
+  // a take: the one Android really records from ({t: mic}). The phone's own is named in yellow. ----
+  var outside = '';   // the name of a microphone plugged in, '' = none
+  function mic(text, warn) { $('mic').textContent = text; $('mic').className = warn ? 'warn' : ''; footVar(); }
+  function plugged() {
+    if (!A || !A.recMic) return;
+    outside = String(A.recMic());
+    if (state === 'idle') mic(outside ? 'Microphone: ' + outside : 'No microphone plugged in. The phone\'s own will be used.', !outside);
+  }
+  function records(e) {
+    if (e.own && outside) mic('Recording with the phone\'s own microphone, not with ' + outside + '.', true);
+    else mic('Microphone: ' + (e.own ? 'the phone\'s own' : e.name), !!e.own);
+    log('QF record microphone ' + (e.own ? 'own ' : '') + e.name);
+  }
+  setInterval(function () { if (state === 'idle' && !document.hidden) plugged(); }, 2000);
+  plugged();
+
   // ---- what Java says ----
   window.onRecPermission = function (granted) {
     if (granted) { begin(); return; }
@@ -181,7 +198,8 @@
     } else if (e.t === 'camera') {
       log('QF record camera ' + e.width + 'x' + e.height + ' ' + e.fps + ' fps rotation ' + e.rotation);
       ready = true; startTake();
-    } else if (e.t === 'saved') saved(e);
+    } else if (e.t === 'mic') records(e);
+    else if (e.t === 'saved') saved(e);
     else if (e.t === 'error') halt(e.message);
     else if (e.t === 'closed') { if (opened) halt('This part was cut off. Start it again.'); }   // another app came to the front (MainActivity.onPause)
   };

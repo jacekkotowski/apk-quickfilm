@@ -217,7 +217,8 @@
     T21: { name: 'ways between two ends', steps: function (p) { return 1 + p.things.length; } },
     T22: { name: 'things in one place', steps: function (p) { return 1 + p.things.length; } },
     T23: { name: 'one thing in numbered parts', steps: function () { return 3; } },
-    T24: { name: 'one thing after another', steps: function (p) { return p.things.length; } }
+    T24: { name: 'one thing after another', steps: function (p) { return p.things.length; } },
+    T25: { name: 'symbols', steps: function (p) { return p.things.length; } }   // 0.74: only from the library, not from Gemini
   };
   var RECIPE_NAMES = Object.keys(RECIPES);   // Gemini's; the library's plots (0.63) are filled by hand and have no pattern in scene.md
   var PLOTS = { P01: 'bars', P02: 'histogram', P03: 'bubbles', P04: 'curve' };
@@ -270,7 +271,7 @@
       steps[1] = steps[1].concat(labelAt(lab, { color: K.ACCENT }));
     } else if (slide.recipe === 'T10') {
       steps = R.T10({ times: p.times, labels: p.labels, per: p.per, top: PLACE.chainTop[u] + R.TIMELINE.below });   // the first label where T07's first row is
-    } else if (/^T2[1-4]$/.test(slide.recipe)) {
+    } else if (/^T2[1-5]$/.test(slide.recipe)) {
       var y = { top: PLACE.things[u], measure: measure }; Object.keys(p).forEach(function (k) { y[k] = p[k]; });
       steps = Y[slide.recipe](y);
     } else throw new Error('no recipe ' + slide.recipe);
@@ -286,8 +287,8 @@
     if (slide.recipe === 'T08') return [[s(p.formula)], [s(p.result)]];
     if (slide.recipe === 'T10') return p.labels.map(function (l, i) { return [l, s(p.times[i])]; });
     if (slide.recipe === 'T11') return [[s(p.said), s(p.saidBy)], [s(p.truth), s(p.truthBy)]];
-    if (/^T2[124]$/.test(slide.recipe)) return (slide.recipe === 'T24' ? [] : [[s(p.from || p.holder)]]).concat(p.things.map(function (t) { return [t.label]; }));
-    if (slide.recipe === 'T23') return [[s(p.from)], [s(p.n)], [s(p.holder)]];
+    if (/^T2[1245]$/.test(slide.recipe)) return (/^T2[45]$/.test(slide.recipe) ? [] : [[Y.titleOf(s(p.from || p.holder))]]).concat(p.things.map(function (t) { return [t.label || Y.titleOf(t.thing)]; }));
+    if (slide.recipe === 'T23') return [[Y.titleOf(s(p.from))], [s(p.n)], [Y.titleOf(s(p.holder))]];
     if (slide.recipe === 'T12') return [[s(p.n)], [s(p.k), s(p.label)]];
     return [[s(p.label), s(p.k), s(p.n)]];
   }
@@ -420,6 +421,11 @@
     if (things && notHis(title, said).length) title = '';   // a title is no must: his words, or none
     if (things) title = capital(hisCase(title, said));
     if (title) texts.push(title);
+    // 0.74: the quick model often leaves out the step of the two ends (or of the place): it is there from the section's first word.
+    if (/^T2[12]$/.test(recipe) && Array.isArray(spec.steps) && Array.isArray(spec.things) && spec.steps.length && spec.steps.length === spec.things.length) {
+      var open = (/[\p{L}\p{N}][\p{L}\p{N}'’-]*/u.exec(String(cueText || '')) || [''])[0], cue0 = String((spec.steps[0] || {}).cue || '').trim();
+      if (open && cue0.toLowerCase().indexOf(open.toLowerCase()) !== 0) { var more = {}; Object.keys(spec).forEach(function (k) { more[k] = spec[k]; }); more.steps = [{ cue: open, show: '' }].concat(spec.steps); spec = more; }
+    }
     var bad = problems.length;
     if (recipe === 'T02') {
       var n = resolve(spec.n, values, said, 'n', problems), k = resolve(spec.k, values, said, 'k', problems), label = String(spec.label || '').trim();

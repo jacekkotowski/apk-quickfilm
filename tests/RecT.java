@@ -53,6 +53,10 @@ public class RecT {
     }
 
     public static void main(String[] a) throws Exception {
+        // ---- 0.74: the microphone by name ----
+        ok("a USB microphone is called by its own name", Mics.name(Mics.USB_DEVICE, "USB-Audio - Saramonic Blink").equals("Saramonic Blink (USB)") && Mics.name(Mics.USB_HEADSET, "USB Audio Device").equals("USB Audio Device"), Mics.name(Mics.USB_DEVICE, "USB-Audio - Saramonic Blink"));
+        ok("one without a name by its plug, the phone's own as such", Mics.name(Mics.USB_DEVICE, null).equals("USB") && Mics.name(Mics.WIRED, "Pixel 8").equals("headset") && Mics.name(Mics.OWN, "Pixel 8").equals("the phone's own"), Mics.name(Mics.USB_DEVICE, ""));
+        ok("of the phone's own, Bluetooth and USB, USB is the one Android takes", Mics.outside(new int[] { Mics.OWN, Mics.BLE, Mics.USB_DEVICE }) == 2 && Mics.outside(new int[] { Mics.OWN, 18 }) == -1 && Mics.outside(new int[0]) == -1, Mics.outside(new int[] { Mics.OWN, Mics.BLE, Mics.USB_DEVICE }));
         // ---- the FFT at 48 kHz ----
         {
             Denoiser d = new Denoiser(FS, VoiceChain.FRAME, null);

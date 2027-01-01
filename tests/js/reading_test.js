@@ -66,6 +66,12 @@ require('./browser.js').run('reading_test', async function (p) {
   await p.sleep(650); await p.tap('Next part ›'); await js('document.getElementById("b-go").click()'); await p.sleep(100);
   check('a finger that taps twice skips no part', (await calls()) === 'next s2' && (await p.txt('#words')) === 'Toss it in a class of 1,000 students.', await p.txt('#words'));
 
+  // ---- 0.74: which microphone ----
+  await js('window.onRec({t:"mic",own:true,name:"the phone\'s own"})');
+  check('the phone\'s own microphone is named in yellow', (await p.seen('#mic')) === 'Microphone: the phone\'s own' && (await js('document.getElementById("mic").className')) === 'warn', await p.seen('#mic'));
+  await js('window.onRec({t:"mic",own:false,name:"Saramonic (USB)"})');
+  check('another one by its name, without a warning', (await p.seen('#mic')) === 'Microphone: Saramonic (USB)' && (await js('document.getElementById("mic").className')) === '', await p.seen('#mic'));
+
   // ---- Again ----
   await p.sleep(650); await p.tap('Again');
   check('"Again" stops the take and counts once more, on the same part', (await until('QFRecordPage.state()==="count"')) && (await p.seen('#hear')) === 'Read it again. Nothing is lost.' && (await p.txt('#words')) === 'Toss it in a class of 1,000 students.', await p.txt('#hear'));

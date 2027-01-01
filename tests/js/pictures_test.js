@@ -50,7 +50,7 @@ B.run('pictures_test', async function (p) {
   await p.tap('Slide 1');
   const first = await js('(function(){var h=document.querySelector(".picsbody h2"),c=document.querySelector(".piccards .piccard");return [h.textContent,c.textContent,c.getBoundingClientRect().bottom<innerHeight/2]})()');
   check('what fits his text is at the top, without scrolling', JSON.stringify(first) === JSON.stringify(['Fits your text', 'Bars', true]), first);
-  check('seven shelves, one open', JSON.stringify(await js('[].map.call(document.querySelectorAll(".shelves button"),function(b){return b.textContent})')) === JSON.stringify(['Plots', 'Numbers', 'Tests', 'Map', 'Words', 'Code', 'Photo']) && (await js('document.querySelectorAll(".shelves button.on").length')) === 1);
+  check('eight shelves, one open', JSON.stringify(await js('[].map.call(document.querySelectorAll(".shelves button"),function(b){return b.textContent})')) === JSON.stringify(['Plots', 'Numbers', 'Tests', 'Map', 'Words', 'Symbols', 'Code', 'Photo']) && (await js('document.querySelectorAll(".shelves button.on").length')) === 1);
   await js('document.querySelector(".piccards .piccard").click()'); await p.sleep(60);
   check('the card opens as a form filled with his own names and numbers', JSON.stringify(await vals()) === JSON.stringify(['like|1', 'emoji|5', 'comment|30', '|']) && (await head()) === 'Slide 1: Bars', await vals());
   check('nothing is changed yet, and the one button says "Use it"', (await main()) === 'Use it' && JSON.stringify(await saved()) === f0, await main());
@@ -238,17 +238,34 @@ B.run('pictures_test', async function (p) {
   check('nothing of the answer stands in his text: said so, nothing changed', /found nothing/.test(await helpText()) && (await js('document.getElementById("f-compass").value')) === '');
   await js('window.onBack()'); await js('window.onBack()');
 
+  // ---- 0.74: symbols are picked from the drawings ----
+  const pickOne = function (n) { return js('[].filter.call(document.querySelectorAll(".chest .symbol"),function(b){return b.textContent===' + JSON.stringify(n) + '})[0].click()'); };
+  await page(); await p.tap('Slide 3'); await js('[].filter.call(document.querySelectorAll(".shelves button"),function(b){return b.textContent==="Symbols"})[0].click()'); await card('Side by side');
+  await p.tap('Fill 1 blank');
+  check('the main button opens all the symbols, in groups', (await head()) === 'Pick a symbol' && (await js('document.querySelectorAll(".chest .symbol").length')) === 64 && (await js('document.querySelectorAll(".chest h2").length')) === 6, await head());
+  const wide = await js('(function(){var c=document.querySelector(".chest"),b=[].slice.call(c.querySelectorAll("button"));return c.scrollWidth<=c.clientWidth&&b.every(function(x){var r=x.getBoundingClientRect();return r.height>=36&&r.right<=innerWidth&&parseFloat(getComputedStyle(x).fontSize)>=15})})()');
+  const sizes = await js('JSON.stringify([document.querySelector(".chest").scrollWidth,document.querySelector(".chest").clientWidth,[].map.call(document.querySelectorAll(".chest button"),function(x){var r=x.getBoundingClientRect();return [x.textContent,Math.round(r.height),Math.round(r.right),getComputedStyle(x).fontSize]}).slice(0,3)])');
+  check('they fit the screen and can be hit', wide, sizes);
+  await js('window.onBack()'); check('BACK closes them and changes nothing', (await head()) === 'Slide 3: Side by side' && !(await film()).sections[3].fill, await head());
+  await js('document.getElementById("f-rows-0-0").click()'); await pickOne('man'); f = await saved();
+  check('a symbol alone is the slide already', f.sections[3].slide.recipe === 'T25' && f.sections[3].slide.params.things[0].thing === 'man' && (await main()) === 'Done', f.sections[3]);
+  await js('document.getElementById("f-rows-1-0").click()'); await p.tap('Crossed out'); await pickOne('standing woman'); f = await saved();
+  check('the second one is crossed out', JSON.stringify(f.sections[3].slide.params.things[1]) === JSON.stringify({ thing: 'standing_woman', off: true, label: '' }), f.sections[3].slide.params);
+  await js('document.getElementById("f-rows-1-0").click()'); await p.tap('✓ Crossed out'); await js('window.onBack()'); f = await saved();
+  check('and not any more', !f.sections[3].slide.params.things[1].off && /^Symbol: standing woman$/.test(await js('document.getElementById("f-rows-1-0").getAttribute("aria-label")')));
+  await p.tap('Done');
+
   // ---- every picture, on a narrow phone too: nothing runs out of the screen, everything can be hit and read ----
   for (const w of [393, 360]) {
     await p.size(w, 800); await page(); await p.tap('Slide 3');
     const all = await js('(function(){var out=[],bad=[],small=[],B=document.querySelector(".picsbody");'
       + 'function look(what){if(B.scrollWidth>B.clientWidth||document.documentElement.scrollWidth>innerWidth)bad.push(what);'
       + ' [].forEach.call(document.querySelectorAll("#pics button,#pics .blank"),function(e){var r=e.getBoundingClientRect(),z=parseFloat(getComputedStyle(e).fontSize);if(!r.height)return;if(r.right>innerWidth+0.5||r.left<-0.5)bad.push(what+": "+(e.textContent||e.id));if(r.height<36||z<15)small.push(what+": "+(e.textContent||e.id)+" "+Math.round(r.height)+" px, letters "+z)})}'
-      + '["Plots","Numbers","Tests","Map","Words","Code"].forEach(function(s){var tab=function(){[].filter.call(document.querySelectorAll(".shelves button"),function(b){return b.textContent===s})[0].click()},cards=function(){return [].slice.call(document.querySelectorAll(".shelves + div button"))};'
+      + '["Plots","Numbers","Tests","Map","Words","Symbols","Code"].forEach(function(s){var tab=function(){[].filter.call(document.querySelectorAll(".shelves button"),function(b){return b.textContent===s})[0].click()},cards=function(){return [].slice.call(document.querySelectorAll(".shelves + div button"))};'
       + ' tab(); look(s); for(var k=0,n=cards().length;k<n;k++){tab(); var name=cards()[k].textContent; cards()[k].click(); look(name);'
       + ' var c=document.querySelector(".picshow canvas"),h=document.querySelector(".picshow").getBoundingClientRect(); out.push(name); document.querySelector(".picshead button").click();}});'
       + 'return {all:out.length,bad:bad,small:small}})()');
-    check('every picture\'s form fits a screen ' + w + ' wide', all.all === 34 - 1 && !all.bad.length, all);
+    check('every picture\'s form fits a screen ' + w + ' wide', all.all === 39 - 1 && !all.bad.length, all);
     check('every button and blank is at least 36 high with letters of 15 or more (' + w + ' wide)', !all.small.length, all.small);
   }
   check('looking at all of them changed nothing', (await saved()).sections[3].slide === undefined && !(await film()).sections[3].fill, (await film()).sections[3]);

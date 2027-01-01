@@ -6,7 +6,7 @@
 // The Write page lends its film, his photos and ☢️ Code (host, below); nothing here saves. Tests: tests/js/pictures_test.js.
 (function () {
   'use strict';
-  var F = window.QFFilm, L = window.QFLibrary, S = window.QFSlides, C = window.QFCodes, G = window.QFFilling, KIT = window.QFKit;
+  var F = window.QFFilm, L = window.QFLibrary, S = window.QFSlides, C = window.QFCodes, G = window.QFFilling, KIT = window.QFKit, Y = window.QFThings;
   var STEP_MS = 700;   // how long a step stays when he plays the picture
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
   function btn(text, cls, fn) { var b = el('button', cls, text); b.type = 'button'; b.addEventListener('click', fn); return b; }
@@ -23,7 +23,7 @@
     var before = '', first = '', was = '';               // the film when the sheet opened; the section's slide then, and before the picture now being filled
     var cur = null;                                      // that picture: {pic, v, ring, chosen, last, touched, mine, st, good}
     var head = el('div', 'picshead'), show = el('div', 'picshow'), body = el('div', 'picsbody'), foot = el('div', 'picsfoot');
-    var back = btn('‹ Back', 'alt', function () { if (view === 'fill') pictures(); else close(); }), name = el('b');
+    var back = btn('‹ Back', 'alt', function () { if (chest) unpick(); else if (view === 'fill') pictures(); else close(); }), name = el('b');
     head.appendChild(back); head.appendChild(name);
     [head, show, body, foot].forEach(function (e) { box.appendChild(e); });
 
@@ -46,7 +46,7 @@
       if (r) r.own = !!(s.photo || s.slide);
       return r;
     }
-    function shown() { var p = present(); return p ? L.pic(p.pic).name : host.face(sec()) ? 'you' : sec().slide && !sec().photo ? L.nameOf(sec().slide) : 'only your words'; }
+    function shown() { var p = present(); return p ? L.pic(p.pic).name : host.face(sec()) ? 'you' : 'only your words'; }
     function waiting() { var s = sec(); return s.fill ? L.read({ form: s.fill }) : null; }
 
     // ---- opening and closing ----
@@ -63,7 +63,7 @@
       host.log('QF pictures ' + s.key + ' ' + (view === 'fill' ? cur.pic : view));
     }
     function close() {
-      stop();
+      stop(); unpick();
       var s = sec(), at = i, a = JSON.parse(first), b = JSON.parse(snap(s)), w = waiting(), n = w ? L.missing(w.pic, w.v).length : 0, text = '', undo = null;
       if (JSON.stringify(a.slice(0, 3)) !== JSON.stringify(b.slice(0, 3))) {
         undo = before;
@@ -76,7 +76,7 @@
       host.closed(at, text, undo);
     }
     // The phone's BACK goes back the way he came.
-    function onBack() { if (i < 0) return false; if (view === 'fill' && !direct) pictures(); else close(); return true; }
+    function onBack() { if (i < 0) return false; if (chest) unpick(); else if (view === 'fill' && !direct) pictures(); else close(); return true; }
 
     // ---- 1: choose a picture ----
     function pictures() {
@@ -84,14 +84,6 @@
       back.textContent = '‹ Back'; name.textContent = 'Slide ' + lab(); show.hidden = foot.hidden = true; body.textContent = ''; body.scrollTop = 0;
       var s = sec(), said = F.countWords(s.text) > 0, now = present(), w = waiting(), fits = said ? L.fits(s.text, { measure: measure, first: i === 1 }) : [];
       body.appendChild(el('div', 'saidline', said ? s.text : 'Write this section first, and the pictures that fit your words come up here.'));
-      // 0.73: a picture of things from ☢️ Slides has no blanks to fill: it is shown here as it is, and any other replaces it
-      if (s.slide && !s.photo && !now && !host.face(s)) {
-        var mine = el('canvas'), nowCard = el('div', 'piccard on'); nowCard.id = 'picnow';
-        mine.width = Math.round(116 * dpr()); mine.height = Math.round(mine.width * 4 / 3);
-        try { S.thumb(mine, s.slide, s.text); } catch (e) { host.log('QF picture now ' + e.message); }
-        body.appendChild(el('h2', '', 'Your picture now')); nowCard.appendChild(mine); nowCard.appendChild(el('span', '', '✓ ' + L.nameOf(s.slide)));
-        var hold = el('div', 'piccards'); hold.appendChild(nowCard); body.appendChild(hold);
-      }
       if (fits.length) {
         body.appendChild(el('h2', '', 'Fits your text'));
         body.appendChild(cards(fits.map(function (f) { return now && now.pic === f.pic ? now : f; }), now, w));
@@ -168,7 +160,7 @@
       body.appendChild(form); if (L.pic(id).idea) body.appendChild(languages()); body.appendChild(note); words();
       if (late.children.length > 1) body.appendChild(late);
       if (id === 'code') host.code(i, body, function () { return cur.v; });
-      cur.ring = L.missing(id, cur.v)[0] || null;
+      cur.ring = L.missing(id, cur.v)[0] || null; if (cur.ring && inputs[cur.ring] && inputs[cur.ring].dataset.sym) cur.ring = L.next(id, cur.v, null);
       sync(); after(); if (help) came();
     }
     // The section's slide follows the form, always from what the section had before it: a title that got a letter too long
@@ -191,7 +183,7 @@
     // The main button: the first empty blank; or the picture is the slide, and back to the page.
     function next() {
       if (cur.pic === 'photo') { if (!sec().photo) usePhoto('auto'); }
-      else if (cur.st.missing.length) { inputs[cur.st.missing[0]].focus(); return; }
+      else if (cur.st.missing.length) { var first = inputs[cur.st.missing[0]]; if (first.dataset.sym) pickSymbol(cur.st.missing[0]); else first.focus(); return; }
       else if (!cur.touched && !cur.mine) { cur.touched = true; commit(); }
       close();
     }
@@ -238,8 +230,9 @@
       if (ask && ask.kind === 'pick') {
         f = el('select', 'blank'); f.setAttribute('aria-label', ask.of.join(', ')); ask.of.forEach(function (t) { var o = el('option', '', t); o.value = t; f.appendChild(o); });
         f.addEventListener('change', function () { cur.v[id] = f.value; touched(); });
+      } else if ((b = L.blanks(cur.pic, cur.v).filter(function (x) { return x.id === id; })[0]).kind === 'sym') {
+        f = el('button', 'blank sym'); f.type = 'button'; f.dataset.sym = '1'; f.addEventListener('click', function () { pickSymbol(id); });
       } else {
-        b = L.blanks(cur.pic, cur.v).filter(function (x) { return x.id === id; })[0];
         var large = b.kind === 'list' || b.kind === 'code';
         f = el(large ? 'textarea' : 'input', 'blank' + (b.opt ? ' opt' : '') + (b.kind === 'code' ? ' mono' : ''));
         if (!large) { f.type = 'text'; f.setAttribute('enterkeyhint', 'next'); f.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); var n = L.next(cur.pic, cur.v, id); if (n) inputs[n].focus(); else f.blur(); } }); }
@@ -250,7 +243,7 @@
         f.addEventListener('focus', function () { cur.ring = id; cur.chosen = true; cur.last = null; ring(); keyRow(b); });
         f.addEventListener('blur', function () { keyRow(null); });
       }
-      if (inline) f.dataset.inline = '1';
+      if (inline && !f.dataset.sym) f.dataset.inline = '1';
       f.id = 'f-' + id.replace(/\./g, '-'); inputs[id] = f; return f;
     }
     // A blank is as wide as its word, a text area as high as its lines.
@@ -259,16 +252,56 @@
       if (f.tagName === 'TEXTAREA') f.rows = Math.max(2, Math.min(12, (f.value || f.placeholder).split('\n').length));
     }
 
+    // ---- 0.74: a symbol's blank is a button with the drawing on it; a tap opens all the symbols, in groups, over the form ----
+    var chest = null;   // {el, id, off} while they are open
+    function symbolOn(name, off, px) {
+      var c = el('canvas'), g = c.getContext('2d'), k = px * dpr(), t = document.createElement('canvas'), list = Y.fit(name, 0, 0, 2.6, 2.9, off ? KIT.DIM : KIT.ACCENT);
+      if (off) list = list.concat(Y.cross(Y.boxOf(list)));
+      c.width = c.height = Math.round(k); t.width = KIT.W; t.height = KIT.H; KIT.draw(t.getContext('2d'), { background: [], steps: [list] }, 0, 1);
+      g.drawImage(t, KIT.W / 2 - 186, KIT.H / 2 - 186, 372, 372, 0, 0, c.width, c.height); return c;
+    }
+    function showSymbol(f, t) {
+      if (f.dataset.shows === t) return;
+      var off = t.charAt(0) === '-', n = off ? t.slice(1) : t; f.dataset.shows = t; f.textContent = '';
+      if (Y.THINGS[n]) f.appendChild(symbolOn(n, off, 44)); else f.textContent = 'Pick';
+      f.setAttribute('aria-label', Y.THINGS[n] ? 'Symbol: ' + Y.titleOf(n) + (off ? ', crossed out' : '') : 'Pick a symbol');
+    }
+    function pickSymbol(id) {
+      var was = L.get(cur.v, id), now = was.replace(/^-/, ''), row = /^rows\./.test(id), d = el('div', 'chest'), top = el('div', 'bar');
+      stop(); if (document.activeElement) document.activeElement.blur();
+      chest = { el: d, id: id, off: was.charAt(0) === '-', title: name.textContent };
+      name.textContent = 'Pick a symbol'; back.textContent = '‹ Back';
+      if (row) {   // the ends of T21 and the two places of T23 are never crossed out
+        var no = btn('', 'alt', function () { chest.off = !chest.off; said(); if (now) { L.set(cur.v, id, (chest.off ? '-' : '') + now); cur.last = null; sync(); touched(); } });
+        var said = function () { no.textContent = (chest.off ? '✓ ' : '') + 'Crossed out'; no.className = chest.off ? 'on' : 'alt'; no.setAttribute('aria-pressed', chest.off ? 'true' : 'false'); };
+        said(); top.appendChild(no); d.appendChild(top);
+      }
+      Y.GROUPS.forEach(function (q) {
+        var g = el('div', 'symbols'); d.appendChild(el('h2', '', q.name));
+        q.of.forEach(function (n) {
+          var b = btn('', 'symbol' + (n === now ? ' on' : ''), function () { L.set(cur.v, id, (chest.off ? '-' : '') + n); cur.last = null; unpick(); grow(); sync(); touched(); });
+          b.appendChild(symbolOn(n, false, 64)); b.appendChild(el('span', '', Y.titleOf(n))); g.appendChild(b);
+        });
+        d.appendChild(g);
+      });
+      show.hidden = body.hidden = foot.hidden = true; box.appendChild(d); d.scrollTop = 0;
+      var on = d.querySelector('.symbol.on'); if (on) on.scrollIntoView({ block: 'center' });
+    }
+    function unpick() {
+      var c = chest; chest = null; if (!c) return;
+      box.removeChild(c.el); name.textContent = c.title; back.textContent = '‹ All pictures'; show.hidden = body.hidden = foot.hidden = false; draw();
+    }
+
     // Rows of blanks, one more than he filled; the star marks the one that matters.
     function rows(p) {
-      var d = el('div', 'picrows c' + p.rows.length + (p.star ? ' star' : '')), h = el('div', 'picrow heads');
+      var d = el('div', 'picrows c' + p.rows.length + (p.star ? ' star' : '') + (p.rows[0][1] === 'sym' ? ' sym' : '')), h = el('div', 'picrow heads');
       lines = { el: d, part: p, all: [] };
       if (p.rows.length > 1) { p.rows.forEach(function (c) { h.appendChild(el('span', 'small', c[0])); }); d.appendChild(h); }
       return d;
     }
     function addLine() {
       var r = lines.all.length, d = el('div', 'picrow'), star = null;
-      lines.part.rows.forEach(function (c, j) { var f = blank('rows.' + r + '.' + j, false); f.setAttribute('aria-label', c[0] + ' ' + (r + 1)); d.appendChild(f); });
+      lines.part.rows.forEach(function (c, j) { var f = blank('rows.' + r + '.' + j, false); if (!f.dataset.sym) f.setAttribute('aria-label', c[0] + ' ' + (r + 1)); d.appendChild(f); });
       if (lines.part.star) { star = keep(btn('', 'starbtn', function () { cur.v.star = cur.v.star === r ? null : r; touched(); })); star.setAttribute('aria-label', 'Row ' + (r + 1) + ' is the one that matters'); d.appendChild(star); }
       lines.el.appendChild(d); lines.all.push({ el: d, star: star });
     }
@@ -286,6 +319,7 @@
       }
       Object.keys(inputs).forEach(function (id) {
         var m = /^rows\.(\d+)\.(\d+)$/.exec(id), t = m ? cur.v.rows[m[1]][m[2]] : cur.v[id], f = inputs[id];
+        if (f.dataset.sym) { showSymbol(f, t || ''); return; }
         if (f.value !== (t || '')) f.value = t || '';
         size(f);
       });
