@@ -90,6 +90,11 @@ button.takestat.done::after { content: '\00a0›'; }
 button.cutchip { background: #4a3a1f; color: #f5c26b; border-radius: 14px; }
 .card .editrow { display: none; }
 .card.editing .editrow { display: flex; }
+/* 0.76: ☢️ Slides' pictures, three in a row on his phone (they were 64 px wide). */
+.stills { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 8px 0; }
+.stills img { width: 100%; aspect-ratio: 9 / 16; box-sizing: border-box; border: 1px solid #4a5868; }
+.bar.said { flex-wrap: nowrap; justify-content: space-between; }
+.bar.said button { flex: none; }
 .toast { display: flex; align-items: center; gap: 10px; padding: 8px 12px; background: #22344a; border-radius: 12px; font-size: 16px; }
 .toast span { flex: 1 1 auto; }
 .toast button { flex: none; min-height: 44px; padding: 0 14px; border-radius: 10px; }

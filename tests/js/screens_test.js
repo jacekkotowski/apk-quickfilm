@@ -427,7 +427,7 @@ async function main() {
   await type('#sec-1', 'Na 10 000 kobiet 20 ma zespół Downa.'); await type('#sec-2', 'Mamy 1000 osób, a 95% z nich to 950.');
   await saved();
   await js('window.__st.next = { t: "done", task: "scene", answer: JSON.stringify({ sections: ['
-    + '{ id: "1", idea: "Only 20 of 10 000.", recipe: "T02", title: "", n: "10 000", k: "20", label: "20 na 10 000", spread: true, numbers: [], steps: [{ cue: "kobiet", show: "kropki" }] },'
+    + '{ id: "1", idea: "Only 20 of 10 000.", recipe: "T02", title: "", n: "10 000", k: "20", label: "20 kobiet z 10 000", spread: true, numbers: [], steps: [{ cue: "kobiet", show: "kropki" }] },'
     + '{ id: "2", idea: "950 of 1000.", recipe: "T07", title: "", rows: ["1000 osób", "95%", "951"], numbers: [], steps: [{ cue: "mamy", show: "" }, { cue: "95", show: "" }, { cue: "to", show: "" }] }] }) }');
   await tap('\u2622\ufe0f Slides'); await sleep(600);
   const scall = await js('window.__st.calls[window.__st.calls.length-1]');
@@ -460,6 +460,24 @@ async function main() {
   await tap('Undo'); await saved();
   check('and Undo brings it back as it was', JSON.stringify((await stored(id2)).sections[1].slide) === idea1 && (await txt('#slidestat-1')) === 'People', await txt('#slidestat-1'));
   await tap('Slide 1'); await tap('‹ All pictures'); await quiet('/Let the app/');
+  // ---- 0.76: one slide made again, its card says what goes on ----
+  await type('#sec-1', 'In dry soil 1 of 5 seeds sprouts.'); await type('#sec-2', 'Snow falls at 8 p.m. A third is still there at 6 a.m.'); await saved();
+  await js('window.__st.next = { t: "done", task: "scene", answer: JSON.stringify({ sections: [{ id: "1", idea: "", recipe: "T02", n: "5", k: "1", label: "1 of 5", numbers: [], steps: [{ cue: "1", show: "" }] },'
+    + '{ id: "2", idea: "A third stays.", recipe: "T10", times: ["8 p.m.", "6 a.m."], labels: ["8 p.m. snow", "6 a.m. a third"], numbers: [], steps: [{ cue: "falls", show: "" }, { cue: "third", show: "" }] }] }) }');
+  await tap('☢️ Slides'); await sleep(600);
+  check('a share that does not say what it is cannot be accepted, and says so', /It does not say what the 1 of 5 are\./.test(await txt('#slideai-1')) && (await js('[].map.call(document.querySelectorAll("#slideai-1 button"),function(b){return b.textContent}).join("|")')) === 'Pick a picture for 1|Reject slide 1|☢️ Redo 1', await txt('#slideai-1'));
+  check('the stills are a third of the card wide, and larger than before', (await js('(function(){var c=document.querySelector("#slideai-2 .stills"),i=c.querySelector("img").getBoundingClientRect();return i.width>90&&i.width<c.clientWidth/3&&Math.abs(i.height/i.width-16/9)<0.02})()')) === true, await js('document.querySelector("#slideai-2 img").getBoundingClientRect().width'));
+  await tap('Accept slide 2');
+  await js('window.__st.next = { t: "done", task: "scene", by: "Answered by X.", answer: JSON.stringify({ sections: [{ id: "1", idea: "One seed in five sprouts.", recipe: "T02", n: "5", k: "1", label: "1 of 5 sprouts", numbers: [], steps: [{ cue: "1", show: "" }] }, { id: "2", recipe: "none" }] }) }');
+  const while1 = await js('([].filter.call(document.querySelectorAll("#slideai-1 button"),function(b){return /Redo 1/.test(b.textContent)})[0].click(),document.getElementById("slideai-1").textContent)');
+  check('Redo says on the card that Gemini is asked', /Asking Gemini for another picture/.test(while1), while1);
+  await sleep(600);
+  const rcall = await js('window.__st.calls[window.__st.calls.length-1]');
+  check('it asks for this section alone, with what was tried and why not', rcall[0] === 'scene' && /a picture for \[1\] only: one section/.test(rcall[1]) && /TRIED for \[1\]/.test(rcall[1]) && /"label":"1 of 5"/.test(rcall[1]) && /The app refused it: It does not say/.test(rcall[1]) && /\[2\]\nSnow falls/.test(rcall[1]), rcall);
+  check('the new picture stands in the same card, ready to accept; the other card is as it was', /Answered by X\./.test(await txt('#slideai-1')) && /Accept slide 1/.test(await txt('#slideai-1')) && /Accepted: slide 2/.test(await txt('#slideai-2')), await txt('#ai-out'));
+  await js('window.__st.next = { t: "error", task: "scene", message: "Busy." }'); await tap('☢️ Redo 2'); await sleep(300);
+  check('a slide accepted before can be made again too; an error is said on its card and nothing changes', /Accepted: slide 2[\s\S]*Busy\./.test(await txt('#slideai-2')) && (await stored(id2)).sections[2].slide.recipe === 'T10', await txt('#slideai-2'));
+  await tap('Slide 2'); await tap('‹ All pictures'); await quiet('/Let the app/'); await saved();
   // ---- 0.73: pictures of things, one line for the sections without a picture, and no grey Accept ----
   await type('#sec-1', 'Ola writes to Jan by radio or by phone. No paper.'); await type('#sec-2', 'And you?'); await type('#sec-3', 'Two steps. Press Start and wait.'); await saved();
   await js('window.__st.next = { t: "done", task: "scene", answer: JSON.stringify({ sections: ['

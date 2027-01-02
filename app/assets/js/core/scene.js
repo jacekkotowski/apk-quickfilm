@@ -56,7 +56,8 @@
   function resolve(s, values, said, where, problems) {
     var t = String(s == null ? '' : s).trim();
     if (Object.prototype.hasOwnProperty.call(values, t)) return values[t];
-    var toks = numbersOf(t);
+    var toks = numbersOf(t), spoken = toks.length ? [] : saidValues(t);   // 0.76: "day one" is 1
+    if (spoken.length === 1) toks = [{ readings: [{ value: spoken[0] }] }];
     if (toks.length !== 1) { problems.push(where + ': "' + t + '" is not a number.'); return null; }
     var his = saidValues(said);
     for (var i = 0; i < toks[0].readings.length; i++) {
@@ -407,6 +408,41 @@
   function lines(slide, scene, measure) { return /^T2/.test(slide.recipe) ? Y.crossed(scene, measure) : []; }
 
   // ---- Gemini's spec for one section -> {slide, scene, problems}; slide null when there is nothing to accept ----
+  // ---- 0.76: a share says what it is, and the clock goes on past midnight (his slide 6) ----
+  // A label of numbers and units only ("1 of 5", "11 of 45 min") does not say what the k are.
+  var PLAIN = /^(?:of|in|out|every|from|the|per|na|ze?|spośród|osób|ludzi|min|minut\p{L}*|hours?|godzin\p{L}*|days?|dni|percent|procent\p{L}*|people|dots?|parts?|części)$/iu;
+  function bare(t) { return !(String(t || '').match(/\p{L}{2,}/gu) || []).some(function (w) { return !PLAIN.test(w); }); }
+  // Lines of at most w units; "12 000" stays on one line.
+  function wrapped(t, w, measure) { return K.wrap(t.replace(/(\d)[ \u00a0\u202f](?=\d{3}(?!\d))/g, '$1\ue000'), w, K.MIN_FONT, measure).map(function (l) { return l.replace(/\ue000/g, ' '); }); }
+  // The label in at most two lines; a bare one is replaced by the idea, the sentence he reads on the card. null = nothing says it.
+  function shareLabel(label, idea, k, measure) {
+    var two = function (t) { var l = [].concat.apply([], String(t).split('\n').map(function (x) { return wrapped(x.trim(), 2 * K.SIDE - 0.2, measure); })); return l.length <= 2 && l.every(function (x) { return K.fits(x, K.MIN_FONT, measure) <= 2 * K.SIDE - 0.2; }) ? l.join('\n') : null; };
+    if (!bare(label)) return two(label) || label;
+    idea = String(idea || '').trim().replace(/\.$/, '');
+    if (bare(idea) || (idea.match(/\p{L}+/gu) || []).length < 3) return null;
+    var has = numbersOf(idea).some(function (q) { return q.readings.some(function (r) { return near(r.value, k); }); });
+    return two(has || !label ? idea : label + '\n' + idea) || (has || !label ? null : two(idea));
+  }
+  // "3 p.m.", "3:30 am", "15:00" -> {text, hour: 15}; null: no clock time at the start of the text.
+  var CLOCK = '(\\d{1,2})(?:[:.](\\d{2}))?\\s*([ap])\\.?\\s?m(?![\\p{L}])\\.?|(\\d{1,2}):(\\d{2})(?!\\d)';
+  function hourOf(m) { return m[3] ? Number(m[1]) % 12 + (/p/i.test(m[3]) ? 12 : 0) + Number(m[2] || 0) / 60 : Number(m[4]) + Number(m[5]) / 60; }
+  function clock(t) { var m = new RegExp('^\\s*(?:' + CLOCK + ')', 'iu').exec(String(t || '')); return m ? { text: m[0].trim(), hour: hourOf(m) } : null; }
+  function clocksIn(t) { var re = new RegExp('(?<![\\p{L}\\p{N}.,:])(?:' + CLOCK + ')', 'giu'), out = [], m; while ((m = re.exec(String(t || '')))) out.push(hourOf(m)); return out; }
+  // T10 by the clock: {times: hours going on past midnight, labels: the time, his words under it}; null = not all are clock times.
+  function byClock(times, labels, said, problems) {
+    var his = clocksIn(said), c = times.map(function (t, i) { return clock(t) || clock(labels[i]); });
+    if (!c.length || labels.length !== c.length || c.some(function (x) { return !x; })) return null;
+    c.forEach(function (x) { if (!his.some(function (h) { return near(h, x.hour); })) problems.push('"' + x.text + '" is not in your text.'); });
+    var at = []; c.forEach(function (x, i) { at.push(i && x.hour <= at[i - 1] % 24 ? x.hour + 24 * (Math.floor(at[i - 1] / 24) + 1) : x.hour + (i ? 24 * Math.floor(at[i - 1] / 24) : 0)); });
+    return { times: at, labels: labels.map(function (l, i) { var own = clock(l), rest = own ? l.slice(l.indexOf(own.text) + own.text.length) : l; return c[i].text + '\n' + rest.replace(/^[\s:,\u2013-]+/, ''); }) };
+  }
+  // A time's label in lines: what is too long for one goes under its time.
+  function timeLines(l, measure, split) {
+    var w = K.SIDE - R.TIMELINE.textX - 0.1; if (!split && K.fits(l, K.MIN_FONT, measure) <= w && l.indexOf('\n') < 0) return l;
+    var m = l.indexOf('\n') >= 0 ? [0, l.split('\n')[0], l.split('\n').slice(1).join(' ')] : /^(.*?\d\S*)\s+(.+)$/.exec(l);
+    return m ? [m[1]].concat(m[2] ? wrapped(m[2], w, measure) : []).join('\n') : l;
+  }
+
   function strs(a) { return Array.isArray(a) ? a.map(function (x) { return String(x == null ? '' : x); }) : []; }
   // said = his words of this section (cue words come from it); script (0.51, his yes) = the whole film's text, where the
   // numbers may come from; without it, only this section's numbers.
@@ -435,6 +471,10 @@
         if (!Number.isInteger(n) || !Number.isInteger(k) || n < 1 || k < 0) problems.push('n and k are whole numbers of people (n ' + n + ', k ' + k + ').');
         else if (k > n) problems.push('k (' + k + ') is more than n (' + n + ').');
         else if (n > MAX_DOTS) problems.push('n is ' + n + ': at most 10,000 dots (one dot a person).');
+      }
+      if (n !== null && k !== null) {
+        var says = shareLabel(label, spec.idea, k, measure);
+        if (says === null) problems.push('It does not say what the ' + k + ' of ' + n + ' are.'); else label = says;
       }
       if (label) texts.push(label);
       params = { n: n, k: k, label: label, spread: !!spec.spread };
@@ -465,16 +505,25 @@
         else if (k12 > n12) problems.push('k (' + k12 + ') is more than n (' + n12 + ').');
         else if (!R.figures(n12, h12)) problems.push('n is ' + n12 + ': at most ' + R.PEOPLE.cols * Math.floor(h12 / R.PEOPLE.py + 1e-9) + ' people as figures here (T02 shows more, as dots).');
       }
+      if (k12 !== null) lab12 = shareLabel(lab12, spec.idea, k12, measure) || lab12;
       if (lab12) texts.push(lab12);
       params = { n: n12, k: k12, label: lab12 };
     } else if (recipe === 'T10') {
-      var times = strs(spec.times).map(function (x, i) { return resolve(x, values, said, 'Time ' + (i + 1), problems); });
-      var labs = strs(spec.labels).map(function (x) { return x.trim(); });
+      var labs = strs(spec.labels).map(function (x) { return x.trim(); }), day = byClock(strs(spec.times), labs, said, problems);
+      var times = day ? day.times : strs(spec.times).map(function (x, i) { return resolve(x, values, said, 'Time ' + (i + 1), problems); });
+      labs = (day ? day.labels : labs).map(function (l) { return timeLines(l, measure); });
+      if (labs.some(function (l) { return l.indexOf('\n') >= 0; })) labs = labs.map(function (l) { return timeLines(l, measure, true); });   // one in lines: all
       if (!times.length) problems.push('T10 needs at least one time.');
       else if (labs.length !== times.length || labs.some(function (x) { return !x; })) problems.push('T10 needs one label a time (' + times.length + ' times, ' + labs.length + ' labels).');
-      else if (times.every(function (x) { return x !== null; }) && times.some(function (x, i) { return i && !(x > times[i - 1]); })) problems.push('T10: the times must rise (' + times.join(', ') + ').');
+      else if (times.every(function (x) { return x !== null; }) && times.some(function (x, i) { return i && !(x > times[i - 1]); })) problems.push('The times must rise (' + times.join(', ') + ').');
       texts = texts.concat(labs);
       params = { times: times, labels: labs };
+      // Too far apart for the frame, and every label says its time: in equal steps, as the library's Dates.
+      var high = K.rowStep() * Math.max.apply(null, labs.map(function (l) { return l.split('\n').length; }).concat(1)), room = PLACE.chainTop[title ? 1 : 0] - K.BOTTOM - high, near2 = Infinity;
+      times.forEach(function (x, i) { if (i) near2 = Math.min(near2, x - times[i - 1]); });
+      if (times.length > 2 && near2 > 0 && (times[times.length - 1] - times[0]) * high / near2 > room && labs.every(function (l) { return /\d/.test(l); }))
+        params = { times: times.map(function (_, i) { return i; }), labels: labs, per: Math.min(Math.max(2.4, high + 0.7), room / (times.length - 1)) };
+      if (times.length === 2 && times[1] > times[0]) params.per = Math.max(3, K.rowStep() * Math.max.apply(null, labs.map(function (l) { return l.split('\n').length; })) + 0.8) / (times[1] - times[0]);   // two events: far enough apart to be seen as a line
     } else if (recipe === 'T11') {
       var t11 = ['said', 'said_by', 'truth', 'truth_by'].map(function (f) { return String(spec[f] || '').trim(); });
       if (!t11[0] || !t11[2]) problems.push('T11 needs what is said and the truth.');

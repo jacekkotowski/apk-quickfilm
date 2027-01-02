@@ -20,7 +20,7 @@ his words.
 4. **What the slide says is true and is his.** Numbers and words mean on the
    slide what they mean in his narration.
 5. **The slide is in the language of his narration.**
-6. **Short.** A row or a time label at most 14 characters, a formula 17, a word
+6. **Short.** A row at most 14 characters, a time label 24, a formula 17, a word
    on T05 or T11 at most 7, a name on T21 at most 8, on T22 two lines of at
    most 9. A label on T24 has room: 2 to 5 words, up to 24 characters. Metric units.
 7. **Names and titles on T21 to T24 use only words of his script** (small words
@@ -28,7 +28,8 @@ his words.
    must name what the drawing shows.
 8. **A label read alone tells the fact**: what happens, and to what. "ice
    blocks the valve", not "Blocks" and not "Valve"; "the pipes burst", not
-   "Burst" and not "Pipes". On T24 one word is never enough. The same on T05 and T11: "morning" and "evening", never "range".
+   "Burst" and not "Pipes". On T24 one word is never enough. The same on T05 and T11: "morning" and "evening", never "range". A number
+   alone tells nothing: "1 of 5 seeds sprouts", not "1 of 5".
 
 His narration is fixed: never change it, never write any.
 
@@ -65,13 +66,15 @@ Each shows his script, then the whole answer for one section.
 
 ### T02: a part of a whole
 `spread` true: the k are hidden among the n; false: the first k. k is less than
-n: a whole crowd with no part named is one number alone, `none`.
+n: a whole crowd with no part named is one number alone, `none`. `label` says
+what the k are, in his words, up to 50 characters. A share left or lost by a
+later time ('a third is still there at 6 a.m.') is a `T10`, not a `T02`.
 
 SCRIPT
 [1] Out of 10,000 pregnancies only 20 carry the condition.
 
 ANSWER
-{"id": "1", "idea": "Only 20 of 10,000 are affected", "recipe": "T02", "n": "10,000", "k": "20", "label": "20 of 10,000", "spread": true, "steps": [{"cue": "20", "show": "the 20 among the dots"}]}
+{"id": "1", "idea": "Only 20 of 10,000 are affected", "recipe": "T02", "n": "10,000", "k": "20", "label": "20 of 10,000 carry the condition", "spread": true, "steps": [{"cue": "20", "show": "the 20 among the dots"}]}
 
 ### T05: two values on one scale
 Two things, one measure: two groups, two tests, before and after. The two ends
@@ -136,6 +139,16 @@ SCRIPT
 
 ANSWER
 {"id": "1", "idea": "The false alarms cost lives", "recipe": "T12", "numbers": [{"name": "lost", "formula": "percent_of", "inputs": ["0.3", "499"]}], "n": "499", "k": "lost", "steps": [{"cue": "mothers", "show": "499 figures"}, {"cue": "needle", "show": "the lost ones turn amber"}]}
+
+### T10: times of the day
+Write a.m. and p.m. in `times`; the next day is understood. A label says what is
+true at that time: 2 to 5 words, it stands under the time.
+
+SCRIPT
+[1] Snow falls at 8 p.m. A third of it is still on the road at 6 a.m.
+
+ANSWER
+{"id": "1", "idea": "A third of the snow lasts the night", "recipe": "T10", "times": ["8 p.m.", "6 a.m."], "labels": ["8 p.m. snow falls", "6 a.m. a third is still there"], "steps": [{"cue": "falls", "show": "the evening snow"}, {"cue": "third", "show": "what is left in the morning"}]}
 
 ### T10: events in time, drawn to scale (a Polish script: a Polish slide)
 

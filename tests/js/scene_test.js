@@ -52,7 +52,7 @@ check('the title is in the background, at TITLE_FONT or smaller, under TOP', p02
 // over 400 dots a case is drawn a pitch wide, so a case in the first or last column stuck out of the frame.
 const said518 = 'Out of 518 positive results, only 19 are actually correct.';
 [false, true].forEach(function (sp) {
-  const p518 = Q.proposal({ recipe: 'T02', idea: 'x', n: '518', k: '19', label: '19 of 518', spread: sp, numbers: [], steps: [{ cue: '518', show: '' }] }, said518, measure);
+  const p518 = Q.proposal({ recipe: 'T02', idea: 'x', n: '518', k: '19', label: '19 of 518 are ill', spread: sp, numbers: [], steps: [{ cue: '518', show: '' }] }, said518, measure);
   check('T02 with 518 dots and big case dots stays inside the frame (spread ' + sp + ')', p518.problems.length === 0, p518.problems);
 });
 check('T02 with k over n is named', has(Q.proposal(Object.assign({}, t02, { n: '20', k: '10 000' }), said, measure).problems, /k .* more than n/));
@@ -64,7 +64,7 @@ check('a number in no section of the script is still named', has(Q.proposal(Obje
 check('a cue word from another section is still named: the step must come on words of its own section', has(Q.proposal(Object.assign({}, t02, { steps: [{ cue: 'coffee' }], label: '' }), ownSec, measure, script).problems, /"coffee" is not in your text/));
 check('a formula may take its inputs from another section', Q.compute([{ name: 'w', formula: 'product', inputs: ['10 000', '20'] }], ownSec, script).values.w === 200000);
 check('T02 with n not in his text is named', has(Q.proposal(Object.assign({}, t02, { n: '5000' }), said, measure).problems, /"5000" is not in your text/));
-check('a number in a label that is neither his nor computed is named', has(Q.proposal(Object.assign({}, t02, { label: '20 na 12 000' }), said, measure).problems, /"12 000" on the slide is not in your text/));
+check('a number in a label that is neither his nor computed is named', has(Q.proposal(Object.assign({}, t02, { label: '20 kobiet na 12 000' }), said, measure).problems, /"12 000" on the slide is not in your text/));
 const t02c = Object.assign({}, t02, { label: '19 wykrytych', numbers: [{ name: 'found', formula: 'percent_of', inputs: ['95', '20'] }] });
 check('a computed number may stand on the slide', Q.proposal(t02c, said, measure).problems.length === 0, Q.proposal(t02c, said, measure).problems);
 check('a wrong count of steps for the recipe is named', has(Q.proposal(Object.assign({}, t02, { steps: [{ cue: 'kobiet' }, { cue: 'test' }] }), said, measure).problems, /T02 has 1 step, the answer 2/));
@@ -248,6 +248,26 @@ check('a typed formula has one result', Q.result('499 × 0.3%') === 1.497 && Q.r
 check('a formula with words has none', Q.result('speed × time') === null && Q.result('') === null && Q.result('5 /') === null);
 check('its result is written short, with ≈ when it is rounded', Q.writeResult(1.497) === '≈ 1.5' && Q.writeResult(300) === '300' && Q.writeResult(1 / 1024) === '≈ 0.000977' && Q.writeResult(1234567) === '1,234,567' && Q.writeResult(12.25) === '12.25' && Q.writeResult(-0.5) === '-0.5', [Q.writeResult(1.497), Q.writeResult(1 / 1024), Q.writeResult(1234567)]);
 [['499 × 0.3%'], ['1 / 1,024'], ['7 / 3'], ['2 ^ 40'], ['22 / 7 * 1000']].forEach(function (f) { const r = Q.writeResult(Q.result(f[0])); check('the app\'s own result of ' + f[0] + ' passes its own truth check', Q.untrue({ recipe: 'T08', params: { formula: f[0], result: r } }).length === 0, r); });
+
+// ---- 0.76: a share says what it is; the clock goes past midnight (texts made up) ----
+const snow = 'Snow falls at 8 p.m. A third of it is still on the road at 6 a.m.', clk = { idea: 'x', recipe: 'T10', times: ['8 p.m.', '6 a.m.'], labels: ['8 p.m. snow falls', 'a third stays'], numbers: [], steps: [{ cue: 'falls' }, { cue: 'third' }] };
+const pc = Q.proposal(clk, snow, measure);
+check('6 a.m. after 8 p.m. is the next day', pc.problems.length === 0 && JSON.stringify(pc.slide.params.times) === '[20,30]', [pc.problems, pc.slide && pc.slide.params]);
+check('each time stands over its words', JSON.stringify(pc.slide.params.labels) === '["8 p.m.\\nsnow falls","6 a.m.\\na third stays"]', pc.slide.params.labels);
+const bare = Q.proposal(Object.assign({}, clk, { times: ['8', '6'], labels: ['8 p.m. snow', '6 a.m. a third'] }), snow, measure);
+check('times without a.m. and p.m. take them from their labels', bare.problems.length === 0 && bare.slide.params.times[1] === 30, bare.problems);
+check('a clock time he does not say is named', has(Q.proposal(Object.assign({}, clk, { times: ['8 p.m.', '6 p.m.'], labels: ['a', 'b'] }), snow, measure).problems, /"6 p\.m\." is not in your text/));
+const c24 = Q.proposal({ idea: 'x', recipe: 'T10', times: ['20:00', '6:30'], labels: ['śnieg', 'lód'], numbers: [], steps: [{ cue: 'śnieg' }, { cue: 'lód' }] }, 'O 20:00 pada śnieg, a o 6:30 jest lód.', measure);
+check('the 24-hour clock too', c24.problems.length === 0 && JSON.stringify(c24.slide.params.times) === '[20,30.5]', c24.problems);
+const seed = { idea: 'Only 1 of 5 seeds ever sprouts.', recipe: 'T02', n: '5', k: '1', label: '1 of 5', numbers: [], steps: [{ cue: '1' }] }, soil = 'In dry soil 1 of 5 seeds sprouts.';
+check('a label of numbers alone gives way to the idea, which says what they are', Q.proposal(seed, soil, measure).slide.params.label.replace('\n', ' ') === 'Only 1 of 5 seeds ever sprouts', Q.proposal(seed, soil, measure).slide.params.label);
+check('a unit does not say it either', Q.proposal(Object.assign({}, seed, { label: '1 of 5 min' }), soil, measure).slide.params.label.replace('\n', ' ') === 'Only 1 of 5 seeds ever sprouts');
+check('an idea without the number stands under the numbers', Q.proposal(Object.assign({}, seed, { idea: 'Few seeds grow.' }), soil, measure).slide.params.label === '1 of 5\nFew seeds grow');
+check('with nothing that says it, the slide cannot be used and says why', has(Q.proposal(Object.assign({}, seed, { idea: '' }), soil, measure).problems, /It does not say what the 1 of 5 are/));
+check('a label in words stays, in two lines when it is long', Q.proposal(Object.assign({}, seed, { label: '1 of 5 seeds sprouts dry' }), soil, measure).slide.params.label.split('\n').length === 2);
+
+const ill = Q.proposal({ idea: 'x', recipe: 'T10', times: ['day one', '2', '9'], labels: ['day 1 it begins to rain', 'day 2 it peaks over town', 'day 9 the last drop falls'], numbers: [], steps: [{ cue: 'begins' }, { cue: 'two' }, { cue: 'nine' }] }, 'The rain begins on day one. It peaks on day two and can last nine.', measure);
+check('"day one" as a time is 1, and a line too long for the frame goes in equal steps', ill.problems.length === 0 && JSON.stringify(ill.slide.params.times) === '[0,1,2]', [ill.problems, ill.slide && ill.slide.params]);
 
 // ---- 0.75: what a live test showed (texts made up) ----
 const d75 = { idea: 'x', recipe: 'T10', times: ['1', '2', '9'], labels: ['begins', 'peaks', 'ends'], numbers: [], steps: [{ cue: 'begins' }, { cue: 'two' }, { cue: 'nine' }] }, t75 = 'The flood begins at once. It peaks on day one or two and can last nine.';

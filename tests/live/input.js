@@ -15,4 +15,7 @@ if (ag) {
   F.applyAnswer(film, plan);
   opts = { over: [plan.intro].concat(plan.mids, [plan.outro]).reduce(function (n, t) { return n + F.countWords(t); }, 0) };
 }
+// one=6 tried=<answer.json>: "Redo 6" (0.76), told what was given for it before
+var one = a.filter(function (x) { return x.indexOf('one=') === 0; })[0], tr = a.filter(function (x) { return x.indexOf('tried=') === 0; })[0];
+if (one) opts = { one: { at: Number(one.slice(4)), tried: tr ? JSON.parse(fs.readFileSync(tr.slice(6), 'utf8')).sections.filter(function (x) { return String(x.id) === one.slice(4); }).map(function (x) { return { spec: x, why: '' }; }) : [] } };
 process.stdout.write(F.aiInput(film, a[0], opts));

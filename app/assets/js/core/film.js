@@ -639,7 +639,11 @@
   // opts.over (Cut asked once more, 0.45): the words of the last cut, so Gemini is told how far over it still was.
   function aiInput(film, task, opts) {
     var allowed = budget(film).total.allowed, rate = film.rate || RATE, n = film.sections.length - 2, over = opts && opts.over;
-    if (task === 'scene') return 'FORMAT: json\nSECTIONS ([intro] [1] \u2026 [outro], my narration, fixed: never change, cut or add a word; a picture for [1] to [' + n + '] only):\n' + scriptText(film);
+    // 0.76: one = {at: a section, tried: [{spec, why}]}: a new picture for this section alone, not one of those before.
+    var one = opts && opts.one;
+    if (task === 'scene') return 'FORMAT: json\n' + (one && one.tried.length ? 'TRIED for [' + one.at + '], not good: answer with another picture, by another recipe or with clearer words.\n'
+        + one.tried.map(function (t) { return '- ' + JSON.stringify(t.spec) + (t.why ? ' The app refused it: ' + t.why : ' I did not like it.'); }).join('\n') + '\n' : '')
+      + 'SECTIONS ([intro] [1] \u2026 [outro], my narration, fixed: never change, cut or add a word; a picture for ' + (one ? '[' + one.at + '] only: one section in the answer' : '[1] to [' + n + '] only') + '):\n' + scriptText(film);
     if (task === 'cut') return 'FORMAT: json\nTARGET: ' + film.length + ' seconds = ' + allowed + ' words (the total must be at most ' + allowed + ' words)\n'
       + (over ? 'YOUR LAST CUT (the script below): still ' + over + ' words, ' + (over - allowed) + ' over. Cut at least ' + (over - allowed) + ' more words, whole sentences first.\n' : '')
       + 'RATE (words/s, if known): ' + rate + '\nSCRIPT ([intro] [1] \u2026 [outro]):\n' + scriptText(film);

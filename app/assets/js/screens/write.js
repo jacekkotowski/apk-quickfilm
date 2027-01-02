@@ -954,14 +954,59 @@
   }
   $('b-ai-slides').addEventListener('click', askSlides);
   function stills(scene) {
-    var row = el('div', 'bar'), c = document.createElement('canvas'); c.width = KIT.W; c.height = KIT.H;
+    var row = el('div', 'stills'), c = document.createElement('canvas'); c.width = KIT.W; c.height = KIT.H;
     var g = c.getContext('2d');
     scene.steps.forEach(function (st, k) {
       KIT.draw(g, scene, k, 1);
-      var im = el('img'); im.src = c.toDataURL('image/png'); im.alt = 'Step ' + (k + 1); im.style.width = '64px'; im.style.height = '114px'; im.style.border = '1px solid #4a5868';
+      var im = el('img'); im.src = c.toDataURL('image/png'); im.alt = 'Step ' + (k + 1);
       row.appendChild(im);
     });
     return row;
+  }
+  // One proposal in its card. false: no picture for this section. tried = what Gemini gave for it before (0.76).
+  function fillSlide(card, i, spec, measure, tried) {
+    var s = film.sections[i], name = F.label(film, i), prop = Q.proposal(spec, s.text, measure, film.sections.map(function (x) { return x.text || ''; }).join('\n'));
+    if (prop.none && !tried.length) return false;
+    var again = tried.concat({ spec: spec, why: prop.problems.join(' ') }).slice(-3);
+    function redo() { return btn('\u2622\ufe0f Redo ' + name, 'alt', function () { redoSlide(card, i, again); }); }
+    function closed(text) { card.textContent = ''; var row = el('div', 'bar said'); row.appendChild(el('div', 'small', text)); row.appendChild(redo()); card.appendChild(row); }
+    card.textContent = '';
+    card.appendChild(el('b', '', 'Slide ' + name + (prop.slide ? ': ' + Q.RECIPES[prop.slide.recipe].name : '')));
+    if (spec.idea) card.appendChild(el('div', 'small', 'Idea: ' + oneLine(spec.idea)));
+    if (prop.slide) prop.slide.cues.forEach(function (c, k) { card.appendChild(el('div', 'small', 'Step ' + (k + 1) + ' on "' + c + '"' + (prop.slide.shows[k] ? ': ' + oneLine(prop.slide.shows[k]) : ''))); });
+    if (prop.scene) card.appendChild(stills(prop.scene));
+    if (prop.none) card.appendChild(el('div', 'small', 'Gemini found no other picture.'));
+    else if (prop.problems.length) card.appendChild(el('div', 'small bad', prop.problems.join(' ') + ' This one cannot be used as it is: Redo asks Gemini for another, or pick one yourself.'));
+    var bar = el('div', 'bar');
+    var acc = btn('Accept slide ' + name, '', function () {
+      try {
+        F.setSlide(film, i, prop.slide); repictured(film.sections[i]); touchDirty(); renderSections(); ok();
+        closed('Accepted: slide ' + name + ' is now this picture.'); log('QF gemini accepted scene ' + name);
+      } catch (e) { fail(e); }
+    });
+    if (prop.slide && !prop.problems.length) bar.appendChild(acc); else bar.appendChild(btn('Pick a picture for ' + name, 'alt', function () { openPics(i); }));   // 0.73: what cannot be accepted has no grey Accept, but the library
+    bar.appendChild(btn('Reject slide ' + name, 'alt', function () { closed('Rejected: slide ' + name + ' stays as it was.'); log('QF gemini rejected scene ' + name); }));
+    bar.appendChild(redo()); card.appendChild(bar);
+    return true;
+  }
+  // 0.76, his ask: Gemini once more for this slide alone, told what it gave before. The film keeps its slide until Accept.
+  var redoing = null;   // {card, key, text, tried} while Gemini makes one slide again
+  function cardSays(card, text, cls) { var m = card.querySelector('.redo'); if (!m) { m = el('div'); card.appendChild(m); } m.className = 'redo small' + (cls ? ' ' + cls : ''); m.textContent = text; }
+  function redoSlide(card, i, tried) {
+    if (asking) { cardSays(card, 'Gemini is still answering the last request.', 'bad'); return; }
+    var r = String(window.Android.geminiAsk('scene', F.aiInput(film, 'scene', { one: { at: i, tried: tried } })));
+    if (r.indexOf('error:') === 0) { cardSays(card, r.slice(6), 'bad'); return; }
+    asking = 'scene'; aiBusy(true); redoing = { card: card, key: film.sections[i].key, text: film.sections[i].text, tried: tried };
+    cardSays(card, 'Asking Gemini for another picture... this can take a minute.'); log('QF gemini ask scene again ' + i);
+  }
+  function redone(e) {
+    var d = redoing, i = -1, spec = null; redoing = null;
+    film.sections.forEach(function (s, k) { if (s.key === d.key) i = k; });
+    if (e.t === 'error') { cardSays(d.card, e.message, 'bad'); return; }
+    if (i < 1 || i > film.sections.length - 2 || film.sections[i].text !== d.text) { cardSays(d.card, 'This section has changed meanwhile: ask again.', 'bad'); return; }
+    try { spec = JSON.parse(e.answer).sections.filter(function (x) { return String(x.id) === String(i); })[0]; } catch (x) { spec = null; }
+    if (!spec) { cardSays(d.card, 'Gemini\'s answer could not be read.', 'bad'); return; }
+    fillSlide(d.card, i, spec, KIT.canvasMeasure(), d.tried); if (e.by) cardSays(d.card, e.by);
   }
   function showSlides(a) {
     var out = $('ai-out'), measure = KIT.canvasMeasure(), shown = 0, without = [];
@@ -971,26 +1016,9 @@
     (a.sections || []).forEach(function (spec) {
       var i = Number(spec.id);
       if (!(i >= 1 && i <= film.sections.length - 2) || String(i) !== String(spec.id)) return;
-      var s = film.sections[i], name = F.label(film, i), prop = Q.proposal(spec, s.text, measure, film.sections.map(function (x) { return x.text || ''; }).join('\n')), card = el('div', 'card');
       shown++;
-      if (prop.none) { without.push({ i: i, name: name }); return; }   // 0.73: no red card with nothing to accept; one line under the others
-      card.id = 'slideai-' + i;
-      card.appendChild(el('b', '', 'Slide ' + name + (prop.slide ? ': ' + Q.RECIPES[prop.slide.recipe].name : '')));
-      if (spec.idea) card.appendChild(el('div', 'small', 'Idea: ' + oneLine(spec.idea)));
-      if (prop.slide) prop.slide.cues.forEach(function (c, k) { card.appendChild(el('div', 'small', 'Step ' + (k + 1) + ' on "' + c + '"' + (prop.slide.shows[k] ? ': ' + oneLine(prop.slide.shows[k]) : ''))); });
-      if (prop.scene) card.appendChild(stills(prop.scene));
-      if (prop.problems.length) card.appendChild(el('div', 'small bad', prop.problems.join(' ') + ' This one cannot be used as it is: pick a picture yourself, or ask again.'));
-      var bar = el('div', 'bar');
-      var acc = btn('Accept slide ' + name, '', function () {
-        try {
-          F.setSlide(film, i, prop.slide); repictured(film.sections[i]); touchDirty(); renderSections(); ok();
-          card.textContent = ''; card.appendChild(el('div', 'small', 'Accepted: slide ' + name + ' is now this picture.')); log('QF gemini accepted scene ' + name);
-        } catch (e) { fail(e); }
-      });
-      if (prop.slide && !prop.problems.length) bar.appendChild(acc); else bar.appendChild(btn('Pick a picture for ' + name, 'alt', function () { openPics(i); }));   // 0.73: what cannot be accepted has no grey Accept, but the library
-      bar.appendChild(btn('Reject slide ' + name, 'alt', function () { card.textContent = ''; card.appendChild(el('div', 'small', 'Rejected: slide ' + name + ' stays as it was.')); log('QF gemini rejected scene ' + name); }));
-      card.appendChild(bar);
-      out.appendChild(card);
+      var card = el('div', 'card'); card.id = 'slideai-' + i;
+      if (fillSlide(card, i, spec, measure, [])) out.appendChild(card); else without.push({ i: i, name: F.label(film, i) });   // 0.73: no red card with nothing to accept; one line under the others
     });
     if (without.length) {
       var rest = el('div', 'card'), row = el('div', 'bar'), names = without.map(function (w) { return w.name; }); rest.id = 'slideai-none';
@@ -1006,6 +1034,7 @@
   window.onGemini = function (e) {
     if (e.t === 'asking' && e.task === 'fill') { pics.onFill(e); return; }
     if (e.t === 'asking' && e.task === 'notes') { tube.onAnswer(e); return; }
+    if (e.t === 'asking' && redoing) { cardSays(redoing.card, e.message); return; }
     if (e.t === 'asking') { if (e.task === 'columns') codeMsg(codeAt(), e.message); else aiMsg(e.message); return; }   // still waiting: the second model
     asking = null; aiBusy(false);
     if (e.task === 'fill') { pics.onFill(e); return; }
@@ -1013,6 +1042,7 @@
     if (e.task === 'columns') {
       var i = codeAt(); codeKey = ''; if (i > 0) codeAnswer(i, e); return;
     }
+    if (e.task === 'scene' && redoing) { redone(e); return; }
     if (e.task === 'scene') {
       if (e.t === 'error') { aiMsg(e.message, 'bad'); return; }
       var sc;

@@ -1,9 +1,9 @@
-## QuickFilm 0.75: the title and notes for YouTube, ready to paste
+## QuickFilm 0.76: one slide made again, and slides that say what their numbers mean
 
-- **Watch film, then "☢️ YouTube text"**: the title with one or two hashtags, and the notes: the most surprising fact first, then up to eight facts, your sources, and hashtags. Copy title and Copy notes put each on the clipboard. Both can be changed and are kept with the film. YouTube's limits (100 and 5,000 characters) are kept and shown. Your title and your sources stay word for word; a line with a number that is not in your text is thrown out.
-- **Paste a whole article**: a title on top becomes the film's title, and the list under "Sources" is set aside for YouTube. Neither it nor marks like [3] are read out loud any more. Links behind the sources are kept if the copy carries them.
-- **☢️ Slides writes labels that tell the fact** ("ice blocks the valve", not "Blocks"), and no longer refuses "day one" or a unit like "points".
-- ☢️ Write leaves out an intro that came back twice.
+- **"☢️ Redo 6"** under each slide that ☢️ Slides suggests: Gemini makes a new picture for that slide alone. It is told what it gave before and what was wrong with it. Slides you have accepted or rejected can be made again too; the film keeps its slide until you accept the new one.
+- **Larger previews**: three in a row, each about one and a half times as wide as before.
+- **A share says what it is**: no slide with only "1 of 5" any more.
+- **Times of the day** work past midnight: 6 a.m. after 8 p.m. is the next day.
 
 If you once changed the Slides prompt in Settings, tap Restore original there.
 
