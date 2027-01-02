@@ -29,7 +29,9 @@ const PHONE = `(function(){
     filmMake: function(id, title, secs, notes){ add('make', { id: id, title: title, secs: JSON.parse(secs), notes: JSON.parse(notes) }); return get('answer', 'started'); },
     filmMade: function(id){ return get('made.' + id, ''); },
     makeState: function(id){ var s = get('state.' + id, ''); if (s.indexOf('error:') === 0) put('state.' + id, ''); return s; },
-    filmShare: function(id){ add('share', id); return get('shared', 'ok'); }
+    filmShare: function(id){ add('share', id); return get('shared', 'ok'); },
+    copyText: function(t){ add('copied', t); return get('copySays', 'ok'); },
+    geminiAsk: function(task, input){ add('asked', [task, input]); return get('aiSays', 'ok'); }
   };
   document.addEventListener('DOMContentLoaded', function(){
     if (window.QFClean) { window.QFClean.load = function(){ return get('noNet', false) ? Promise.reject(new Error('the model cannot be read')) : Promise.resolve({ free: function(){ add('freed', 1); } }); };
@@ -110,6 +112,39 @@ B.run('making_test', async function (p) {
   await put('made.coin', ''); await p.tap('Watch film');
   check('a film whose file is gone says so and takes the button away', /not on the phone/.test(await p.seen('#err')) && (await js('document.getElementById("b-watch").hidden')) === true, await p.txt('#err'));
 
+  // ---- 0.75: the title and the notes for YouTube, from the finished film ----
+  const ans = function (o) { return js('window.onGemini(' + JSON.stringify(Object.assign({ t: 'done', task: 'notes', by: 'Gemini Flash.' }, o)) + ')'); };
+  const yt = function (id) { return js('document.getElementById("yt-' + id + '").value'); };
+  await put('made.coin', MADE); await p.go('write.html?id=coin'); await p.tap('Watch film'); await p.tap('☢️ YouTube text');
+  check('the window opens over the film with his title and words at once, while Gemini writes', (await yt('title')) === 'Ten heads' && /^Can a fair coin land heads ten times in a row\?\n\n#Shorts$/.test(await yt('notes')) && /Gemini is writing it/.test(await p.seen('#yt-say')) && (await got('asked')).length === 1 && (await got('asked'))[0][0] === 'notes', [await yt('notes'), await p.txt('#yt-say')]);
+  await ans({ answer: JSON.stringify({ lead: 'A fair coin has no memory.', points: [{ text: 'So a streak is what chance looks like.', source: '' }, { text: 'It happens once in 1,024 tries.', source: '' }], title: 'x', title_tags: ['chance'], tags: ['statistics'] }) });
+  check('the answer stands in the two boxes, with what was left out and why', (await yt('title')) === 'Ten heads #chance' && /^A fair coin has no memory\.\n\n• So a streak/.test(await yt('notes')) && /#chance #statistics #Shorts$/.test(await yt('notes')) && /Left out, with a number that is not in your text: It happens once in 1,024 tries\./.test(await p.seen('#yt-say')), [await yt('title'), await yt('notes'), await p.txt('#yt-say')]);
+  check('each box says how full it is', (await js('[].map.call(document.querySelectorAll(".yt .count"),function(c){return c.textContent}).join("|")')) === '17 / 100|' + (await yt('notes')).length + ' / 5,000', await js('[].map.call(document.querySelectorAll(".yt .count"),function(c){return c.textContent}).join("|")'));
+  await p.tap('Copy title'); await p.tap('Copy notes');
+  check('Copy puts each text on the clipboard, and says so', JSON.stringify(await got('copied')) === JSON.stringify([await yt('title'), await yt('notes')]) && (await js('document.querySelectorAll(".yt .ythead button")[1].textContent')) === 'Copied ✓', await got('copied'));
+  await p.type('#yt-title', 'Ten <heads> ' + 'x'.repeat(100));
+  check('a title too long says by how much, in red; < and > become ‹ and ›', /112 \/ 100: YouTube takes 12 fewer/.test(await p.seen('.yt .count.over')) && /^Ten ‹heads›/.test(await yt('title')), [await p.txt('.yt .count'), await yt('title')]);
+  await p.type('#yt-title', 'Mine');
+  await put('aiSays', 'error:No Gemini key yet.'); await p.tap('☢️ Write it again');
+  check('a refused request says why and his text stays', /No Gemini key yet\./.test(await p.seen('#yt-say')) && (await yt('title')) === 'Mine', await p.txt('#yt-say'));
+  await put('aiSays', 'ok'); await p.tap('☢️ Write it again'); await ans({ answer: '{"lead":"Chance makes streaks."}' });
+  check('a new text leaves a way back to the old one', (await yt('title')) === 'Ten heads' && /^Chance makes streaks\./.test(await yt('notes')), [await yt('title'), await yt('notes')]);
+  await p.tap('Put the old one back');
+  check('and it comes back', (await yt('title')) === 'Mine' && /^A fair coin has/.test(await yt('notes')), await yt('title'));
+  check('BACK closes the window first, then the film', (await js('[window.onBack(),document.getElementById("youtube").hidden,document.getElementById("shade").hidden,window.onBack(),document.getElementById("shade").hidden].join()')) === 'true,true,false,true,true');
+  await js('window.dispatchEvent(new Event("pagehide"))'); await p.go('write.html?id=coin'); await put('asked', []); await p.tap('Watch film'); await p.tap('☢️ YouTube text');
+  check('another day his text is still there and Gemini is not asked again', (await yt('title')) === 'Mine' && (await got('asked')).length === 0, [await yt('title'), await got('asked')]);
+  await js('window.onBack();window.onBack()');
+
+  // ---- 0.75: a text with its title on top and its sources below ----
+  await js('sessionStorage.setItem("film.duck",' + JSON.stringify(JSON.stringify({ version: 1, id: 'duck', title: 'Untitled film', length: 60, rate: 2.14, created: film.created, updated: film.updated, sections: [{ kind: 'intro', key: 'intro', text: '' }, { kind: 'middle', key: 'sa', text: '' }, { kind: 'outro', key: 'outro', text: '' }] })) + ')');
+  await p.go('write.html?id=duck'); await js('document.getElementById("more").open=true');
+  await js('document.getElementById("paste").value="Why ducks float\\n\\nFeathers hold air [1].\\n\\nOil keeps water out [2].\\n\\nSoap sinks the duck.\\n\\nSources\\n1. Swann: abstract\\n2. Jacob";var d=new DataTransfer();d.setData("text/html","<ol><li>Swann: <a href=\\"https://a.example/1\\">abstract</a></li></ol>");document.getElementById("paste").dispatchEvent(new ClipboardEvent("paste",{clipboardData:d}));document.getElementById("b-split").click()');
+  const kept = JSON.parse(await js('(window.dispatchEvent(new Event("pagehide")),sessionStorage.getItem("film.duck"))'));
+  check('Paste and split takes the title, keeps the sources with the address behind the word, and says so', kept.title === 'Why ducks float' && (await js('document.getElementById("title").value')) === 'Why ducks float' && JSON.stringify(kept.sources) === '["1. Swann: abstract https://a.example/1","2. Jacob"]' && kept.sections.map(function (s) { return s.text; }).join('|') === 'Feathers hold air.|Oil keeps water out.|Soap sinks the duck.'
+    && /Your first line is the title\. 2 sources are kept for YouTube, not read out loud\./.test(await p.seen('#toast')), [kept, await p.txt('#toast')]);
+
+  await p.go('write.html?id=coin');
   // ---- what went wrong, in sight too ----
   await put('answer', 'error:Section 2 has no take.'); await p.tap('Make film'); await p.until('/no take/.test(document.getElementById("make-out").textContent)');
   check('a film that cannot be made says why above the button, which works again', (await p.seen('#make-out')) === 'Section 2 has no take.' && (await js('document.getElementById("b-make").disabled')) === false, await p.txt('#make-out'));

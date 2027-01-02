@@ -21,11 +21,14 @@ his words.
    slide what they mean in his narration.
 5. **The slide is in the language of his narration.**
 6. **Short.** A row or a time label at most 14 characters, a formula 17, a word
-   on T05 or T11 at most 7, a name on T21 at most 8, on T22 or T24 two lines of
-   at most 9. Metric units.
+   on T05 or T11 at most 7, a name on T21 at most 8, on T22 two lines of at
+   most 9. A label on T24 has room: 2 to 5 words, up to 24 characters. Metric units.
 7. **Names and titles on T21 to T24 use only words of his script** (small words
    like "no", "the", "of" are free), and names in full as he writes them. Each
    must name what the drawing shows.
+8. **A label read alone tells the fact**: what happens, and to what. "ice
+   blocks the valve", not "Blocks" and not "Valve"; "the pipes burst", not
+   "Burst" and not "Pipes". On T24 one word is never enough. The same on T05 and T11: "morning" and "evening", never "range".
 
 His narration is fixed: never change it, never write any.
 
@@ -71,7 +74,9 @@ ANSWER
 {"id": "1", "idea": "Only 20 of 10,000 are affected", "recipe": "T02", "n": "10,000", "k": "20", "label": "20 of 10,000", "spread": true, "steps": [{"cue": "20", "show": "the 20 among the dots"}]}
 
 ### T05: two values on one scale
-Zoom the scale when both are near one end. Labels: 1 or 2 short lines each.
+Two things, one measure: two groups, two tests, before and after. The two ends
+of one range ("3 to 8 hours") are not two things: tell another fact of that
+section, or who stands at each end, as T24. Zoom the scale when both are near one end. Labels: 1 or 2 short lines each.
 
 SCRIPT
 [1] The test is right 95 percent of the time. Calling everyone healthy is right 99.8 percent of the time.
@@ -172,13 +177,13 @@ ANSWER
 
 ### T24: one thing after another
 `things`: 2 to 5, in his order; the last one is what comes of it. A label is
-his action or thing, not a sentence.
+his action with its thing, two to four words, not a sentence.
 
 SCRIPT
 [1] Charge the lamp, hang it at the gate and switch it on at dusk. Your neighbours will find the way.
 
 ANSWER
-{"id": "1", "idea": "Three moves and the neighbours find you", "recipe": "T24", "things": [{"thing": "power", "label": "charge the lamp"}, {"thing": "place", "label": "at the gate"}, {"thing": "idea", "label": "on at dusk"}, {"thing": "group", "label": "find the way"}], "steps": [{"cue": "Charge", "show": "charging"}, {"cue": "gate", "show": "the gate"}, {"cue": "dusk", "show": "the lamp on"}, {"cue": "find", "show": "the neighbours"}]}
+{"id": "1", "idea": "Three moves and the neighbours find you", "recipe": "T24", "things": [{"thing": "power", "label": "charge the lamp"}, {"thing": "place", "label": "hang it at the gate"}, {"thing": "idea", "label": "switch it on at dusk"}, {"thing": "group", "label": "neighbours find the way"}], "steps": [{"cue": "Charge", "show": "charging"}, {"cue": "gate", "show": "the gate"}, {"cue": "dusk", "show": "the lamp on"}, {"cue": "find", "show": "the neighbours"}]}
 
 ### none
 

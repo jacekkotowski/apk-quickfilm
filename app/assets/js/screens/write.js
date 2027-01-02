@@ -70,7 +70,7 @@
     $('shade').hidden = false;
   }
   $('shade').addEventListener('click', function (e) { if (e.target === $('shade')) closeSheet(); });
-  window.onBack = function () { var open = !$('shade').hidden; if (open) closeSheet(); return open || pics.onBack(); };   // the phone's BACK (MainActivity)
+  window.onBack = function () { if (tube.onBack()) return true; var open = !$('shade').hidden; if (open) closeSheet(); return open || pics.onBack(); };   // the phone's BACK (MainActivity)
   function under(e) { window.scrollBy(0, e.getBoundingClientRect().top - topBar() - 8); }
   // Too long: one button, two ways. By hand: the section furthest over its share opens with the cursor where the extra words begin.
   $('b-cut').addEventListener('click', function () {
@@ -89,7 +89,7 @@
     var box = $('toast'); clearTimeout(toastTimer); box.textContent = ''; box.hidden = !text;
     if (!text) return;
     box.appendChild(el('span', '', text));
-    if (before) box.appendChild(btn('Undo', '', function () { try { film = F.fromJSON(before); if (back) back(); toast(); touchDirty(); renderSections(); ok(); log('QF undo'); } catch (e) { fail(e); } }));
+    if (before) box.appendChild(btn('Undo', '', function () { try { film = F.fromJSON(before); if (back) back(); toast(); shown(); touchDirty(); renderSections(); ok(); log('QF undo'); } catch (e) { fail(e); } }));
     if (act) box.appendChild(btn(act.text, '', function () { toast(); act.fn(); }));
     toastTimer = setTimeout(function () { toast(); }, UNDO_MS);
   }
@@ -160,6 +160,7 @@
       var ta = el('textarea'); ta.id = 'sec-' + i; ta.value = s.text; placeholderOf(ta, i);
       ta.setAttribute('aria-label', (i === 0 ? 'Intro' : i === n - 1 ? 'Outro' : 'Section ' + name) + ' text');
       ta.addEventListener('input', function () { F.setText(film, i, ta.value); touchDirty(); refreshNumbers(); grow(ta); slideStat(i); takeStat(i); placeholderOf(ta, i); });
+      ta.addEventListener('paste', function (e) { pastedLinks(e); setTimeout(function () { try { aside(); } catch (x) { fail(x); } }, 0); });   // 0.75
       card.appendChild(ta);
       var ov = el('div', 'overtext'); card.appendChild(ov);
       card.appendChild(editRow(i, card, ta));
@@ -499,13 +500,28 @@
 
   // ---- paste and split ----
   function hasWords() { return film.sections.some(function (s) { return F.countWords(s.text) > 0; }); }
-  function doSplit() {
-    var text = $('paste').value;
-    film.sections = F.split(text, { intro: $('o-intro').checked, outro: $('o-outro').checked });
-    film.updated = new Date().toISOString();
-    $('split-ask').textContent = '';
-    touchDirty(); renderSections(); ok();
+  // 0.75: a title on top and the sources below are set aside (film.js pasteInto) and the page says so, with Undo.
+  var links = [];   // the addresses behind the words of the last paste: a text box takes the words only
+  function pastedLinks(e) {
+    var h = e.clipboardData && e.clipboardData.getData('text/html'); if (!h) return;
+    var d = new DOMParser().parseFromString(h, 'text/html');
+    links = [].map.call(d.querySelectorAll('a[href^="http"]'), function (a) { var b = a.closest('li,p,td,div') || a.parentNode; return { line: b.textContent, label: a.textContent.trim(), url: a.href }; }).slice(0, 200);
   }
+  function asideText(r) {
+    return (r.title ? 'Your first line is the title. ' : '') + (r.sources ? r.sources + (r.sources === 1 ? ' source is' : ' sources are') + ' kept for YouTube, not read out loud.' : '');
+  }
+  function shown() { $('title').value = film.title; }
+  function doSplit() {
+    var before = F.toJSON(film), r = F.pasteInto(film, $('paste').value, { intro: $('o-intro').checked, outro: $('o-outro').checked, links: links });
+    $('split-ask').textContent = ''; shown();
+    if (asideText(r)) changed(asideText(r), before); else { touchDirty(); renderSections(); ok(); }
+  }
+  // The same for a whole text pasted into one of the sections: when it is pasted, and before ☢️ Write and Cut.
+  function aside() {
+    var before = F.toJSON(film), r = F.setAside(film, links);
+    if (!r) return; shown(); changed(asideText(r), before); log('QF sources aside ' + r.sources);
+  }
+  $('paste').addEventListener('paste', pastedLinks);
   $('b-split').addEventListener('click', function () {
     var ask = $('split-ask'); ask.textContent = '';
     if (!F.paragraphs($('paste').value).length) { fail('There is nothing to split: paste some text first.'); return; }
@@ -755,11 +771,21 @@
       else if (/cannot be shared/.test(said.textContent)) said.textContent = '';   // it can now; what the player said stays
       where();
     }));
+    box.appendChild(btn('☢️ YouTube text', '', function () { v.pause(); tube.open(); }));   // 0.75: what he pastes there
     box.appendChild(btn('Close film', '', closeSheet));
     box.appendChild(place); where();
     (f.notes || []).forEach(function (n) { box.appendChild(el('div', 'small bad', n)); });
     $('shade').hidden = false;
   }
+  var tube = window.QFYouTubeScreen.make({ box: $('youtube'), behind: [document.querySelector('.wrap'), $('dock'), $('shade')], film: function () { return film; }, changed: touchDirty, log: log, toast: function (t) { toast(t); },
+    seconds: function () { var f = madeFilm(); return f && f.seconds || F.budget(film).total.seconds; },
+    ask: function (json) {
+      if (!window.Android || !window.Android.geminiAsk) return 'AI help needs the phone.';
+      if (asking) return 'Gemini is still answering the last request.';
+      var r = String(window.Android.geminiAsk('notes', json));
+      if (r.indexOf('error:') === 0) return r.slice(6);
+      asking = 'notes'; aiBusy(true); log('QF gemini ask notes'); return '';
+    } });
   $('b-watch').addEventListener('click', function () { ok(); watchFilm(); });
 
   // ---- Gemini (step 4): "Write with AI" and "Cut with AI". The answer is only shown; his text changes on Accept and not before. ----
@@ -773,6 +799,7 @@
     $('ai-out').textContent = '';
     if (!window.Android || !window.Android.geminiAsk) { aiMsg('AI help needs the phone.', 'bad'); return; }
     if (!hasWords()) { aiMsg('Write something first: the AI works on your text.', 'bad'); return; }
+    aside();
     if (task === 'cut' && F.budget(film).total.allowed == null) { aiMsg('Choose a target length (1 min or 3 min) first: there is nothing to cut to.', 'bad'); return; }
     var r = String(window.Android.geminiAsk(task, aiInput(task)));
     if (r.indexOf('error:') === 0) { aiMsg(r.slice(6), 'bad'); return; }
@@ -809,6 +836,7 @@
       out.appendChild(el('div', 'small' + (fits ? '' : ' bad'), words + (allowed != null ? ' / ' + allowed : '') + ' words (now ' + F.budget(film).total.words + ')'
         + (fits ? '' : '. Still over the target by ' + (words - allowed) + ' words.')));
       if (plan.dropped) out.appendChild(el('div', 'small', plan.dropped + (plan.dropped === 1 ? ' empty section is' : ' empty sections are') + ' left out.'));
+      if (plan.twice) out.appendChild(el('div', 'small', 'Gemini gave the intro or the outro twice; the copy is left out.'));   // 0.75
       secs.forEach(function (t, i) {
         var card = el('div', 'card');
         card.appendChild(el('b', '', names[i]));
@@ -977,9 +1005,11 @@
   function saidBy(out, by) { if (out && by) out.insertBefore(el('div', 'small', by), out.firstChild); }
   window.onGemini = function (e) {
     if (e.t === 'asking' && e.task === 'fill') { pics.onFill(e); return; }
+    if (e.t === 'asking' && e.task === 'notes') { tube.onAnswer(e); return; }
     if (e.t === 'asking') { if (e.task === 'columns') codeMsg(codeAt(), e.message); else aiMsg(e.message); return; }   // still waiting: the second model
     asking = null; aiBusy(false);
     if (e.task === 'fill') { pics.onFill(e); return; }
+    if (e.task === 'notes') { tube.onAnswer(e); return; }
     if (e.task === 'columns') {
       var i = codeAt(); codeKey = ''; if (i > 0) codeAnswer(i, e); return;
     }

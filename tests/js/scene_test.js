@@ -249,5 +249,12 @@ check('a formula with words has none', Q.result('speed × time') === null && Q.r
 check('its result is written short, with ≈ when it is rounded', Q.writeResult(1.497) === '≈ 1.5' && Q.writeResult(300) === '300' && Q.writeResult(1 / 1024) === '≈ 0.000977' && Q.writeResult(1234567) === '1,234,567' && Q.writeResult(12.25) === '12.25' && Q.writeResult(-0.5) === '-0.5', [Q.writeResult(1.497), Q.writeResult(1 / 1024), Q.writeResult(1234567)]);
 [['499 × 0.3%'], ['1 / 1,024'], ['7 / 3'], ['2 ^ 40'], ['22 / 7 * 1000']].forEach(function (f) { const r = Q.writeResult(Q.result(f[0])); check('the app\'s own result of ' + f[0] + ' passes its own truth check', Q.untrue({ recipe: 'T08', params: { formula: f[0], result: r } }).length === 0, r); });
 
+// ---- 0.75: what a live test showed (texts made up) ----
+const d75 = { idea: 'x', recipe: 'T10', times: ['1', '2', '9'], labels: ['begins', 'peaks', 'ends'], numbers: [], steps: [{ cue: 'begins' }, { cue: 'two' }, { cue: 'nine' }] }, t75 = 'The flood begins at once. It peaks on day one or two and can last nine.';
+check('"day one" is his number 1', Q.proposal(d75, t75, measure).problems.length === 0, Q.proposal(d75, t75, measure).problems);
+check('"no one" is not', Q.proposal(d75, 'The flood begins and no one sleeps. It peaks on day two and can last nine.', measure).problems.length > 0);
+const u75 = Q.proposal({ idea: 'x', recipe: 'T05', a_value: '5', a_words: ['shade'], b_value: '10', b_words: ['sun'], scale_low: '0', scale_high: '10', unit: 'points', numbers: [], steps: [{ cue: '5' }, { cue: '10' }] }, 'It adds 5 points in shade and 10 points in the sun.', measure);
+check('a unit too long for the dial stands under both names', u75.problems.length === 0 && JSON.stringify([u75.slide.params.a.words, u75.slide.params.b.words]) === '[["shade","points"],["sun","points"]]', [u75.problems, u75.slide && u75.slide.params]);
+
 console.log('scene_test: ' + (checks - fails) + ' of ' + checks + ' checks passed');
 if (fails) process.exit(1);

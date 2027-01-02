@@ -274,7 +274,7 @@ final class Gemini {
                 + "\"from\":" + drawing + "T21: the first end. T23: the thing that has parts. Needed there\"},\"to\":" + drawing + "T21: the other end. Needed there\"},"
                 + "\"parts\":{\"type\":\"STRING\",\"description\":\"T23: how many parts, in digits. Needed there\"},"
                 + "\"holder\":" + drawing + "T22: phone, paper or house, nothing else. T23: where the parts are kept. Needed in both\"},"
-                + "\"things\":{\"type\":\"ARRAY\",\"items\":{\"type\":\"OBJECT\",\"properties\":{\"thing\":" + thing + ",\"label\":" + s + ",\"off\":{\"type\":\"BOOLEAN\",\"description\":\"true: crossed out\"}},\"required\":[\"thing\",\"label\"],\"propertyOrdering\":[\"thing\",\"label\",\"off\"]}},"
+                + "\"things\":{\"type\":\"ARRAY\",\"items\":{\"type\":\"OBJECT\",\"properties\":{\"thing\":" + thing + ",\"label\":{\"type\":\"STRING\",\"description\":\"T24: 2 to 5 words of his that tell what happens to what, as ice blocks the valve. T21, T22: the name\"},\"off\":{\"type\":\"BOOLEAN\",\"description\":\"true: crossed out\"}},\"required\":[\"thing\",\"label\"],\"propertyOrdering\":[\"thing\",\"label\",\"off\"]}},"
                 + "\"steps\":{\"type\":\"ARRAY\",\"items\":{\"type\":\"OBJECT\",\"properties\":{\"cue\":{\"type\":\"STRING\",\"description\":\"words copied exactly from his narration\"},"
                 + "\"show\":" + s + "},\"required\":[\"cue\",\"show\"],\"propertyOrdering\":[\"cue\",\"show\"]}}},"
                 + "\"required\":[\"id\",\"idea\",\"recipe\",\"steps\"],\"propertyOrdering\":" + strEnum(order) + "}";

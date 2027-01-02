@@ -241,3 +241,10 @@ The prompts pack (`prompts/` in the repo) is copied into the APK at build time a
   is the film's title (letters and digits compared), so the title is not shown twice.
 - `section.noSlide = true`: None on his word. `setSlide(film, i, {kind: 'none'})` sets it, `setSlide(film, i, null)`
   goes back to Auto, any real slide clears it.
+
+## A pasted article (0.75)
+
+- `pasteInto(film, text, {intro, outro, links})` -> `{title, sources, marks}`: `split` after the title on top (film.title), the
+  lines under "Sources" (`film.sources`) and the marks [n] are set aside. `links` = `[{line, label, url}]`, put behind the same words.
+- `setAside(film, links)`: the same for a text already in the sections; null when there is no sources line.
+- `film.full` = the whole text with its marks; `film.youtube` = `{title, notes}`, as he last had them (`youtube.js`).

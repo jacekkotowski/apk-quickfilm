@@ -796,14 +796,14 @@ public class MainActivity extends Activity {
                         // 0.20: "columns" is the Code button (one code slide: A, B, cross word); 0.40: "scene" is the Slides button (a
                         // scene spec for each middle section; the page checks it); 0.45: Write answers a free list of sections (it may
                         // split his); Cut keeps his sections.
-                        boolean code = "columns.md".equals(name), scene = "scene.md".equals(name), write = "write.md".equals(name), fill = "fill.md".equals(name);   // 0.65: the blanks of one picture
-                        req = fill ? Gemini.fillRequest(prompt, in) : code ? Gemini.codeRequest(prompt, in) : scene ? Gemini.sceneRequest(prompt, in) : write ? Gemini.writeRequest(prompt, in) : Gemini.appRequest(prompt, in);
+                        boolean code = "columns.md".equals(name), scene = "scene.md".equals(name), write = "write.md".equals(name), fill = "fill.md".equals(name), notes = "notes.md".equals(name);   // 0.65: the blanks of one picture; 0.75: the YouTube text, its shape also from the page
+                        req = fill || notes ? Gemini.fillRequest(prompt, in) : code ? Gemini.codeRequest(prompt, in) : scene ? Gemini.sceneRequest(prompt, in) : write ? Gemini.writeRequest(prompt, in) : Gemini.appRequest(prompt, in);
                         // 0.57: Flash busy, silent or at its limit -> Lite once; the page is told while it asks, and which one answered.
                         Gemini.Notice waits = text -> {
                             try { geminiEvent(new JSONObject().put("task", task).put("t", "asking").put("message", text)); } catch (JSONException e) { Log.i(TAG, "QF gemini json " + e.getMessage()); }
                         };
                         Gemini.Reply r = fill ? Gemini.askLite(key, model, req, UA, waits) : Gemini.askEither(key, model, req, UA, waits);
-                        answer = fill ? Gemini.fillAnswer(r.text) : code ? Gemini.codeAnswer(r.text) : scene ? Gemini.sceneAnswer(r.text, in) : write ? Gemini.writeAnswer(r.text, in) : Gemini.appAnswer(r.text, in);
+                        answer = fill || notes ? Gemini.fillAnswer(r.text) : code ? Gemini.codeAnswer(r.text) : scene ? Gemini.sceneAnswer(r.text, in) : write ? Gemini.writeAnswer(r.text, in) : Gemini.appAnswer(r.text, in);
                         ev.put("by", r.by);
                         Log.i(TAG, "QF gemini answered by " + r.model);
                         ev.put("t", "done"); ev.put("answer", answer);
@@ -816,6 +816,17 @@ public class MainActivity extends Activity {
             });
             asking = th; th.start();
             return "ok";
+        }
+
+        /** 0.75: his title or notes for YouTube, onto the phone's clipboard. */
+        @JavascriptInterface public String copyText(String text) {
+            try {
+                android.content.ClipboardManager c = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                if (c == null) return "error:this phone has no clipboard";
+                c.setPrimaryClip(android.content.ClipData.newPlainText("QuickFilm", text == null ? "" : text));
+                Log.i(TAG, "QF copied " + (text == null ? 0 : text.length()));
+                return "ok";
+            } catch (RuntimeException e) { return "error:" + e.getMessage(); }
         }
 
         @JavascriptInterface public String log(String text) {

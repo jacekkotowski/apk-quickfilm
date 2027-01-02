@@ -34,6 +34,8 @@
   function saidValues(said) {
     var out = [];
     numbersOf(said).forEach(function (n) { n.readings.forEach(function (r) { out.push(r.value); }); });
+    spokenValues(said).forEach(function (v) { out.push(v); });
+    if (/\b(?:day|week|month|year|hour|minute|step|part)\s+one\b|\bone\s+(?:day|week|month|year|hour|minute|metre|meter|kilometre)\b/i.test(said)) out.push(1);   // 0.75: "day one" is his 1, "no one" is not
     return out;
   }
   function near(a, b) { return Math.abs(a - b) < 1e-9 * Math.max(1, Math.abs(a)); }
@@ -442,6 +444,7 @@
       lo = lo ? lo.readings[0].value : 0; hi = hi ? hi.readings[0].value : 100;
       var aw = strs(spec.a_words), bw = strs(spec.b_words), unit = String(spec.unit || '').trim();
       if (aw.length > 2 || bw.length > 2) problems.push('A dial has at most 2 label lines.');
+      if (unit.length > 4 && aw.length < 2 && bw.length < 2) { if (aw.concat(bw).indexOf(unit) < 0) { aw = aw.concat(unit); bw = bw.concat(unit); } unit = ''; }   // 0.75: "points" stands under both dials' names
       if (unit.length > 4) problems.push('The unit "' + unit + '" is longer than 4 characters.');
       if (!(lo < hi)) problems.push('The scale runs from ' + lo + ' to ' + hi + ': its start must be below its end.');
       [['A', a], ['B', b]].forEach(function (x) { if (x[1] !== null && lo < hi && !(x[1] >= lo && x[1] <= hi)) problems.push(x[0] + ' (' + x[1] + ') is off the scale ' + lo + '..' + hi + '.'); });

@@ -6,8 +6,9 @@ var fs = require('fs'), path = require('path');
 var F = require(path.join(__dirname, '../../app/assets/js/core/film.js'));
 var a = process.argv.slice(2), src = fs.readFileSync(a[1], 'utf8'), film;
 if (/\.json$/.test(a[1])) film = F.fromJSON(src);
-else film = F.fromText('Live test', Number(a[2]), src, { intro: a.indexOf('intro') > 2, outro: a.indexOf('outro') > 2 });
+else { film = F.newFilm('', Number(a[2])); F.pasteInto(film, src, { intro: a.indexOf('intro') > 2, outro: a.indexOf('outro') > 2 }); }   // as Paste and split (0.75)
 if (a[2]) F.setLength(film, Number(a[2]));
+if (a[0] === 'notes') { process.stdout.write(require(path.join(__dirname, '../../app/assets/js/core/youtube.js')).ask(film)); process.exit(0); }
 var ag = a.filter(function (x) { return x.indexOf('again=') === 0; })[0], opts;
 if (ag) {
   var plan = F.answerPlan(JSON.parse(fs.readFileSync(ag.slice(6), 'utf8')).sections);

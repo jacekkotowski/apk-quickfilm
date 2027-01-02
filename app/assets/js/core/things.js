@@ -341,7 +341,7 @@
     var n = o.things.length, pitch = Math.min(2.9, (o.top - K.BOTTOM) / n), all = pitch * n, y0 = (o.top + K.BOTTOM + all) / 2, h = Math.min(1.7, pitch - 0.62), x = -3, left = -1.75, w = K.SIDE - left;
     return o.things.map(function (t, i) {
       var y = y0 - pitch * (i + 0.5), last = i === n - 1, l = K.wrap(t.label, w, K.MIN_FONT, o.measure), st = [];
-      if (l.length > 2 || l.some(function (s) { return K.fits(s, K.MIN_FONT, o.measure) > w; })) throw new Error('"' + t.label + '" is too long: two short lines beside the drawing.');
+      if (l.length > (pitch >= 2.7 ? 3 : 2) || l.some(function (s) { return K.fits(s, K.MIN_FONT, o.measure) > w; })) throw new Error('"' + t.label + '" is too long: two short lines beside the drawing.');
       if (i) st.push(K.arrow(x, y + pitch - h / 2 - 0.1, x, y + h / 2 + 0.1, D, 8, 0.26));
       return one(st.concat(drawn(t, x, y, h, 1.85, last ? A : S), l.map(function (s, k) { return K.text(s, left, y - 0.24 + 0.41 * (l.length - 1) - 0.82 * k, { align: 'left', color: t.off ? R : last ? A : I }); })), 'link' + i);
     });

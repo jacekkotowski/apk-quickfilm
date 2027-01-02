@@ -155,7 +155,7 @@ public class AiT {
         eq("so the APK's copy stays", "APK copy of cut.md", Prompts.get(dir, "cut.md", apk));
         eq("a name outside the five is refused", "IOException:no such prompt: ../x.md", thrown(() -> { Prompts.save(dir, "../x.md", "a"); return null; }));
         eq("task names map to files", "write.md cut.md null null", Prompts.fileName("write") + " " + Prompts.fileName("cut.md") + " " + Prompts.fileName("../x") + " " + Prompts.fileName(null));
-        eq("the seven prompts (0.40: scene.md for the Slides button, 0.65: fill.md for Fill it for me)", "write.md,cut.md,evidence.md,columns.md,youtube.md,scene.md,fill.md", String.join(",", Prompts.NAMES));
+        eq("the eight prompts (0.40: scene.md for the Slides button, 0.65: fill.md for Fill it for me, 0.75: notes.md for the YouTube text)", "write.md,cut.md,evidence.md,columns.md,youtube.md,scene.md,fill.md,notes.md", String.join(",", Prompts.NAMES));
         eq("the Slides task maps to scene.md", "scene.md", Prompts.fileName("scene"));
 
         // ---- 0.17: Write and Cut answer exactly his sections, in a small schema ----

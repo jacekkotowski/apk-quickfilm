@@ -284,7 +284,7 @@ async function main() {
   const STUB = `(function(){
     var st = { key: '', model: 'gemini-test', mine: {}, orig: 'ORIGINAL ', calls: [] };
     window.__st = st;
-    var names = ['write.md','cut.md','evidence.md','columns.md','youtube.md','scene.md','fill.md'];
+    var names = ['write.md','cut.md','evidence.md','columns.md','youtube.md','scene.md','fill.md','notes.md'];
     window.Android = {
       log: function(){ return 'ok'; },
       settingsGet: function(){ return JSON.stringify({ keySet: !!st.key, keyMasked: st.key ? 'AIza\u2022\u2022\u2022\u2022' + st.key.slice(-4) : '', model: st.model, defaultModel: 'gemini-test',
@@ -306,7 +306,7 @@ async function main() {
   const added = await send('Page.addScriptToEvaluateOnNewDocument', { source: STUB });
   await go('settings.html');
   check('Settings with the phone shows the model', (await val('#model')) === 'gemini-test', await val('#model'));
-  check('seven prompts are listed, the five behind a ☢️ button first and named after it (0.55)', (await js('[].map.call(document.querySelectorAll("#prompt-list button"),function(b){return b.textContent}).join("|")')) === '☢️ Write|☢️ Cut|☢️ Slides|☢️ Code|☢️ Fill it for me|evidence.md|youtube.md', await txt('#prompt-list'));
+  check('eight prompts are listed, the six behind a ☢️ button first and named after it (0.55)', (await js('[].map.call(document.querySelectorAll("#prompt-list button"),function(b){return b.textContent}).join("|")')) === '☢️ Write|☢️ Cut|☢️ Slides|☢️ Code|☢️ Fill it for me|☢️ YouTube text|evidence.md|youtube.md', await txt('#prompt-list'));
   await tap('☢️ Write');
   check('a prompt opens in the textarea with the original', (await val('#prompt-text')) === 'ORIGINAL write.md', await val('#prompt-text'));
   await type('#prompt-text', 'My own write prompt zażółć');

@@ -76,7 +76,7 @@
   // A new film: intro, one middle section, outro, all empty.
   function newFilm(title, length) {
     var now = new Date().toISOString();
-    return { version: MODEL_VERSION, id: newId(), title: clean(title).trim() || 'Untitled film', length: checkLength(length), rate: RATE,
+    return { version: MODEL_VERSION, id: newId(), title: clean(title).trim() || UNTITLED, length: checkLength(length), rate: RATE,
       sections: [section('intro', ''), section('middle', ''), section('outro', '')], created: now, updated: now };
   }
   function checkLength(length) {
@@ -100,6 +100,69 @@
     return [section('intro', intro)].concat(mid.map(function (p) { return section('middle', p); }), [section('outro', outro)]);
   }
 
+  // ---- 0.75: a text with its title on top and its sources below (as he writes them): the title is the film's, the sources and
+  // the marks [3] are not read out loud. They are kept for the notes on YouTube (youtube.js): film.sources = his lines as he wrote
+  // them, film.full = the whole text with its marks, also what Cut takes out of the film later. ----
+  var UNTITLED = 'Untitled film', TITLE_LINE = 12;
+  var SOURCES = /^[#*_\s]*(?:sources?|references?|bibliography|further reading|works cited|źródł[ao]|bibliografia|literatura|przypisy)(?: (?:and|i) \p{L}+)?[*_\s]*:?[*_\s]*$/iu;
+  var MARK = /[ \t\u00a0]*\[(\d{1,3}(?:\s*[,;–-]\s*\d{1,3})*)\](?:\(https?:[^)\s]*\))?/g;
+  // The numbers of one mark: "[3]", "[3, 5]", "[3-5]".
+  function markNumbers(m) {
+    var out = [];
+    String(m).replace(/[\[\]\s]/g, '').split(/[,;]/).forEach(function (x) { var r = /^(\d+)(?:[–-](\d+))?$/.exec(x); if (r) for (var n = Number(r[1]), to = Math.min(n + 30, Number(r[2] || n)); n <= to; n++) out.push(n); });
+    return out;
+  }
+  function unmark(text, most) { var n = 0; return { text: clean(text).replace(MARK, function (all, inner) { if (!markNumbers(inner).every(function (k) { return k >= 1 && k <= most; })) return all; n++; return ''; }), n: n }; }
+  // The heading on top: one short line with no full stop, and more text under it.
+  function headline(text) {
+    var ps = paragraphs(text), t = (ps[0] || '').replace(/^#+\s*|^\*\*|\*\*$/g, '').trim();
+    return ps.length > 1 && t.indexOf('\n') < 0 && countWords(t) > 0 && countWords(t) <= TITLE_LINE && !/[.!?…,;:]["”']?$/.test(t) ? { title: t, rest: ps.slice(1).join('\n\n') } : null;
+  }
+  // His text cut at the line "Sources": {text, sources: his lines}. links = [{line, label, url}]: a paste loses the addresses behind
+  // its words; the page finds them (write.js) and they go behind the same words again.
+  function cutSources(text, links) {
+    var ls = clean(text).split('\n'), at = -1;
+    ls.forEach(function (l, k) { if (at < 0 && SOURCES.test(l) && ls.slice(k + 1).some(function (x) { return x.trim(); })) at = k; });
+    if (at < 0) return { text: clean(text), sources: [] };
+    return { text: ls.slice(0, at).join('\n').trim(), sources: ls.slice(at + 1).map(function (l) { return linked(l.trim(), links); }).filter(Boolean) };
+  }
+  function flat(t) { return String(t).replace(/^\s*(?:\d+[.)]|\[\d+\]|[-•*])\s*/, '').replace(/\s+/g, ' ').trim(); }
+  function linked(line, links) {
+    line = line.replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '$1 $2');
+    (links || []).forEach(function (k) {
+      if (flat(k.line) !== flat(line.replace(/ https?:\S+/g, '')) || line.indexOf(k.url) >= 0) return;
+      var at = k.label ? line.lastIndexOf(k.label) : -1, end = at < 0 ? line.length : at + k.label.length;
+      line = line.slice(0, end) + ' ' + k.url + line.slice(end);
+    });
+    return line;
+  }
+  function keep(film, full, sources) { if (full) film.full = full; else delete film.full; if (sources.length) film.sources = sources; else delete film.sources; }
+  // Paste and split. Returns what was set aside: {title: taken from his text or '', sources: how many, marks: how many}.
+  function pasteInto(film, text, opts) {
+    var c = cutSources(text, opts && opts.links), h = headline(c.text), own = film.title !== UNTITLED, took = '';
+    if (h && (!own || titleKey(h.title) === titleKey(film.title))) { c.text = h.rest; if (!own) { took = h.title; film.title = h.title; } }
+    var u = unmark(c.text, c.sources.length);
+    film.sections = split(u.text, opts); keep(film, c.text, c.sources); touch(film);
+    return { title: took, sources: c.sources.length, marks: u.n };
+  }
+  // The same for a text that stands in the sections already (pasted into one of them). null = nothing to set aside.
+  function setAside(film, links) {
+    var at = -1, c = null, marks = 0, took = '';
+    film.sections.forEach(function (s, i) { if (at < 0) { c = cutSources(s.text, links); if (c.sources.length) at = i; } });
+    if (at < 0) return null;
+    var rest = film.sections.slice(at + 1).map(function (s) { return s.text; }).join('\n').split('\n').map(function (l) { return linked(l.trim(), links); }).filter(Boolean);
+    film.sections[at].text = c.text;
+    film.sections.slice(at + 1).forEach(function (s) { s.text = ''; });
+    var first = film.sections.filter(function (s) { return countWords(s.text); })[0], h = first && film.title === UNTITLED ? headline(first.text) : null;
+    if (h) { took = h.title; film.title = h.title; first.text = h.rest; }
+    var all = film.sections.map(function (s) { return s.text; }).filter(function (t) { return t.trim(); }).join('\n\n'), sources = c.sources.concat(rest);
+    film.sections.forEach(function (s) { var u = unmark(s.text, sources.length); s.text = u.text; marks += u.n; });
+    film.sections = film.sections.filter(function (s, i) { return i < at || s.kind !== 'middle' || countWords(s.text); });
+    if (film.sections.length < 3) film.sections.splice(1, 0, section('middle', ''));
+    keep(film, all, sources); touch(film);
+    return { title: took, sources: sources.length, marks: marks };
+  }
+
   // A film made from pasted text: split() with the same options.
   function fromText(title, length, text, opts) {
     var f = newFilm(title, length);
@@ -116,7 +179,7 @@
     film.sections[i].text = clean(text);
     return touch(film);
   }
-  function setTitle(film, title) { film.title = clean(title).trim() || 'Untitled film'; return touch(film); }
+  function setTitle(film, title) { film.title = clean(title).trim() || UNTITLED; return touch(film); }
   function setLength(film, length) { film.length = checkLength(length); return touch(film); }
   function setRate(film, rate) {
     var r = Number(rate);
@@ -129,19 +192,22 @@
   function answerPlan(list) {
     list = list || [];
     var norm = function (t) { t = clean(t == null ? '' : String(t)).trim(); return t === NO_WORDS ? '' : t.replace(/\n[ \t]*\n+/g, '\n'); };
-    var intro = '', outro = '', mids = [], dropped = 0, hasIntro = false, hasOutro = false;
+    var intro = '', outro = '', mids = [], dropped = 0, twice = 0, hasIntro = false, hasOutro = false;
     list.forEach(function (s) {
       var id = String(s && s.id != null ? s.id : '').toLowerCase(), t = norm(s && s.text);
       if (id === 'intro' && !hasIntro) { intro = t; hasIntro = true; return; }
       if (id === 'outro' && !hasOutro) { outro = t; hasOutro = true; return; }
       if (t) mids.push(t); else dropped++;
     });
-    return { intro: intro, mids: mids, outro: outro, dropped: dropped };
+    // 0.75: the quick model gave his intro once more as section 1: the same words again are left out.
+    mids = mids.filter(function (t) { var k = wordKey(t), again = k.length > 20 && (k === wordKey(intro) || k === wordKey(outro)); if (again) twice++; return !again; });
+    return { intro: intro, mids: mids, outro: outro, dropped: dropped, twice: twice };
   }
   // Puts a plan into the film. As many middles as the film has: each text into its own section (key, slide, takes kept).
   // Otherwise the middle sections are made again, one per answer section, never an empty one (at least one stays).
   function applyAnswer(film, plan) {
     var n = film.sections.length, hisMid = n - 2;
+    if (!film.full) film.full = film.sections.map(function (s) { return s.text; }).filter(function (t) { return t.trim(); }).join('\n\n');   // 0.75: what Cut takes out can still stand in the notes
     film.sections[0].text = clean(plan.intro); film.sections[n - 1].text = clean(plan.outro);
     if (plan.mids.length === hisMid) plan.mids.forEach(function (t, k) { film.sections[k + 1].text = clean(t); });
     else {
@@ -298,6 +364,9 @@
     for (var y = 0; y < s.length; y++) if (!(s[y].redo > 0 && s[y].redo === Math.floor(s[y].redo))) delete s[y].redo;   // 0.59
     if (o.cover !== true) delete o.cover;   // 0.25: only true means a cover
     o.length = checkLength(o.length);
+    if (typeof o.full !== 'string' || !o.full) delete o.full;   // 0.75
+    o.sources = (Array.isArray(o.sources) ? o.sources : []).filter(function (x) { return typeof x === 'string' && x; }); if (!o.sources.length) delete o.sources;
+    if (!o.youtube || typeof o.youtube.title !== 'string' || typeof o.youtube.notes !== 'string') delete o.youtube; else o.youtube = { title: o.youtube.title, notes: o.youtube.notes };
     if (!(o.rate > 0) || o.rate === OLD_RATE) o.rate = RATE;   // 0.60: every film saved until 0.59 holds the old rate
     s.forEach(function (x) { x.said = checkSaid(x.said); if (!x.said) delete x.said; });   // 0.60
     s.forEach(function (x) { x.unfinished = (Array.isArray(x.unfinished) ? x.unfinished : []).filter(function (n) { return n > 0 && n === Math.floor(n); }); if (!x.unfinished.length) delete x.unfinished; });   // 0.61
@@ -589,7 +658,7 @@
 
   var api = { MODEL_VERSION: MODEL_VERSION, RATE: RATE, LENGTHS: LENGTHS, SHARE: SHARE, FILES: FILES, NO_WORDS: NO_WORDS,
     clean: clean, wordsOf: wordsOf, countWords: countWords, spoken: spoken, paragraphs: paragraphs,
-    newFilm: newFilm, split: split, fromText: fromText, setText: setText, setTitle: setTitle, setLength: setLength, setRate: setRate,
+    newFilm: newFilm, UNTITLED: UNTITLED, pasteInto: pasteInto, setAside: setAside, markNumbers: markNumbers, split: split, fromText: fromText, setText: setText, setTitle: setTitle, setLength: setLength, setRate: setRate,
     answerPlan: answerPlan, applyAnswer: applyAnswer, addSection: addSection, removeSection: removeSection, moveSection: moveSection, label: label, ensureKeys: ensureKeys,
     SLIDE_KINDS: SLIDE_KINDS, CODE_MAX: CODE_MAX, CODE_WIDEST: CODE_WIDEST, parseChart: parseChart, parseDiagram: parseDiagram, setSlide: setSlide, setFill: setFill, autoSlide: autoSlide, slideOf: slideOf, numbersIn: N.numbersIn,
     PHOTO_MOVES: PHOTO_MOVES, setPhoto: setPhoto, COVER_KEY: COVER_KEY, setCover: setCover,

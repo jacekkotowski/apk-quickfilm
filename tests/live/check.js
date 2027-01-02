@@ -9,6 +9,7 @@ var Q = require(path.join(__dirname, '../../app/assets/js/core/scene.js'));
 var a = process.argv.slice(2), task = a[0], input = fs.readFileSync(a[1], 'utf8'), raw = fs.readFileSync(a[2], 'utf8'), len = Number(a[3]);
 if (raw.indexOf('error:') === 0) { console.log('GEMINI ERROR: ' + raw.slice(6)); process.exit(2); }
 var ans = JSON.parse(raw);
+if (task === 'notes') { console.log(JSON.stringify(ans, null, 1)); console.log('SUMMARY notes: read by the page (youtube.js)'); process.exit(0); }
 // His texts by marker, from the INPUT.
 var his = {}, cur = null;
 input.split('\n').forEach(function (l) { var m = /^\[(intro|outro|\d+)\]\s*$/.exec(l); if (m) { cur = m[1]; his[cur] = ''; } else if (cur) his[cur] += l + '\n'; });

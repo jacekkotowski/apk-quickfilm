@@ -39,6 +39,8 @@ node tests/js/library_test.js
 # 0.65: what "☢️ Fill it for me" asks and what of the answer may go into the blanks (the five real answers are in it).
 node tests/js/filling_test.js
 node tests/js/pictures_test.js
+# 0.75: the title and the notes for YouTube: his words, his numbers, his sources, YouTube's limits.
+node tests/js/youtube_test.js
 # 0.39: the slide kit (the desktop's frame rules and names) and recipes T02, T05, T07; stills in tests/out/kit-*.png.
 node tests/js/kit_test.js
 # 0.40: ☢️ Slides, Gemini's scene spec checked by rules (numbers from his text or computed, cue words in order, the frame).

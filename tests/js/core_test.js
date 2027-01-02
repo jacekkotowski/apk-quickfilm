@@ -679,6 +679,53 @@ test('0.61: a take he broke off does not count, whatever the text says later, un
   F.heard(s, 1);
   assert.deepStrictEqual([F.needsRedo(s, 1), F.needsRedo(s, 2), s.unfinished], [false, true, [2]]);
 });
+
+// ---- 0.75: title on top, sources below, marks in the text ----
+const PAPER = 'Why ducks float\n\nDucks float because their feathers hold air [1]. Oil keeps the water out [2, 3].\n\nA duck of 1.2 kg pushes 1.2 litres of water aside [2].\n\nSoap takes the oil away, and the duck sinks.\n\nSources\n\n1. Swann 1990: abstract\n2. Archimedes: On Floating Bodies\n3. Duck Lab: report';
+test('0.75: a title on top becomes the title, the sources are kept and not read, the marks are not read', function () {
+  var f = F.newFilm('', 60), r = F.pasteInto(f, PAPER, { intro: true, outro: true });
+  assert.deepStrictEqual(r, { title: 'Why ducks float', sources: 3, marks: 3 });
+  assert.strictEqual(f.title, 'Why ducks float');
+  assert.deepStrictEqual(f.sections.map(function (s) { return s.text; }), ['Ducks float because their feathers hold air. Oil keeps the water out.', 'A duck of 1.2 kg pushes 1.2 litres of water aside.', 'Soap takes the oil away, and the duck sinks.']);
+  assert.deepStrictEqual(f.sources, ['1. Swann 1990: abstract', '2. Archimedes: On Floating Bodies', '3. Duck Lab: report']);
+  assert.ok(/hold air \[1\]/.test(f.full) && !/Swann/.test(f.full));
+  var g = F.fromJSON(F.toJSON(f)); assert.deepStrictEqual([g.full, g.sources], [f.full, f.sources]);
+});
+test('0.75: his own title stays, and a heading that is another one is read as his first words', function () {
+  var f = F.newFilm('My ducks', 60), r = F.pasteInto(f, PAPER, { intro: true, outro: true });
+  assert.strictEqual(r.title, ''); assert.strictEqual(f.title, 'My ducks'); assert.strictEqual(f.sections[0].text, 'Why ducks float');
+  f = F.newFilm('Why ducks float', 60); F.pasteInto(f, PAPER, { intro: true, outro: true }); assert.ok(/^Ducks float/.test(f.sections[0].text));
+});
+test('0.75: a text without sources keeps every sign, code with [1] too', function () {
+  var f = F.newFilm('', 60), t = 'In R the first one is x[1].\n\nTake y [2] next.\n\nThe sources of error are many.\n\nDone.';
+  assert.deepStrictEqual(F.pasteInto(f, t, { intro: true, outro: true }), { title: '', sources: 0, marks: 0 });
+  assert.strictEqual(f.sections.map(function (s) { return s.text; }).join('\n\n'), t); assert.strictEqual(f.sources, undefined); assert.strictEqual(f.title, F.UNTITLED);
+});
+test('0.75: a whole text pasted into a section is put in order the same way', function () {
+  var f = F.newFilm('', 60); f.sections[1].text = PAPER;
+  assert.deepStrictEqual(F.setAside(f), { title: 'Why ducks float', sources: 3, marks: 3 });
+  assert.strictEqual(f.sections.length, 3); assert.ok(/^Ducks float/.test(f.sections[1].text) && /duck sinks\.$/.test(f.sections[1].text) && !/\[/.test(f.sections[1].text));
+  assert.strictEqual(F.setAside(f), null);
+});
+test('0.75: the addresses behind the words of his sources go behind the same words', function () {
+  var f = F.newFilm('', 60), l = [{ line: 'Swann 1990: abstract', label: 'abstract', url: 'https://a.example/1' }, { line: '3. Duck Lab: report', label: 'report', url: 'https://b.example/3' }];
+  F.pasteInto(f, PAPER.replace('Archimedes: On Floating Bodies', 'Archimedes: [On Floating Bodies](https://c.example/2)'), { intro: true, outro: true, links: l });
+  assert.deepStrictEqual(f.sources, ['1. Swann 1990: abstract https://a.example/1', '2. Archimedes: On Floating Bodies https://c.example/2', '3. Duck Lab: report https://b.example/3']);
+});
+test('0.75: Polish sources are found too, and a mark may be a range', function () {
+  var f = F.newFilm('', 60), r = F.pasteInto(f, 'Kaczki\n\nKaczka pływa [1-2].\n\nMydło szkodzi.\n\nKoniec.\n\n**Źródła:**\n1. Kowal 1990\n2. Nowak 2001', { intro: true, outro: true });
+  assert.strictEqual(r.sources, 2); assert.strictEqual(f.title, 'Kaczki'); assert.strictEqual(f.sections[0].text, 'Kaczka pływa.'); assert.deepStrictEqual(F.markNumbers('[1-3, 7]'), [1, 2, 3, 7]);
+});
+test('0.75: what Cut takes out stays in the whole text, for the notes', function () {
+  var f = F.fromText('T', 60, 'Hi there.\n\nOne.\n\nTwo long.\n\nBye.', { intro: true, outro: true });
+  F.applyAnswer(f, F.answerPlan([{ id: 'intro', text: 'Hi there.' }, { id: '1', text: 'One.' }, { id: 'outro', text: 'Bye.' }]));
+  assert.ok(/Two long\./.test(f.full));
+});
+test('0.75: an intro given once more as section 1 is left out, and counted', function () {
+  var p = F.answerPlan([{ id: 'intro', text: 'Ducks float because of air.' }, { id: '1', text: 'Ducks float because of air.' }, { id: '2', text: 'Two.' }, { id: 'outro', text: 'Bye.' }]);
+  assert.deepStrictEqual([p.mids, p.twice, p.dropped], [['Two.'], 1, 0]);
+});
+
 test('0.61: the takes he broke off are kept in the film, anything else under that name is dropped', function () {
   var o = slideFilm(undefined); o.sections[0].unfinished = 'no'; o.sections[1].unfinished = [2, 'x', 0, 1.5, 3]; o.sections[2].unfinished = [];
   var f = F.fromJSON(o);
