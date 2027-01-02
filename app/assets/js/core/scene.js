@@ -221,7 +221,7 @@
     T22: { name: 'things in one place', steps: function (p) { return 1 + p.things.length; } },
     T23: { name: 'one thing in numbered parts', steps: function () { return 3; } },
     T24: { name: 'one thing after another', steps: function (p) { return p.things.length; } },
-    T25: { name: 'symbols', steps: function (p) { return p.things.length; } }   // 0.74: only from the library, not from Gemini
+    T25: { name: 'symbols', steps: function (p) { return p.things.length; } }   // 0.74; 0.77: from Gemini too, for groups side by side
   };
   var RECIPE_NAMES = Object.keys(RECIPES);   // Gemini's; the library's plots (0.63) are filled by hand and have no pattern in scene.md
   var PLOTS = { P01: 'bars', P02: 'histogram', P03: 'bubbles', P04: 'curve' };
@@ -379,6 +379,13 @@
   function capital(t) { return t.replace(/^(\p{Ll})/u, function (c) { return c.toUpperCase(); }); }
   function spokenValues(text) { return words(text).filter(function (w) { return SPOKEN[w] > 1; }).map(function (w) { return SPOKEN[w]; }); }   // "twelve" is his 12
   // The params of T21-T24 from Gemini's fields, or null; what is wrong goes to problems.
+  // 0.77: "mild day: 2 to 4" -> "... 2 to 4 centimetres": numbers alone take the word that follows them in his text.
+  function withUnit(label, said) {
+    var value = label.replace(/^[^:]*:\s*/, ''), num = /^(?:(?:by|from|up to|od|o|do)\s+)?\d[\d.,]*(?:\s*(?:to|or|do|lub|-|–)\s*\d[\d.,]*)?$/i.test(value); if (!num || /^(?:1[0-9]|20)\d\d$/.test(value)) return label;   // a year has no unit
+    var at = value.replace(/^[^\d]+/, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+');
+    var m = new RegExp('(?<![\\d.,])' + at + '\\s+(\\p{L}{2,})', 'iu').exec(said);
+    return m && !/^(?:and|or|but|to|in|of|on|at|by|for|from|is|was|are|were|it|the|oraz|lub|ale|do|na|od|jest|then|as|than|more|times)$/i.test(m[1]) ? label + ' ' + m[1] : label;
+  }
   function thingsOf(recipe, spec, said, problems) {
     var bad = problems.length, p = {}, draws = function (n, what, list) { n = String(n || '').trim(); if ((list || Y.NAMES).indexOf(n) < 0) problems.push(recipe + ': ' + what + ' "' + n + '" is not one of the drawings' + (list ? ' it can be (' + list.join(', ') + ')' : '') + '.'); return n; };
     if (recipe === 'T21') { p.from = draws(spec.from, 'the first end'); p.to = draws(spec.to, 'the other end'); }
@@ -391,9 +398,9 @@
       else if (saidValues(said).concat(spokenValues(said)).indexOf(n) < 0) problems.push('"' + n + '" is not in your text.');
       p.n = n;
     } else {
-      var most = recipe === 'T21' ? Y.MOST.ways : recipe === 'T22' ? Y.MOST.into : Y.MOST.chain, least = recipe === 'T24' ? 2 : 1, list = Array.isArray(spec.things) ? spec.things : [];
+      var most = recipe === 'T21' ? Y.MOST.ways : recipe === 'T22' ? Y.MOST.into : Y.MOST.chain, least = recipe === 'T24' || recipe === 'T25' ? 2 : 1, list = Array.isArray(spec.things) ? spec.things : [];
       if (list.length < least || list.length > most) problems.push(recipe + ' shows ' + least + ' to ' + most + ' things, the answer has ' + list.length + '.');
-      p.things = list.map(function (t, i) { t = t || {}; var o = { thing: draws(t.thing, 'thing ' + (i + 1)), label: hisCase(String(t.label || '').trim(), said) }; if (recipe === 'T24') o.label = capital(o.label); if (t.off === true) o.off = true; return o; });
+      p.things = list.map(function (t, i) { t = t || {}; var o = { thing: draws(t.thing, 'thing ' + (i + 1)), label: hisCase(String(t.label || '').trim(), said) }; if (recipe === 'T24' || recipe === 'T25') o.label = withUnit(capital(o.label), said); if (t.off === true) o.off = true; return o; });
       if (p.things.some(function (t) { return !t.label; })) problems.push(recipe + ': every thing needs its words.');
       if (p.things.length && p.things.every(function (t) { return t.off; })) problems.push(recipe + ': everything is crossed out.');
     }
@@ -464,6 +471,7 @@
       var open = (/[\p{L}\p{N}][\p{L}\p{N}'’-]*/u.exec(String(cueText || '')) || [''])[0], cue0 = String((spec.steps[0] || {}).cue || '').trim();
       if (open && cue0.toLowerCase().indexOf(open.toLowerCase()) !== 0) { var more = {}; Object.keys(spec).forEach(function (k) { more[k] = spec[k]; }); more.steps = [{ cue: open, show: '' }].concat(spec.steps); spec = more; }
     }
+    if (recipe === 'T02' && Array.isArray(spec.steps) && spec.steps.length > 1) { var first = {}; Object.keys(spec).forEach(function (k) { first[k] = spec[k]; }); first.steps = spec.steps.slice(0, 1); spec = first; }   // 0.77: the dots come at once; a second step has nothing to show
     var bad = problems.length;
     if (recipe === 'T02') {
       var n = resolve(spec.n, values, said, 'n', problems), k = resolve(spec.k, values, said, 'k', problems), label = String(spec.label || '').trim();

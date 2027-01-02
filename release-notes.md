@@ -1,9 +1,9 @@
-## QuickFilm 0.76: one slide made again, and slides that say what their numbers mean
+## QuickFilm 0.77: a slide for "here it does this, there hardly anything"
 
-- **"☢️ Redo 6"** under each slide that ☢️ Slides suggests: Gemini makes a new picture for that slide alone. It is told what it gave before and what was wrong with it. Slides you have accepted or rejected can be made again too; the film keeps its slide until you accept the new one.
-- **Larger previews**: three in a row, each about one and a half times as wide as before.
-- **A share says what it is**: no slide with only "1 of 5" any more.
-- **Times of the day** work past midnight: 6 a.m. after 8 p.m. is the next day.
+- **☢️ Slides can set two to four cases side by side**, each with its symbol and what happens to it. Until now Gemini drew a dial at 0 when you said "barely" or "hardly any", and the app refused it.
+- **Labels keep your words**: Gemini is told not to shorten them ("3x", "6h") or swap them for others.
+- "5 to 10" alone takes the unit that follows it in your text ("5 to 10 points").
+- A second step that had nothing to show on a slide of dots no longer makes it unusable.
 
 If you once changed the Slides prompt in Settings, tap Restore original there.
 

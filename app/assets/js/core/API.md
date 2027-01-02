@@ -106,7 +106,7 @@ or units inside is not judged); `readings("10,000")` -> both readings; `numbersO
 `things`), T22 things in one place (`holder`: phone, paper, house), T23 one thing in numbered parts (`from`, `parts`, `holder`), T24 one
 thing after another; a thing is `{thing: a name of THINGS, label, off}`. `thingsOf` reads them, `notHis(label, script)` = the words that are
 not his, `hisCase` = his capitals, `QFThings.crossed` = a line through a name. `proposal(...).none` = Gemini chose no picture.
-0.74: T25 1 to 6 symbols side by side (`things`; only the library makes it); `QFThings.GROUPS` = the symbols in the groups he picks from,
+0.74: T25 1 to 6 symbols side by side (`things`; the library's, and since 0.77 Gemini's too: longer words stand beside their symbol); `QFThings.GROUPS` = the symbols in the groups he picks from,
 `titleOf(name)` = its name on the page.
 - `save(Android, filmId, key, result)`: `savePng("films/<film>/<key>/slide/stepN.png", dataUrl)` for each step, then
   `saveResult(".../slide/slide.json", {kind, steps, texts, engine})`; Java (`Slides.java`) removes older steps past

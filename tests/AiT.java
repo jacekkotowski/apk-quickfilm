@@ -243,7 +243,7 @@ public class AiT {
         int len9 = Gemini.sceneSchema(Gemini.middleIds(sin)).length(), len30 = Gemini.sceneSchema(Gemini.middleIds(many + "\n\n[outro]\nBye.")).length();
         eq("the schema is as long for 30 sections as for 2", len9, len30);
         yes("each spec's id is his section's number from the INPUT", partText(sr).contains("[1]") && String.valueOf(Json.obj(Json.obj(one.get("properties")).get("id")).get("description")).contains("[1]"));
-        eq("the recipe is one of the closed list, or none (0.41: T08 a formula, 0.42: T11 said vs truth, 0.43: T12 people, 0.44: T10 a sequence in time, 0.73: T21-T24 pictures of things)", "[T02, T05, T07, T08, T10, T11, T12, T21, T22, T23, T24, none]", String.valueOf(Json.obj(Json.obj(one.get("properties")).get("recipe")).get("enum")));
+        eq("the recipe is one of the closed list, or none (0.41: T08 a formula, 0.42: T11 said vs truth, 0.43: T12 people, 0.44: T10 a sequence in time, 0.73: T21-T24 pictures of things, 0.77: T25 side by side)", "[T02, T05, T07, T08, T10, T11, T12, T21, T22, T23, T24, T25, none]", String.valueOf(Json.obj(Json.obj(one.get("properties")).get("recipe")).get("enum")));
         eq("a T11 spec has what is said, who says it, the truth and its label as text fields", "STRING|STRING|STRING|STRING",
             Json.obj(Json.obj(one.get("properties")).get("said")).get("type") + "|" + Json.obj(Json.obj(one.get("properties")).get("said_by")).get("type") + "|"
             + Json.obj(Json.obj(one.get("properties")).get("truth")).get("type") + "|" + Json.obj(Json.obj(one.get("properties")).get("truth_by")).get("type"));

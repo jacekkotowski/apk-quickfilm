@@ -7,7 +7,7 @@ his words.
 ## Must hold, or the app refuses the slide
 
 1. **Steps = the recipe's count.** T02: 1. T05, T08, T11, T12: 2. T23: 3.
-   T07: one for each row. T10: one for each time. T24: one for each thing.
+   T07: one for each row. T10: one for each time. T24, T25: one for each thing.
    T21, T22: one for the start, then one for each thing.
 2. **Each `cue` is copied exactly from the narration of its own section**, one
    word (or two), and each stands later in that section than the one before.
@@ -22,14 +22,17 @@ his words.
 5. **The slide is in the language of his narration.**
 6. **Short.** A row at most 14 characters, a time label 24, a formula 17, a word
    on T05 or T11 at most 7, a name on T21 at most 8, on T22 two lines of at
-   most 9. A label on T24 has room: 2 to 5 words, up to 24 characters. Metric units.
-7. **Names and titles on T21 to T24 use only words of his script** (small words
+   most 9. A label on T24 or T25 has room: 2 to 5 words, up to 24 characters. Metric units.
+7. **Names and titles on T21 to T25 use only words of his script** (small words
    like "no", "the", "of" are free), and names in full as he writes them. Each
-   must name what the drawing shows.
+   must name what the drawing shows. Cut the label out of his sentence: no other
+   word for his (he says "shuts", so not "closes"), nothing shortened ("three
+   times the price", not "3x price"; "6 hours", not "6h"). The app refuses it.
 8. **A label read alone tells the fact**: what happens, and to what. "ice
    blocks the valve", not "Blocks" and not "Valve"; "the pipes burst", not
-   "Burst" and not "Pipes". On T24 one word is never enough. The same on T05 and T11: "morning" and "evening", never "range". A number
-   alone tells nothing: "1 of 5 seeds sprouts", not "1 of 5".
+   "Burst" and not "Pipes". On T24 and T25 one word is never enough. The same on T05 and T11: "morning" and "evening", never "range". A number
+   alone tells nothing: "1 of 5 seeds sprouts", not "1 of 5"; "2 to 4
+   centimetres", not "2 to 4".
 
 His narration is fixed: never change it, never write any.
 
@@ -37,14 +40,15 @@ His narration is fixed: never change it, never write any.
 
 Ask what the section tells, in this order; take the first that fits. T02 to
 T12 need numbers that mean something; a section that explains, names things or
-tells what to do gets a picture of things, T21 to T24.
+tells what to do gets a picture of things, T21 to T25.
 
 | the section tells | recipe |
 |---|---|
 | a belief, guess or claim, and what is true instead | `T11` |
 | a part of a whole, "k of n" (n up to 10,000) | `T02` |
 | a count of people (up to 1,000) and the few of them it costs | `T12` |
-| two different values of the same kind, compared | `T05` |
+| two different values of the same kind, compared, a number said for each | `T05` |
+| two to four groups or cases, and what happens to each; not every one has its number | `T25` |
 | a calculation in one step, or a claim "so many times more" that his numbers give | `T08` |
 | a calculation or a list growing in 2 to 7 rows | `T07` |
 | the last of a series told over several sections (each day a new value) | `T07`, gathering the whole series |
@@ -197,6 +201,17 @@ SCRIPT
 
 ANSWER
 {"id": "1", "idea": "Three moves and the neighbours find you", "recipe": "T24", "things": [{"thing": "power", "label": "charge the lamp"}, {"thing": "place", "label": "hang it at the gate"}, {"thing": "idea", "label": "switch it on at dusk"}, {"thing": "group", "label": "neighbours find the way"}], "steps": [{"cue": "Charge", "show": "charging"}, {"cue": "gate", "show": "the gate"}, {"cue": "dusk", "show": "the lamp on"}, {"cue": "find", "show": "the neighbours"}]}
+
+### T25: two to four cases side by side
+Things that do not follow from each other: here it does this, there it does
+that. "hardly", "barely", "not at all" is no number, so never a dial at 0. A
+label: which case, and what happens there.
+
+SCRIPT
+[1] Salt clears 2 to 4 centimetres of snow on a mild day, and hardly any in hard frost.
+
+ANSWER
+{"id": "1", "idea": "Salt works on a mild day, not in hard frost", "recipe": "T25", "things": [{"thing": "sun", "label": "mild day: 2 to 4 centimetres"}, {"thing": "warning", "label": "hard frost: hardly any"}], "steps": [{"cue": "mild", "show": "what salt clears on a mild day"}, {"cue": "hard", "show": "almost nothing in frost"}]}
 
 ### none
 

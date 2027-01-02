@@ -67,7 +67,7 @@ check('T02 with n not in his text is named', has(Q.proposal(Object.assign({}, t0
 check('a number in a label that is neither his nor computed is named', has(Q.proposal(Object.assign({}, t02, { label: '20 kobiet na 12 000' }), said, measure).problems, /"12 000" on the slide is not in your text/));
 const t02c = Object.assign({}, t02, { label: '19 wykrytych', numbers: [{ name: 'found', formula: 'percent_of', inputs: ['95', '20'] }] });
 check('a computed number may stand on the slide', Q.proposal(t02c, said, measure).problems.length === 0, Q.proposal(t02c, said, measure).problems);
-check('a wrong count of steps for the recipe is named', has(Q.proposal(Object.assign({}, t02, { steps: [{ cue: 'kobiet' }, { cue: 'test' }] }), said, measure).problems, /T02 has 1 step, the answer 2/));
+check('a wrong count of steps for the recipe is named', has(Q.proposal({ idea: 'x', recipe: 'T25', things: [{ thing: 'sun', label: 'mild day' }, { thing: 'warning', label: 'hard frost' }], numbers: [], steps: [{ cue: 'mild' }] }, 'On a mild day, not in hard frost.', measure).problems, /T25 has 2 steps, the answer 1/));
 check('a cue word problem stops the spec', has(Q.proposal(Object.assign({}, t02, { steps: [{ cue: 'mężczyzn' }] }), said, measure).problems, /"mężczyzn" is not in your text/));
 
 // ---- T05: two values on one scale ----
@@ -216,7 +216,7 @@ for (let m; (m = re.exec(md));) {
   if (spec.recipe === 'none') check('the prompt\'s "none" pattern says why and has no steps', !!spec.why && spec.steps.length === 0, spec);
   else check('the prompt\'s pattern ' + spec.recipe + ' "' + spec.idea + '" is accepted by the app\'s own rules', !pr.problems.length, pr.problems);
 }
-check('the prompt shows a pattern of every recipe Gemini may take, and of none', Q.RECIPE_NAMES.filter(function (r) { return r !== 'T25'; }).concat('none').every(function (r) { return shown[r]; }), shown);
+check('the prompt shows a pattern of every recipe Gemini may take, and of none', Q.RECIPE_NAMES.concat('none').every(function (r) { return shown[r]; }), shown);
 
 // ---- 0.63: the library's pictures (js/core/library.js): four plots as recipes P01-P04, filled by hand, so without cue words ----
 const N63 = function (l, v) { return { label: l, value: v, text: String(v) }; };
@@ -268,6 +268,16 @@ check('a label in words stays, in two lines when it is long', Q.proposal(Object.
 
 const ill = Q.proposal({ idea: 'x', recipe: 'T10', times: ['day one', '2', '9'], labels: ['day 1 it begins to rain', 'day 2 it peaks over town', 'day 9 the last drop falls'], numbers: [], steps: [{ cue: 'begins' }, { cue: 'two' }, { cue: 'nine' }] }, 'The rain begins on day one. It peaks on day two and can last nine.', measure);
 check('"day one" as a time is 1, and a line too long for the frame goes in equal steps', ill.problems.length === 0 && JSON.stringify(ill.slide.params.times) === '[0,1,2]', [ill.problems, ill.slide && ill.slide.params]);
+
+// ---- 0.77: cases side by side, in words where there is no number (texts made up) ----
+const salt = 'Salt clears 2 to 4 centimetres of snow on a mild day, and hardly any in hard frost.', s77 = { idea: 'x', recipe: 'T25', things: [{ thing: 'sun', label: 'mild day: 2 to 4 centimetres' }, { thing: 'warning', label: 'hard frost: hardly any' }], numbers: [], steps: [{ cue: 'mild' }, { cue: 'hard' }] };
+const p77 = Q.proposal(s77, salt, measure), txt77 = p77.scene && p77.scene.steps.map(function (st) { return st.filter(function (x) { return x.t === 'text'; }).map(function (x) { return x.s; }); });
+check('two cases stand one under the other, the case on its own line, no arrow between', p77.problems.length === 0 && txt77[0][0] === 'Mild day' && txt77[1][0] === 'Hard frost' && !p77.scene.steps[1].some(function (x) { return x.t === 'arrow'; }), [p77.problems, txt77]);
+const u77 = function (l) { const r = Q.proposal(Object.assign({}, s77, { things: [{ thing: 'sun', label: l }, s77.things[1]] }), salt, measure); return r.slide && r.slide.params.things[0].label; };
+check('numbers alone take his next word, the unit', u77('mild day: 2 to 4') === 'Mild day: 2 to 4 centimetres' && u77('2 to 4') === '2 to 4 centimetres' && u77('mild day: 2 to 4 centimetres') === 'Mild day: 2 to 4 centimetres', [u77('mild day: 2 to 4'), u77('2 to 4')]);
+check('a year, and words of his own, take nothing', (function (r) { return r.slide.params.things[0].label === 'Early claim: 2006' && r.slide.params.things[1].label === 'Later: no change'; })(Q.proposal({ idea: 'x', recipe: 'T25', things: [{ thing: 'paper', label: 'early claim: 2006' }, { thing: 'check', label: 'later: no change' }], numbers: [], steps: [{ cue: '2006' }, { cue: 'later' }] }, 'The early claim of 2006 scientists forgot; later there was no change.', measure)));
+check('one thing alone is no comparison', has(Q.proposal(Object.assign({}, s77, { things: s77.things.slice(0, 1), steps: s77.steps.slice(0, 1) }), salt, measure).problems, /T25 shows 2 to 5 things/));
+check('a second step of the dots is dropped: they come at once', Q.proposal(Object.assign({}, seed, { label: '1 of 5 seeds sprouts', steps: [{ cue: '1' }, { cue: 'seeds' }] }), soil, measure).problems.length === 0);
 
 // ---- 0.75: what a live test showed (texts made up) ----
 const d75 = { idea: 'x', recipe: 'T10', times: ['1', '2', '9'], labels: ['begins', 'peaks', 'ends'], numbers: [], steps: [{ cue: 'begins' }, { cue: 'two' }, { cue: 'nine' }] }, t75 = 'The flood begins at once. It peaks on day one or two and can last nine.';

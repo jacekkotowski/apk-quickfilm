@@ -337,19 +337,23 @@
       one([K.arrow(0, b, 0, b - 0.66, A, 10, 0.34)].concat(fit(o.holder, 0, b - 0.75 - h / 2, h, 5, I)), 'kept')];
   }
   // T24: 2 to 5 things, one after another from the top, each with its words beside it; the last one, what comes of it, in ACCENT.
+  // apart (0.77, T25 with longer words): no arrows, for things that do not follow from each other.
   function T24(o) {
-    var n = o.things.length, pitch = Math.min(2.9, (o.top - K.BOTTOM) / n), all = pitch * n, y0 = (o.top + K.BOTTOM + all) / 2, h = Math.min(1.7, pitch - 0.62), x = -3, left = -1.75, w = K.SIDE - left;
+    var n = o.things.length, pitch = Math.min(o.apart ? 4 : 2.9, (o.top - K.BOTTOM) / n), all = pitch * n, y0 = (o.top + K.BOTTOM + all) / 2, h = Math.min(1.7, pitch - 0.62), x = -3, left = -1.75, w = K.SIDE - left;
     return o.things.map(function (t, i) {
-      var y = y0 - pitch * (i + 0.5), last = i === n - 1, l = K.wrap(t.label, w, K.MIN_FONT, o.measure), st = [];
-      if (l.length > (pitch >= 2.7 ? 3 : 2) || l.some(function (s) { return K.fits(s, K.MIN_FONT, o.measure) > w; })) throw new Error('"' + t.label + '" is too long: two short lines beside the drawing.');
-      if (i) st.push(K.arrow(x, y + pitch - h / 2 - 0.1, x, y + h / 2 + 0.1, D, 8, 0.26));
-      return one(st.concat(drawn(t, x, y, h, 1.85, last ? A : S), l.map(function (s, k) { return K.text(s, left, y - 0.24 + 0.41 * (l.length - 1) - 0.82 * k, { align: 'left', color: t.off ? R : last ? A : I }); })), 'link' + i);
+      var y = y0 - pitch * (i + 0.5), last = o.apart ? i % 2 === 0 : i === n - 1, two = o.apart && /^([^:]+):\s+(.+)$/.exec(t.label), st = [];
+      var head = two ? K.wrap(two[1], w, K.MIN_FONT, o.measure) : [], l = head.concat(K.wrap(two ? two[2] : t.label, w, K.MIN_FONT, o.measure));   // "which case: what happens" in lines of their own
+      if (l.length > (pitch >= 3.5 ? 4 : pitch >= 2.7 ? 3 : 2) || l.some(function (s) { return K.fits(s, K.MIN_FONT, o.measure) > w; })) throw new Error('"' + t.label + '" is too long: two short lines beside the drawing.');
+      if (i && !o.apart) st.push(K.arrow(x, y + pitch - h / 2 - 0.1, x, y + h / 2 + 0.1, D, 8, 0.26));
+      return one(st.concat(drawn(t, x, y, h, 1.85, last ? A : S), l.map(function (s, k) { return K.text(s, left, y - 0.24 + 0.41 * (l.length - 1) - 0.82 * k, { align: 'left', color: t.off ? R : o.apart ? (two && k >= head.length ? I : last ? A : S) : last ? A : I }); })), 'link' + i);
     });
   }
 
   // T25 (0.74): 1 to 6 symbols, one a step, each with its words or none: one large, more side by side in pairs.
   function T25(o) {
     var n = o.things.length, cols = n === 1 ? 1 : 2, rows = Math.ceil(n / cols), w = n === 1 ? 7.9 : 3.8, L = o.things.map(function (t) { return t.label ? K.wrap(t.label, w, K.MIN_FONT, o.measure) : []; });
+    if (n > 1 && n < 6 && o.things.every(function (t) { return t.label; }) && L.some(function (l) { return l.length > 2 || l.some(function (s) { return K.fits(s, K.MIN_FONT, o.measure) > w; }); }))
+      return T24({ things: o.things, top: o.top, measure: o.measure, apart: true });   // 0.77: words too long to stand under a symbol stand beside it
     var most = Math.max.apply(null, L.map(function (l) { return l.length; })), pitch = (o.top - K.BOTTOM) / rows, h = Math.min(rows === 1 ? 5.5 : 4, pitch - (most ? 0.62 + 0.82 * most : 0.4));
     L.forEach(function (l) { l.forEach(function (s) { if (K.fits(s, K.MIN_FONT, o.measure) > w) throw new Error('"' + s + '" is too long to stand under its symbol.'); }); });
     if (h < 1) throw new Error(n + ' symbols with words of ' + most + ' lines do not fit: shorter words.');
